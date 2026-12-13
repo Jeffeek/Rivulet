@@ -275,6 +275,8 @@ Replace `<tfm>` with a target framework the test project builds for (for example
 
 **Why they are excluded from regular CI:** they measure real wall-clock rates and latencies, so results depend on machine load and OS timer resolution (about 15.6 ms on Windows). Running them on shared CI agents, or 20-100 times in flaky test detection, would produce noise rather than signal. Run them locally before changing concurrency, rate limiting, adaptive concurrency, circuit breaker, retry or streaming code.
 
+**Scheduled runs:** the `Stress Tests (Manual/Scheduled)` workflow (`.github/workflows/stress-tests.yml`) runs the full stress suite weekly (Sunday 04:00 UTC) on Ubuntu and Windows for each target framework, and can be started manually from the Actions tab. Each job uploads an artifact with the xUnit XML results and the log of measured numbers. Because results depend on runner load, treat a failure there as a prompt to rerun and investigate, not as proof of a regression.
+
 ### Integration Test Guidelines
 
 When adding integration tests that use Testcontainers:
