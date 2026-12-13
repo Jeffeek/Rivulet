@@ -241,6 +241,40 @@ gh workflow run flaky-test-detection.yml -f iterations=20 -f timeout-minutes=40
 # - Integration tests excluded (deterministic but slow)
 ```
 
+### Stress Tests
+
+`tests/Rivulet.StressTests/` holds timing-sensitive stress and repro tests. Every test there is marked `[Fact(Explicit = true, Timeout = ...)]` (or `[Theory(...)]`), so a normal `dotnet test` run reports them as "Not Run" and never executes them. They all share the `StressSequential` collection, which disables parallelization so throughput and timing measurements are not skewed.
+
+**What they cover:**
+
+- **Backpressure**: in-flight work stays bounded under a slow consumer; breaking out of `SelectParallelStreamAsync` / `BatchParallelStreamAsync` early completes promptly
+- **Ordering**: ordered output preserves source order at 1M items; unordered output has no loss or duplicates; reorder-buffer growth behind a slow first item is logged only
+- **Throughput**: I/O-bound throughput scales with parallelism (CPU-bound throughput is logged only)
+- **Concurrency**: `MaxDegreeOfParallelism` (1, 8, 64) and adaptive `MaxConcurrency` are never exceeded under load
+- **Error modes**: FailFast throws one real error from the failing set; CollectAndContinue partitions the input into errors and successes; BestEffort returns exactly the successes
+- **Retry**: retry counts are exact per item and backoff delays stay bounded, for each backoff strategy
+- **Circuit breaker**: only legal state transitions, trips to Open under concurrent failures, limits concurrent trial calls in HalfOpen
+- **Resilience**: token bucket achieves its configured rate; `batchTimeout` flushes a partial batch while the source stalls; adaptive concurrency drops under slow latency and recovers when items get fast, and increases from the minimum when items are faster than the target
+
+**How to run them:** build in Release, then run the xUnit v3 test executable directly. Its options use a single dash:
+
+```bash
+dotnet build tests/Rivulet.StressTests/Rivulet.StressTests.csproj -c Release
+
+# All stress tests (explicit tests only; on Linux/macOS drop the .exe suffix)
+./tests/Rivulet.StressTests/bin/Release/<tfm>/Rivulet.StressTests.exe -explicit only
+
+# One class or one test, with the measured numbers each test prints
+./tests/Rivulet.StressTests/bin/Release/<tfm>/Rivulet.StressTests.exe -explicit only -class Rivulet.StressTests.ResilienceStressTests -showLiveOutput
+./tests/Rivulet.StressTests/bin/Release/<tfm>/Rivulet.StressTests.exe -explicit only -method "*.RateLimit_AchievedRateStaysWithin5PercentOfTarget" -showLiveOutput
+```
+
+Replace `<tfm>` with a target framework the test project builds for (for example `net10.0`).
+
+**Expected runtime:** about 1 minute for the full stress suite on a developer machine. Each test is time-bounded by its `Timeout` (30-120 s), so a hang fails the test instead of blocking the run.
+
+**Why they are excluded from regular CI:** they measure real wall-clock rates and latencies, so results depend on machine load and OS timer resolution (about 15.6 ms on Windows). Running them on shared CI agents, or 20-100 times in flaky test detection, would produce noise rather than signal. Run them locally before changing concurrency, rate limiting, adaptive concurrency, circuit breaker, retry or streaming code.
+
 ### Integration Test Guidelines
 
 When adding integration tests that use Testcontainers:

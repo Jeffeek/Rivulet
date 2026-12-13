@@ -37,15 +37,23 @@ internal sealed class TokenBucket
     /// <returns>A task that completes when tokens are acquired.</returns>
     public async ValueTask AcquireAsync(CancellationToken cancellationToken = default)
     {
-        while (true)
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Reserve up front (the balance may go negative) and wait out the debt. Tokens accrued while the caller sleeps
+        // repay that debt instead of being clipped at BurstCapacity, so a coarse timer (~15.6 ms on Windows) delays
+        // individual callers but no longer lowers the achieved rate.
+        var delayMs = Reserve();
+        if (delayMs == 0)
+            return;
+
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (TryAcquire()) return;
-
-            var delayMs = CalculateDelayUntilNextToken();
-
             await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            Refund();
+            throw;
         }
     }
 
@@ -85,23 +93,33 @@ internal sealed class TokenBucket
     }
 
     /// <summary>
-    ///     Calculates the delay in milliseconds until the next token becomes available.
+    ///     Consumes the tokens for one operation, letting the balance go negative.
     /// </summary>
-    /// <returns>Delay in milliseconds.</returns>
-    private int CalculateDelayUntilNextToken() =>
+    /// <returns>Milliseconds until the debt is repaid; 0 when the tokens were available.</returns>
+    private int Reserve() =>
         LockHelper.Execute(_lock,
             () =>
             {
                 RefillTokens();
 
-                var tokensNeeded = _options.TokensPerOperation - _availableTokens;
+                _availableTokens -= _options.TokensPerOperation;
 
-                if (tokensNeeded <= 0) return 0;
+                if (_availableTokens >= 0) return 0;
 
-                var secondsNeeded = tokensNeeded / _options.TokensPerSecond;
-                var millisecondsNeeded = (int)Math.Ceiling(secondsNeeded * 1000);
+                var millisecondsNeeded = (int)Math.Ceiling(-_availableTokens / _options.TokensPerSecond * 1000);
 
                 return Math.Max(millisecondsNeeded, 1);
+            });
+
+    /// <summary>
+    ///     Returns the tokens reserved by a cancelled wait.
+    /// </summary>
+    private void Refund() =>
+        LockHelper.Execute(_lock,
+            () =>
+            {
+                RefillTokens();
+                _availableTokens = Math.Min(_availableTokens + _options.TokensPerOperation, _options.BurstCapacity);
             });
 
     /// <summary>

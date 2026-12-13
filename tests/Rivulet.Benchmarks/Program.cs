@@ -39,9 +39,8 @@ public sealed class Program
         foreach (var logger in defaults.GetLoggers()) config.AddLogger(logger);
         foreach (var diagnoser in defaults.GetDiagnosers()) config.AddDiagnoser(diagnoser);
         foreach (var analyser in defaults.GetAnalysers()) config.AddAnalyser(analyser);
-        foreach (var validator in defaults.GetValidators())
-            if (validator.GetType().Name != "DotNetSdkValidator")
-                config.AddValidator(validator);
+        foreach (var validator in defaults.GetValidators().Where(static validator => validator.GetType().Name != "DotNetSdkValidator"))
+            config.AddValidator(validator);
 
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args, config);
     }
