@@ -10,6 +10,9 @@ internal static class StressTestSupport
     /// <summary>
     ///     Deterministic per-item failure decision (Knuth multiplicative hash), independent of scheduling.
     /// </summary>
-    public static bool ShouldFail(int item, double rate) =>
-        unchecked((uint)item * 2654435761u) / (double)uint.MaxValue < rate;
+    public static bool ShouldFail(int item, double rate)
+    {
+        var hash = unchecked((uint)item * 2654435761u); // wraps by design
+        return hash / (double)uint.MaxValue < rate;
+    }
 }

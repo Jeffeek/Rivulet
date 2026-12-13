@@ -708,6 +708,81 @@ public sealed class BugFixRegressionTests
         return run().WaitAsync(TimeSpan.FromSeconds(10), ct);
     }
 
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public async Task SelectParallelStreamAsync_OrderedOutput_MissingIndex_FlushesBufferedResultsInOrder(bool breakDuringFlush)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var results = new List<int>();
+
+        // Item 0 fails and is skipped, so every later result waits in the reorder buffer and is only emitted by the final flush.
+        // ReSharper disable once ConvertToLocalFunction
+        var run = async () =>
+        {
+            await foreach (var result in AsyncEnumerable.Range(0, 20).SelectParallelStreamAsync(
+                               static (i, _) => i == 0 ? throw new InvalidOperationException("item 0") : ValueTask.FromResult(i),
+                               new() { MaxDegreeOfParallelism = 4, OrderedOutput = true, ErrorMode = ErrorMode.BestEffort },
+                               ct))
+            {
+                results.Add(result);
+                if (breakDuringFlush) break;
+            }
+        };
+
+        await run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        results.ShouldBe(breakDuringFlush ? new[] { 1 } : Enumerable.Range(1, 19).ToArray());
+    }
+
+    [Fact]
+    public async Task BatchParallelStreamAsync_EarlyBreakWhileSourceStalls_CancelsPendingReadAndDisposesSource()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var sourceDisposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int[]? first = null;
+
+        // The timer flushes [1, 2, 3] while the next read is still pending; breaking then must cancel that read, not hang on it.
+        // ReSharper disable once ConvertToLocalFunction
+        var run = async () =>
+        {
+            await foreach (var batch in StallingSource(sourceDisposed, ct).BatchParallelStreamAsync(
+                               10,
+                               static (b, _) => ValueTask.FromResult(b.ToArray()),
+                               new() { MaxDegreeOfParallelism = 1 },
+                               TimeSpan.FromMilliseconds(50),
+                               ct))
+            {
+                first = batch;
+                break;
+            }
+        };
+
+        await run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await sourceDisposed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        first.ShouldBe([1, 2, 3]);
+        return;
+
+        static async IAsyncEnumerable<int> StallingSource(TaskCompletionSource disposed, [EnumeratorCancellation] CancellationToken token = default)
+        {
+            try
+            {
+                yield return 1;
+                yield return 2;
+                yield return 3;
+
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            finally
+            {
+                disposed.TrySetResult();
+            }
+        }
+    }
+
     #endregion
 
     #region Fix #11: batchTimeout flushes a partial batch while the source stalls
