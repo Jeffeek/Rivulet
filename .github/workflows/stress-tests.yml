@@ -1,0 +1,62 @@
+name: Stress Tests (Manual/Scheduled)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 0' # At 04:00 UTC on Sunday.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+# Stress tests are Explicit and never run in ci.yml: they measure wall-clock rates and latencies, so results depend on
+# runner load and OS timer resolution. A failure here is a signal to investigate, not proof of a regression.
+# See the "Stress Tests" section in documentation.
+
+jobs:
+  stress-tests:
+    name: Stress Tests (${{ matrix.os }}, ${{ matrix.tfm }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        tfm: [net10.0, net11.0]
+      fail-fast: false
+
+    steps:
+    - name: Harden the runner (Audit all outbound calls)
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      with:
+        egress-policy: audit
+
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Setup .NET environment
+      uses: ./.github/actions/dotnet-setup
+
+    - name: Run stress tests
+      shell: bash
+      env:
+        TFM: ${{ matrix.tfm }}
+      run: |
+        exe="tests/Rivulet.StressTests/bin/Release/$TFM/Rivulet.StressTests"
+        if [ -f "$exe.exe" ]; then exe="$exe.exe"; fi
+        mkdir -p StressResults
+        "$exe" -explicit only -showLiveOutput -noColor -xml "StressResults/stress-$TFM.xml" 2>&1 | tee "StressResults/stress-$TFM.log"
+      timeout-minutes: 15
+
+    - name: Upload stress results
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: stress-results-${{ matrix.os }}-${{ matrix.tfm }}
+        path: StressResults/
+        retention-days: 30
