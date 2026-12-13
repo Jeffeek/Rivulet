@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Rivulet.Core.Observability;
 using Rivulet.Core.Resilience;
 
@@ -624,6 +625,197 @@ public sealed class BugFixRegressionTests
         copy.TokensPerSecond.ShouldBe(42);
         copy.BurstCapacity.ShouldBe(200);
         copy.TokensPerOperation.ShouldBe(3.5);
+    }
+
+    #endregion
+
+    #region Fix #10: Stream early exit cancels abandoned work instead of hanging
+
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public async Task SelectParallelStreamAsync_EarlyBreak_CancelsWorkAndCompletes(bool orderedOutput)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var workerToken = CancellationToken.None;
+
+        // ReSharper disable once ConvertToLocalFunction
+        var run = async () =>
+        {
+            await foreach (var _ in AsyncEnumerable.Range(0, 1_000).SelectParallelStreamAsync(
+                               (i, token) =>
+                               {
+                                   workerToken = token;
+                                   return ValueTask.FromResult(i);
+                               },
+                               new() { MaxDegreeOfParallelism = 4, ChannelCapacity = 2, OrderedOutput = orderedOutput },
+                               ct))
+                break;
+        };
+
+        await run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        workerToken.IsCancellationRequested.ShouldBeTrue();
+    }
+
+    [
+        Theory,
+        InlineData(ErrorMode.FailFast),
+        InlineData(ErrorMode.CollectAndContinue),
+        InlineData(ErrorMode.BestEffort)
+    ]
+    public async Task SelectParallelStreamAsync_ConsumerThrows_SurfacesConsumerExceptionWithoutHanging(ErrorMode errorMode)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        // ReSharper disable once ConvertToLocalFunction
+        var run = async () =>
+        {
+            await foreach (var _ in AsyncEnumerable.Range(0, 1_000).SelectParallelStreamAsync(
+                               static (i, _) => ValueTask.FromResult(i),
+                               new() { MaxDegreeOfParallelism = 4, ChannelCapacity = 2, ErrorMode = errorMode },
+                               ct))
+                throw new InvalidOperationException("consumer failed");
+        };
+
+        var ex = await Should.ThrowAsync<InvalidOperationException>(run().WaitAsync(TimeSpan.FromSeconds(10), ct));
+        ex.Message.ShouldBe("consumer failed");
+    }
+
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public Task BatchParallelStreamAsync_EarlyBreak_Completes(bool withBatchTimeout)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        // ReSharper disable once ConvertToLocalFunction
+        var run = async () =>
+        {
+            await foreach (var _ in AsyncEnumerable.Range(0, 1_000).BatchParallelStreamAsync(
+                               10,
+                               static (batch, _) => ValueTask.FromResult(batch.Count),
+                               new() { MaxDegreeOfParallelism = 4, ChannelCapacity = 2 },
+                               withBatchTimeout ? TimeSpan.FromSeconds(1) : null,
+                               ct))
+                break;
+        };
+
+        return run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+    }
+
+    #endregion
+
+    #region Fix #11: batchTimeout flushes a partial batch while the source stalls
+
+    [Fact]
+    public async Task BatchParallelStreamAsync_SourceStalls_TimeoutFlushesPartialBatchWithoutLosingItems()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var batches = new List<int[]>();
+
+        // The source only resumes after the consumer receives a batch, so without a timer-driven flush this never completes.
+        // ReSharper disable once ConvertToLocalFunction
+        var run = async () =>
+        {
+            await foreach (var batch in StallingSource(resume.Task, ct).BatchParallelStreamAsync(
+                               10,
+                               static (b, _) => ValueTask.FromResult(b.ToArray()),
+                               new() { MaxDegreeOfParallelism = 1, OrderedOutput = true },
+                               TimeSpan.FromMilliseconds(50),
+                               ct))
+            {
+                batches.Add(batch);
+                resume.TrySetResult();
+            }
+        };
+
+        await run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        batches[0].ShouldBe([1, 2, 3]);
+        batches.SelectMany(static b => b).ShouldBe(Enumerable.Range(1, 5));
+        return;
+
+        static async IAsyncEnumerable<int> StallingSource(Task resume, [EnumeratorCancellation] CancellationToken token = default)
+        {
+            yield return 1;
+            yield return 2;
+            yield return 3;
+
+            await resume.WaitAsync(token);
+            yield return 4;
+            yield return 5;
+        }
+    }
+
+    #endregion
+
+    #region Fix #12: TokenBucket reserves tokens instead of clipping accrued refill at BurstCapacity
+
+    [Fact]
+    public async Task TokenBucket_AcquireAsync_ReservesDebtAndRefundsOnCancel()
+    {
+        var bucket = new TokenBucket(new() { TokensPerSecond = 1, BurstCapacity = 1, TokensPerOperation = 1 });
+        bucket.TryAcquire().ShouldBeTrue();
+
+        using var cts = new CancellationTokenSource();
+        var waiters = Enumerable.Range(0, 10).Select(_ => bucket.AcquireAsync(cts.Token).AsTask()).ToArray();
+
+        // Each waiter holds a reservation (1 s apart at 1 token/s), so the queued debt shows as a negative balance.
+        bucket.GetAvailableTokens().ShouldBeLessThan(-5);
+
+        await cts.CancelAsync();
+        foreach (var waiter in waiters) await Should.ThrowAsync<TaskCanceledException>(waiter);
+
+        // Canceled waiters give their tokens back.
+        bucket.GetAvailableTokens().ShouldBeGreaterThan(-0.5);
+    }
+
+    #endregion
+
+    #region Fix #13: Adaptive latency excludes time spent waiting for a slot
+
+    [Fact]
+    public async Task AdaptiveConcurrency_QueueWaitNotCountedAsLatency_ConcurrencyIncreases()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var peak = 1;
+
+        // 16 workers queue behind 1 slot: over a 200 ms window the queue wait averages ~100 ms, far above the 50 ms target,
+        // while each item (10 ms, ~16 ms with a coarse timer) is far below it, so concurrency must grow.
+        var options = new ParallelOptionsRivulet
+        {
+            AdaptiveConcurrency = new()
+            {
+                MinConcurrency = 1,
+                InitialConcurrency = 1,
+                MaxConcurrency = 16,
+                SampleInterval = TimeSpan.FromMilliseconds(200),
+                TargetLatency = TimeSpan.FromMilliseconds(50),
+                OnConcurrencyChange = (_, next) =>
+                {
+                    // ReSharper disable once AccessToModifiedClosure
+                    if (next > Volatile.Read(ref peak)) Volatile.Write(ref peak, next);
+                    return ValueTask.CompletedTask;
+                }
+            }
+        };
+
+        await Enumerable.Range(0, 100).SelectParallelAsync(
+            static async (x, token) =>
+            {
+                await Task.Delay(10, token);
+                return x;
+            },
+            options,
+            ct);
+
+        Volatile.Read(ref peak).ShouldBeGreaterThan(1);
     }
 
     #endregion

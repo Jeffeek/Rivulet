@@ -206,6 +206,11 @@ updates:
     directory: /tests/Rivulet.Benchmarks
     schedule:
       interval: weekly
+
+  - package-ecosystem: nuget
+    directory: /tests/Rivulet.StressTests
+    schedule:
+      interval: weekly
   # PACKAGE_DIRECTORIES_END
 
   - package-ecosystem: pip

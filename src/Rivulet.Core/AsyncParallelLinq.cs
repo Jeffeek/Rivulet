@@ -254,6 +254,8 @@ public static class AsyncParallelLinq
                 },
                 token);
 
+            // True only while suspended at a yield: if the finally runs then, the consumer stopped early (break, throw, dispose).
+            var abandoned = false;
             try
             {
                 if (options.OrderedOutput)
@@ -269,25 +271,40 @@ public static class AsyncParallelLinq
 
                         while (buffer.Remove(nextIndex, out var orderedResult))
                         {
+                            abandoned = true;
                             yield return orderedResult;
 
+                            abandoned = false;
                             nextIndex++;
                         }
                     }
 
-                    foreach (var idx in buffer.Keys.OrderBy(static k => k)) yield return buffer[idx];
+                    foreach (var idx in buffer.Keys.OrderBy(static k => k))
+                    {
+                        abandoned = true;
+                        yield return buffer[idx];
+
+                        abandoned = false;
+                    }
                 }
                 else
                 {
                     await foreach (var (_, result) in output.Reader.ReadAllAsync(token).ConfigureAwait(false))
                     {
                         token.ThrowIfCancellationRequested();
+                        abandoned = true;
                         yield return result;
+
+                        abandoned = false;
                     }
                 }
             }
             finally
             {
+                // Consumer is gone: cancel the work it abandoned, otherwise workers block forever on the full output channel.
+                if (abandoned)
+                    await cts.CancelAsync().ConfigureAwait(false);
+
                 // Wait for all tasks to complete and handle errors
                 Exception? taskException = null;
                 try
@@ -299,6 +316,14 @@ public static class AsyncParallelLinq
 #pragma warning restore CA1031
                 {
                     taskException = ex;
+                }
+
+                // Nobody is left to observe errors from abandoned work (mostly the cancellations above).
+                if (abandoned)
+                {
+                    taskException = null;
+                    errors.Clear();
+                    sharedFirstRealError.Value = null;
                 }
 
                 switch (options.ErrorMode)
@@ -530,15 +555,32 @@ public static class AsyncParallelLinq
 
                 var producer = Task.Run(async () =>
                     {
+                        // Manual enumeration keeps one pending MoveNextAsync across timer wake-ups, so a stalled source
+                        // still gets its partial batch flushed, without losing or re-reading an item.
+                        var enumerator = source.GetAsyncEnumerator(token);
+                        Task<bool>? moveNext = null;
                         try
                         {
                             var flushTimer = Task.Delay(timeout, token);
 
-                            await foreach (var item in source.WithCancellation(token).ConfigureAwait(false))
+                            while (true)
                             {
-                                batch.Add(item);
+                                moveNext ??= enumerator.MoveNextAsync().AsTask();
 
-                                if (batch.Count < batchSize && (!flushTimer.IsCompleted || batch.Count <= 0)) continue;
+                                var timedOut = batch.Count > 0 && !moveNext.IsCompleted &&
+                                               await Task.WhenAny(moveNext, flushTimer).ConfigureAwait(false) == flushTimer;
+
+                                if (!timedOut)
+                                {
+                                    var hasItem = await moveNext.ConfigureAwait(false);
+                                    moveNext = null;
+                                    if (!hasItem)
+                                        break;
+
+                                    batch.Add(enumerator.Current);
+                                    if (batch.Count < batchSize && !flushTimer.IsCompleted)
+                                        continue;
+                                }
 
                                 await channel.Writer.WriteAsync(batch, token).ConfigureAwait(false);
                                 batch = new(batchSize);
@@ -550,6 +592,24 @@ public static class AsyncParallelLinq
                         finally
                         {
                             channel.Writer.TryComplete();
+
+                            // A read is only still pending here if a flush was cancelled; async iterators can't be disposed mid-MoveNext.
+                            // ponytail: a source that ignores cancellation while stalled blocks here; such sources hang elsewhere too.
+                            if (moveNext is not null)
+                            {
+                                try
+                                {
+                                    await moveNext.ConfigureAwait(false);
+                                }
+#pragma warning disable CA1031 // Do not catch general exception types - the exception that ended the loop is already propagating
+                                catch (Exception)
+                                {
+                                    // ignored
+                                }
+#pragma warning restore CA1031
+                            }
+
+                            await enumerator.DisposeAsync().ConfigureAwait(false);
                         }
                     },
                     token);
@@ -592,7 +652,7 @@ public static class AsyncParallelLinq
         Func<TResult, CancellationToken, ValueTask> resultHandler
     )
     {
-        var startTime = Stopwatch.GetTimestamp();
+        var startTime = 0L;
         var success = false;
         var acquiredAdaptive = false;
 
@@ -602,6 +662,8 @@ public static class AsyncParallelLinq
             {
                 await infrastructure.AdaptiveController.AcquireAsync(token).ConfigureAwait(false);
                 acquiredAdaptive = true;
+                // Start timing after the slot is granted: queue wait is not latency and would pin concurrency at the minimum.
+                startTime = Stopwatch.GetTimestamp();
             }
 
             var result = await ProcessItemCoreAsync(

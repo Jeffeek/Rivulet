@@ -70,6 +70,7 @@
     <Project Path="tests/Rivulet.Sql.PostgreSql.Tests/Rivulet.Sql.PostgreSql.Tests.csproj" />
     <Project Path="tests/Rivulet.Sql.SqlServer.Tests/Rivulet.Sql.SqlServer.Tests.csproj" />
     <Project Path="tests/Rivulet.Sql.Tests/Rivulet.Sql.Tests.csproj" />
+    <Project Path="tests/Rivulet.StressTests/Rivulet.StressTests.csproj" />
     <Project Path="tests/Rivulet.Testing.Tests/Rivulet.Testing.Tests.csproj" />
     <Project Path="tests/Rivulet.Pipeline.Tests/Rivulet.Pipeline.Tests.csproj" />
   </Folder>

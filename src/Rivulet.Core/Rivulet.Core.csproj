@@ -45,6 +45,7 @@
     <InternalsVisibleTo Include="Rivulet.Csv.Tests" />
     <InternalsVisibleTo Include="Rivulet.Pipeline" />
     <InternalsVisibleTo Include="Rivulet.Pipeline.Tests" />
+    <InternalsVisibleTo Include="Rivulet.StressTests" />
   </ItemGroup>
   <ItemGroup>
   	<PackageReference Include="System.Linq.Async" />
