@@ -1,5 +1,4 @@
 using System.Text;
-using Rivulet.Core.Internal;
 
 namespace Rivulet.Diagnostics.Internal;
 
@@ -9,7 +8,7 @@ namespace Rivulet.Diagnostics.Internal;
 /// </summary>
 public abstract class FileEventListenerBase : RivuletEventListenerBase, IAsyncDisposable
 {
-    private readonly object _lock = LockFactory.CreateLock();
+    private readonly Lock _lock = new();
     private bool _disposed;
 
     /// <summary>
@@ -32,7 +31,10 @@ public abstract class FileEventListenerBase : RivuletEventListenerBase, IAsyncDi
     /// <summary>
 ///     Executes the action under lock for thread-safe file operations.
 /// </summary>
-    protected void ExecuteUnderLock(Action action) => LockHelper.Execute(_lock, action);
+    protected void ExecuteUnderLock(Action action)
+    {
+        lock (_lock) action();
+    }
 
     /// <summary>
 ///     Disposes the file listener asynchronously and closes the file.

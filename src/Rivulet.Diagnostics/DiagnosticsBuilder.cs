@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using Rivulet.Core.Internal;
 using Rivulet.Diagnostics.Internal;
 
 namespace Rivulet.Diagnostics;
@@ -34,7 +33,7 @@ namespace Rivulet.Diagnostics;
 public sealed class DiagnosticsBuilder : IDisposable, IAsyncDisposable
 {
     private readonly List<IAsyncDisposable> _asyncListeners = [];
-    private readonly object _disposeLock = LockFactory.CreateLock();
+    private readonly Lock _disposeLock = new();
 
     private readonly List<IDisposable> _listeners = [];
     private bool _disposed;
@@ -45,18 +44,12 @@ public sealed class DiagnosticsBuilder : IDisposable, IAsyncDisposable
     /// </summary>
     public async ValueTask DisposeAsync()
     {
-        var shouldDispose = false;
+        lock (_disposeLock)
+        {
+            if (_disposed) return;
 
-        LockHelper.Execute(_disposeLock,
-            () =>
-            {
-                if (_disposed) return;
-
-                _disposed = true;
-                shouldDispose = true;
-            });
-
-        if (!shouldDispose) return;
+            _disposed = true;
+        }
 
         // Dispose async listeners first (preferred)
         await ListenerCollectionDisposalHelper.DisposeAllAsync(_asyncListeners).ConfigureAwait(false);
@@ -71,23 +64,24 @@ public sealed class DiagnosticsBuilder : IDisposable, IAsyncDisposable
     ///     Disposes all registered listeners synchronously.
     ///     Only disposes synchronous listeners. Use DisposeAsync for proper async disposal.
     /// </summary>
-    public void Dispose() =>
-        LockHelper.Execute(_disposeLock,
-            () =>
-            {
-                if (_disposed) return;
+    public void Dispose()
+    {
+        lock (_disposeLock)
+        {
+            if (_disposed) return;
 
-                _disposed = true;
+            _disposed = true;
 
-                // Dispose synchronous listeners
-                ListenerCollectionDisposalHelper.DisposeAll(_listeners);
-                _listeners.Clear();
+            // Dispose synchronous listeners
+            ListenerCollectionDisposalHelper.DisposeAll(_listeners);
+            _listeners.Clear();
 
-                // For async listeners, we can only dispose them synchronously (not ideal but necessary for IDisposable)
-                // Users should prefer DisposeAsync for proper async disposal
-                ListenerCollectionDisposalHelper.DisposeAllAsyncBlocking(_asyncListeners);
-                _asyncListeners.Clear();
-            });
+            // For async listeners, we can only dispose them synchronously (not ideal but necessary for IDisposable)
+            // Users should prefer DisposeAsync for proper async disposal
+            ListenerCollectionDisposalHelper.DisposeAllAsyncBlocking(_asyncListeners);
+            _asyncListeners.Clear();
+        }
+    }
 
     /// <summary>
     ///     Adds a console listener to the diagnostics pipeline.
