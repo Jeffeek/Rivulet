@@ -12,7 +12,7 @@ public static class RivuletOpenTelemetryConstants
     ///     Instrumentation version for OpenTelemetry ActivitySource and Meter.
     ///     Update this when releasing new versions.
     /// </summary>
-    public const string InstrumentationVersion = "2.2.0";
+    public const string InstrumentationVersion = "2.2.1";
 
     private const string RivuletPrefix = "rivulet.";
 

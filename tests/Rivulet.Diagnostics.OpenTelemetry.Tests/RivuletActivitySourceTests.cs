@@ -10,7 +10,7 @@ public sealed class RivuletActivitySourceTests
     public void ActivitySource_ShouldHaveCorrectNameAndVersion()
     {
         RivuletActivitySource.Source.Name.ShouldBe(RivuletSharedConstants.RivuletCore);
-        RivuletActivitySource.Source.Version.ShouldBe("2.2.0");
+        RivuletActivitySource.Source.Version.ShouldBe("2.2.1");
     }
 
     [Fact]

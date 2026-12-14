@@ -1,5 +1,4 @@
 using System.Globalization;
-using Rivulet.Core.Internal;
 using Rivulet.Core.Observability;
 
 namespace Rivulet.Diagnostics;
@@ -22,7 +21,7 @@ namespace Rivulet.Diagnostics;
 /// </example>
 public sealed class RivuletConsoleListener : RivuletEventListenerBase
 {
-    private readonly object _lock = LockFactory.CreateLock();
+    private readonly Lock _lock = new();
     private readonly bool _useColors;
 
     /// <summary>
@@ -39,27 +38,28 @@ public sealed class RivuletConsoleListener : RivuletEventListenerBase
         string displayName,
         double value,
         string displayUnits
-    ) =>
-        LockHelper.Execute(_lock,
-            () =>
-            {
-                var timestamp = DateTime.UtcNow.ToString(RivuletDiagnosticsConstants.DateTimeFormats.Console, CultureInfo.InvariantCulture);
-                var formattedValue = FormatValue(value, displayUnits);
+    )
+    {
+        lock (_lock)
+        {
+            var timestamp = DateTime.UtcNow.ToString(RivuletDiagnosticsConstants.DateTimeFormats.Console, CultureInfo.InvariantCulture);
+            var formattedValue = FormatValue(value, displayUnits);
 
-                if (_useColors)
-                {
-                    Console.ForegroundColor = ConsoleColor.Gray;
-                    Console.Write($"[{timestamp}] ");
-                    Console.ForegroundColor = ConsoleColor.Cyan;
-                    Console.Write($"{displayName}: ");
-                    Console.ForegroundColor = GetValueColor(name, value);
-                    Console.Write(formattedValue);
-                    Console.ResetColor();
-                    Console.WriteLine();
-                }
-                else
-                    Console.WriteLine($"[{timestamp}] {displayName}: {formattedValue}");
-            });
+            if (_useColors)
+            {
+                Console.ForegroundColor = ConsoleColor.Gray;
+                Console.Write($"[{timestamp}] ");
+                Console.ForegroundColor = ConsoleColor.Cyan;
+                Console.Write($"{displayName}: ");
+                Console.ForegroundColor = GetValueColor(name, value);
+                Console.Write(formattedValue);
+                Console.ResetColor();
+                Console.WriteLine();
+            }
+            else
+                Console.WriteLine($"[{timestamp}] {displayName}: {formattedValue}");
+        }
+    }
 
     private static string FormatValue(double value, string displayUnits)
     {

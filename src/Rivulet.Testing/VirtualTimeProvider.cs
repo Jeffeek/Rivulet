@@ -1,5 +1,3 @@
-using Rivulet.Core.Internal;
-
 namespace Rivulet.Testing;
 
 /// <summary>
@@ -7,7 +5,7 @@ namespace Rivulet.Testing;
 /// </summary>
 public sealed class VirtualTimeProvider : IDisposable
 {
-    private readonly object _lock = LockFactory.CreateLock();
+    private readonly Lock _lock = new();
     private readonly PriorityQueue<TaskCompletionSource, TimeSpan> _scheduledTasks = new();
     private TimeSpan _currentTime = TimeSpan.Zero;
     private bool _disposed;
@@ -15,7 +13,13 @@ public sealed class VirtualTimeProvider : IDisposable
     /// <summary>
     ///     Gets the current virtual time.
     /// </summary>
-    public TimeSpan CurrentTime => LockHelper.Execute(_lock, () => _currentTime);
+    public TimeSpan CurrentTime
+    {
+        get
+        {
+            lock (_lock) return _currentTime;
+        }
+    }
 
     /// <summary>
     ///     Disposes the virtual time provider and releases all resources.
@@ -39,24 +43,23 @@ public sealed class VirtualTimeProvider : IDisposable
 
         ObjectDisposedException.ThrowIf(_disposed, nameof(VirtualTimeProvider));
 
-        var tasksToExecute = LockHelper.Execute(_lock,
-            () =>
+        var tasksToExecute = new List<TaskCompletionSource>();
+
+        lock (_lock)
+        {
+            var targetTime = _currentTime + duration;
+
+            while (_scheduledTasks.TryPeek(out var tcs, out var executionTime))
             {
-                var targetTime = _currentTime + duration;
-                var tasks = new List<TaskCompletionSource>();
+                if (executionTime > targetTime) break;
 
-                while (_scheduledTasks.TryPeek(out var tcs, out var executionTime))
-                {
-                    if (executionTime > targetTime) break;
+                _scheduledTasks.Dequeue();
+                _currentTime = executionTime;
+                tasksToExecute.Add(tcs);
+            }
 
-                    _scheduledTasks.Dequeue();
-                    _currentTime = executionTime;
-                    tasks.Add(tcs);
-                }
-
-                _currentTime = targetTime;
-                return tasks;
-            });
+            _currentTime = targetTime;
+        }
 
         // Complete tasks outside the lock to avoid blocking continuations
         foreach (var tcs in tasksToExecute) tcs.SetResult();
@@ -75,12 +78,7 @@ public sealed class VirtualTimeProvider : IDisposable
 
         var tcs = new TaskCompletionSource();
 
-        LockHelper.Execute(_lock,
-            () =>
-            {
-                var executionTime = _currentTime + delay;
-                _scheduledTasks.Enqueue(tcs, executionTime);
-            });
+        lock (_lock) _scheduledTasks.Enqueue(tcs, _currentTime + delay);
 
         return tcs.Task;
     }
@@ -92,15 +90,14 @@ public sealed class VirtualTimeProvider : IDisposable
     // ReSharper disable once MemberCanBeInternal
     public void Reset()
     {
-        var tasksToCancel = LockHelper.Execute(_lock,
-            () =>
-            {
-                var tasks = new List<TaskCompletionSource>();
-                while (_scheduledTasks.TryDequeue(out var tcs, out _)) tasks.Add(tcs);
+        var tasksToCancel = new List<TaskCompletionSource>();
 
-                _currentTime = TimeSpan.Zero;
-                return tasks;
-            });
+        lock (_lock)
+        {
+            while (_scheduledTasks.TryDequeue(out var tcs, out _)) tasksToCancel.Add(tcs);
+
+            _currentTime = TimeSpan.Zero;
+        }
 
         // Cancel all pending tasks outside the lock
         foreach (var tcs in tasksToCancel) tcs.TrySetCanceled();

@@ -10,7 +10,7 @@ namespace Rivulet.Core.Resilience;
 internal sealed class AdaptiveConcurrencyController : IAsyncDisposable
 {
     private readonly List<double> _latencySamples = [];
-    private readonly object _lock = LockFactory.CreateLock();
+    private readonly Lock _lock = new();
     private readonly AdaptiveConcurrencyOptions _options;
     private readonly Timer _samplingTimer;
     private readonly SemaphoreSlim _semaphore;
@@ -42,7 +42,13 @@ internal sealed class AdaptiveConcurrencyController : IAsyncDisposable
     /// <summary>
     ///     Gets the current concurrency level.
     /// </summary>
-    public int CurrentConcurrency => LockHelper.Execute(_lock, () => _currentConcurrency);
+    public int CurrentConcurrency
+    {
+        get
+        {
+            lock (_lock) return _currentConcurrency;
+        }
+    }
 
     public async ValueTask DisposeAsync()
     {
@@ -72,16 +78,15 @@ internal sealed class AdaptiveConcurrencyController : IAsyncDisposable
     {
         if (_disposed) return;
 
-        LockHelper.Execute(_lock,
-            () =>
-            {
-                if (_options.TargetLatency.HasValue) _latencySamples.Add(latency.TotalMilliseconds);
+        lock (_lock)
+        {
+            if (_options.TargetLatency.HasValue) _latencySamples.Add(latency.TotalMilliseconds);
 
-                if (success)
-                    _successCount++;
-                else
-                    _failureCount++;
-            });
+            if (success)
+                _successCount++;
+            else
+                _failureCount++;
+        }
 
         try
         {
@@ -100,55 +105,54 @@ internal sealed class AdaptiveConcurrencyController : IAsyncDisposable
     {
         if (_disposed) return;
 
-        LockHelper.Execute(_lock,
-            () =>
+        lock (_lock)
+        {
+            var totalOps = _successCount + _failureCount;
+            if (totalOps == 0) return;
+
+            var successRate = (double)_successCount / totalOps;
+            var shouldDecrease = successRate < _options.MinSuccessRate;
+
+            if (_options.TargetLatency.HasValue && _latencySamples.Count > 0)
             {
-                var totalOps = _successCount + _failureCount;
-                if (totalOps == 0) return;
+                var avgLatency = _latencySamples.Average();
+                if (avgLatency > _options.TargetLatency.Value.TotalMilliseconds) shouldDecrease = true;
+            }
 
-                var successRate = (double)_successCount / totalOps;
-                var shouldDecrease = successRate < _options.MinSuccessRate;
+            var oldConcurrency = _currentConcurrency;
+            var newConcurrency = oldConcurrency;
 
-                if (_options.TargetLatency.HasValue && _latencySamples.Count > 0)
+            if (shouldDecrease)
+            {
+                newConcurrency = _options.DecreaseStrategy switch
                 {
-                    var avgLatency = _latencySamples.Average();
-                    if (avgLatency > _options.TargetLatency.Value.TotalMilliseconds) shouldDecrease = true;
-                }
-
-                var oldConcurrency = _currentConcurrency;
-                var newConcurrency = oldConcurrency;
-
-                if (shouldDecrease)
+                    AdaptiveConcurrencyStrategy.AIMD => Math.Max(_options.MinConcurrency, oldConcurrency / 2),
+                    AdaptiveConcurrencyStrategy.Aggressive => Math.Max(_options.MinConcurrency, oldConcurrency / 2),
+                    AdaptiveConcurrencyStrategy.Gradual =>
+                        Math.Max(_options.MinConcurrency, oldConcurrency * 3 / 4),
+                    _ => Math.Max(_options.MinConcurrency, oldConcurrency / 2)
+                };
+            }
+            else if (successRate >= _options.MinSuccessRate)
+            {
+                newConcurrency = _options.IncreaseStrategy switch
                 {
-                    newConcurrency = _options.DecreaseStrategy switch
-                    {
-                        AdaptiveConcurrencyStrategy.AIMD => Math.Max(_options.MinConcurrency, oldConcurrency / 2),
-                        AdaptiveConcurrencyStrategy.Aggressive => Math.Max(_options.MinConcurrency, oldConcurrency / 2),
-                        AdaptiveConcurrencyStrategy.Gradual =>
-                            Math.Max(_options.MinConcurrency, oldConcurrency * 3 / 4),
-                        _ => Math.Max(_options.MinConcurrency, oldConcurrency / 2)
-                    };
-                }
-                else if (successRate >= _options.MinSuccessRate)
-                {
-                    newConcurrency = _options.IncreaseStrategy switch
-                    {
-                        AdaptiveConcurrencyStrategy.AIMD => Math.Min(_options.MaxConcurrency, oldConcurrency + 1),
-                        AdaptiveConcurrencyStrategy.Aggressive => Math.Min(_options.MaxConcurrency,
-                            oldConcurrency + Math.Max(1, oldConcurrency / 10)),
-                        AdaptiveConcurrencyStrategy.Gradual => Math.Min(_options.MaxConcurrency, oldConcurrency + 1),
-                        _ => throw new ArgumentOutOfRangeException(nameof(_options.IncreaseStrategy),
-                            _options.IncreaseStrategy,
-                            "Unknown value")
-                    };
-                }
+                    AdaptiveConcurrencyStrategy.AIMD => Math.Min(_options.MaxConcurrency, oldConcurrency + 1),
+                    AdaptiveConcurrencyStrategy.Aggressive => Math.Min(_options.MaxConcurrency,
+                        oldConcurrency + Math.Max(1, oldConcurrency / 10)),
+                    AdaptiveConcurrencyStrategy.Gradual => Math.Min(_options.MaxConcurrency, oldConcurrency + 1),
+                    _ => throw new ArgumentOutOfRangeException(nameof(_options.IncreaseStrategy),
+                        _options.IncreaseStrategy,
+                        "Unknown value")
+                };
+            }
 
-                if (newConcurrency != oldConcurrency) AdjustConcurrency(oldConcurrency, newConcurrency);
+            if (newConcurrency != oldConcurrency) AdjustConcurrency(oldConcurrency, newConcurrency);
 
-                _successCount = 0;
-                _failureCount = 0;
-                _latencySamples.Clear();
-            });
+            _successCount = 0;
+            _failureCount = 0;
+            _latencySamples.Clear();
+        }
     }
 
     /// <summary>
