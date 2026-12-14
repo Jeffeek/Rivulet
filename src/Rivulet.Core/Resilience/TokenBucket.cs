@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Rivulet.Core.Internal;
 
 namespace Rivulet.Core.Resilience;
 
@@ -9,7 +8,7 @@ namespace Rivulet.Core.Resilience;
 /// </summary>
 internal sealed class TokenBucket
 {
-    private readonly object _lock = LockFactory.CreateLock();
+    private readonly Lock _lock = new();
     private readonly RateLimitOptions _options;
     private readonly Stopwatch _stopwatch;
 
@@ -61,18 +60,19 @@ internal sealed class TokenBucket
     ///     Attempts to acquire tokens from the bucket without waiting.
     /// </summary>
     /// <returns>True if tokens were acquired; otherwise, false.</returns>
-    internal bool TryAcquire() =>
-        LockHelper.Execute(_lock,
-            () =>
-            {
-                RefillTokens();
+    internal bool TryAcquire()
+    {
+        lock (_lock)
+        {
+            RefillTokens();
 
-                if (_availableTokens < _options.TokensPerOperation) return false;
+            if (_availableTokens < _options.TokensPerOperation) return false;
 
-                _availableTokens -= _options.TokensPerOperation;
+            _availableTokens -= _options.TokensPerOperation;
 
-                return true;
-            });
+            return true;
+        }
+    }
 
     /// <summary>
     ///     Refills tokens based on elapsed time since last refill.
@@ -96,40 +96,43 @@ internal sealed class TokenBucket
     ///     Consumes the tokens for one operation, letting the balance go negative.
     /// </summary>
     /// <returns>Milliseconds until the debt is repaid; 0 when the tokens were available.</returns>
-    private int Reserve() =>
-        LockHelper.Execute(_lock,
-            () =>
-            {
-                RefillTokens();
+    private int Reserve()
+    {
+        lock (_lock)
+        {
+            RefillTokens();
 
-                _availableTokens -= _options.TokensPerOperation;
+            _availableTokens -= _options.TokensPerOperation;
 
-                if (_availableTokens >= 0) return 0;
+            if (_availableTokens >= 0) return 0;
 
-                var millisecondsNeeded = (int)Math.Ceiling(-_availableTokens / _options.TokensPerSecond * 1000);
+            var millisecondsNeeded = (int)Math.Ceiling(-_availableTokens / _options.TokensPerSecond * 1000);
 
-                return Math.Max(millisecondsNeeded, 1);
-            });
+            return Math.Max(millisecondsNeeded, 1);
+        }
+    }
 
     /// <summary>
     ///     Returns the tokens reserved by a cancelled wait.
     /// </summary>
-    private void Refund() =>
-        LockHelper.Execute(_lock,
-            () =>
-            {
-                RefillTokens();
-                _availableTokens = Math.Min(_availableTokens + _options.TokensPerOperation, _options.BurstCapacity);
-            });
+    private void Refund()
+    {
+        lock (_lock)
+        {
+            RefillTokens();
+            _availableTokens = Math.Min(_availableTokens + _options.TokensPerOperation, _options.BurstCapacity);
+        }
+    }
 
     /// <summary>
     ///     Gets the current number of available tokens (for testing/diagnostics).
     /// </summary>
-    internal double GetAvailableTokens() =>
-        LockHelper.Execute(_lock,
-            () =>
-            {
-                RefillTokens();
-                return _availableTokens;
-            });
+    internal double GetAvailableTokens()
+    {
+        lock (_lock)
+        {
+            RefillTokens();
+            return _availableTokens;
+        }
+    }
 }

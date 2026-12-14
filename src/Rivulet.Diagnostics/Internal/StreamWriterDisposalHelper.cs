@@ -1,5 +1,3 @@
-using Rivulet.Core.Internal;
-
 namespace Rivulet.Diagnostics.Internal;
 
 /// <summary>
@@ -20,9 +18,10 @@ internal static class StreamWriterDisposalHelper
     ///     3. Release lock
     ///     4. Dispose writer outside of lock to avoid blocking
     /// </remarks>
-    public static async ValueTask ExtractAndDisposeAsync(object @lock, Func<StreamWriter?> extractWriter)
+    public static async ValueTask ExtractAndDisposeAsync(Lock @lock, Func<StreamWriter?> extractWriter)
     {
-        var writer = LockHelper.Execute(@lock, extractWriter);
+        StreamWriter? writer;
+        lock (@lock) writer = extractWriter();
 
         if (writer is null) return;
 
@@ -50,9 +49,10 @@ internal static class StreamWriterDisposalHelper
     ///     3. Release lock
     ///     4. Dispose writer outside of lock to avoid blocking
     /// </remarks>
-    public static void ExtractAndDispose(object @lock, Func<StreamWriter?> extractWriter)
+    public static void ExtractAndDispose(Lock @lock, Func<StreamWriter?> extractWriter)
     {
-        var writer = LockHelper.Execute(@lock, extractWriter);
+        StreamWriter? writer;
+        lock (@lock) writer = extractWriter();
 
         if (writer is null) return;
 

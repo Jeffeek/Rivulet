@@ -10,7 +10,7 @@ namespace Rivulet.Core.Resilience;
 internal sealed class CircuitBreaker
 {
     private readonly ConcurrentQueue<long> _failureTimestamps;
-    private readonly object _lock = LockFactory.CreateLock();
+    private readonly Lock _lock = new();
     private readonly CircuitBreakerOptions _options;
     private int _consecutiveFailures;
     private int _consecutiveSuccesses;
@@ -38,7 +38,13 @@ internal sealed class CircuitBreaker
     /// <summary>
     ///     Gets the current state of the circuit breaker.
     /// </summary>
-    public CircuitBreakerState State => LockHelper.Execute(_lock, () => _state);
+    public CircuitBreakerState State
+    {
+        get
+        {
+            lock (_lock) return _state;
+        }
+    }
 
     /// <summary>
     ///     Executes an operation with circuit breaker protection.
@@ -78,80 +84,81 @@ internal sealed class CircuitBreaker
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        LockHelper.Execute(_lock,
-            () =>
-            {
-                if (_state == CircuitBreakerState.Open &&
-                    Environment.TickCount64 - _openedAtTicks >= (long)_options.OpenTimeout.TotalMilliseconds)
-                    TransitionToHalfOpen();
+        lock (_lock)
+        {
+            if (_state == CircuitBreakerState.Open &&
+                Environment.TickCount64 - _openedAtTicks >= (long)_options.OpenTimeout.TotalMilliseconds)
+                TransitionToHalfOpen();
 
-                switch (_state)
-                {
-                    case CircuitBreakerState.Open:
-                    case CircuitBreakerState.HalfOpen when _halfOpenPermits <= 0:
-                        throw new CircuitBreakerOpenException(_state);
-                    case CircuitBreakerState.HalfOpen:
-                        _halfOpenPermits--;
-                    break;
-                    case CircuitBreakerState.Closed:
-                    break;
-                    default:
-                        throw new ArgumentOutOfRangeException(nameof(_state), _state, "Unknown value");
-                }
-            });
+            switch (_state)
+            {
+                case CircuitBreakerState.Open:
+                case CircuitBreakerState.HalfOpen when _halfOpenPermits <= 0:
+                    throw new CircuitBreakerOpenException(_state);
+                case CircuitBreakerState.HalfOpen:
+                    _halfOpenPermits--;
+                break;
+                case CircuitBreakerState.Closed:
+                break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(_state), _state, "Unknown value");
+            }
+        }
 
         return ValueTask.CompletedTask;
     }
 
-    private void OnSuccess() =>
-        LockHelper.Execute(_lock,
-            () =>
+    private void OnSuccess()
+    {
+        lock (_lock)
+        {
+            _consecutiveFailures = 0;
+
+            if (_state != CircuitBreakerState.HalfOpen) return;
+
+            _consecutiveSuccesses++;
+
+            if (_consecutiveSuccesses >= _options.SuccessThreshold) TransitionToClosed();
+        }
+    }
+
+    private void OnFailure()
+    {
+        lock (_lock)
+        {
+            _consecutiveSuccesses = 0;
+
+            // ReSharper disable once SwitchStatementMissingSomeEnumCasesNoDefault
+            switch (_state)
             {
-                _consecutiveFailures = 0;
-
-                if (_state != CircuitBreakerState.HalfOpen) return;
-
-                _consecutiveSuccesses++;
-
-                if (_consecutiveSuccesses >= _options.SuccessThreshold) TransitionToClosed();
-            });
-
-    private void OnFailure() =>
-        LockHelper.Execute(_lock,
-            () =>
-            {
-                _consecutiveSuccesses = 0;
-
-                // ReSharper disable once SwitchStatementMissingSomeEnumCasesNoDefault
-                switch (_state)
+                case CircuitBreakerState.HalfOpen:
+                    TransitionToOpen();
+                    return;
+                case CircuitBreakerState.Closed:
                 {
-                    case CircuitBreakerState.HalfOpen:
-                        TransitionToOpen();
-                        return;
-                    case CircuitBreakerState.Closed:
+                    _consecutiveFailures++;
+
+                    if (_options.SamplingDuration.HasValue)
                     {
-                        _consecutiveFailures++;
+                        var now = Environment.TickCount64;
+                        _failureTimestamps.Enqueue(now);
 
-                        if (_options.SamplingDuration.HasValue)
-                        {
-                            var now = Environment.TickCount64;
-                            _failureTimestamps.Enqueue(now);
+                        var cutoffMs = (long)_options.SamplingDuration.Value.TotalMilliseconds;
+                        while (_failureTimestamps.TryPeek(out var timestamp) && now - timestamp > cutoffMs)
+                            _failureTimestamps.TryDequeue(out _);
 
-                            var cutoffMs = (long)_options.SamplingDuration.Value.TotalMilliseconds;
-                            while (_failureTimestamps.TryPeek(out var timestamp) && now - timestamp > cutoffMs)
-                                _failureTimestamps.TryDequeue(out _);
-
-                            if (_failureTimestamps.Count >= _options.FailureThreshold) TransitionToOpen();
-                        }
-                        else
-                        {
-                            if (_consecutiveFailures >= _options.FailureThreshold) TransitionToOpen();
-                        }
-
-                        break;
+                        if (_failureTimestamps.Count >= _options.FailureThreshold) TransitionToOpen();
                     }
+                    else
+                    {
+                        if (_consecutiveFailures >= _options.FailureThreshold) TransitionToOpen();
+                    }
+
+                    break;
                 }
-            });
+            }
+        }
+    }
 
     private void TransitionToClosed()
     {
@@ -198,6 +205,8 @@ internal sealed class CircuitBreaker
     ///     Resets the circuit breaker to the Closed state.
     ///     Useful for testing or manual intervention.
     /// </summary>
-    internal void Reset() =>
-        LockHelper.Execute(_lock, TransitionToClosed);
+    internal void Reset()
+    {
+        lock (_lock) TransitionToClosed();
+    }
 }
