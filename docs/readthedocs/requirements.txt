@@ -12,4 +12,4 @@ mkdocs-minify-plugin>=0.8.0
 
 # Markdown extensions
 markdown>=3.11.4
-pymdown-extensions>=13.1.2
+pymdown-extensions>=14.0
