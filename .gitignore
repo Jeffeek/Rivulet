@@ -373,6 +373,7 @@ test-packages/
 .smartcommit.config.json
 
 .invisible/
+/brag-output
 
 # MkDocs build output
 site/

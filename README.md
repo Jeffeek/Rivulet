@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/readme_logo.png" alt="Rivulet Logo" width="600">
+  <img src="assets/demonstration.gif" alt="Rivulet Demo" width="1280">
 </div>
 
 <div align="center">
