@@ -153,15 +153,21 @@ internal static class PackageCatalog
     public static PackageInfo? Find(string key) =>
         All.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase));
 
+    internal static string TrimVersion(string? informational)
+    {
+        if (string.IsNullOrWhiteSpace(informational))
+            return string.Empty;
+
+        var metadata = informational.IndexOf('+');
+        return metadata >= 0 ? informational[..metadata] : informational;
+    }
+
     private static string ReadVersion()
     {
         var assembly = typeof(ParallelOptionsRivulet).Assembly;
-        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        var informational = TrimVersion(assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
         if (!string.IsNullOrWhiteSpace(informational))
-        {
-            var metadata = informational.IndexOf('+');
-            return metadata >= 0 ? informational[..metadata] : informational;
-        }
+            return informational;
 
         var version = assembly.GetName().Version;
         return version is null

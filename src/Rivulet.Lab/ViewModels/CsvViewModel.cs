@@ -16,22 +16,13 @@ public sealed record CsvErrorRow(
     string Detail
 );
 
-public sealed partial class CsvSourceRow(string name, int total) : ObservableObject
+public sealed partial class CsvSourceRow(string name, int total) : FileStateRow(name)
 {
     [ObservableProperty]
     private int _processed;
     [ObservableProperty]
-    private string _stateText = "Queued";
-    [ObservableProperty]
-    private bool _isDone;
-    [ObservableProperty]
-    private bool _isActive;
-    [ObservableProperty]
-    private bool _isQueued = true;
-    [ObservableProperty]
     private bool _hasError;
 
-    public string Name { get; } = name;
     public int Total { get; } = total;
     public string RowsText => string.Format(CultureInfo.InvariantCulture, "{0:N0} / {1:N0} rows", Processed, Total);
     public double Percent => Total > 0 ? Processed * 100.0 / Total : 0;
@@ -46,35 +37,7 @@ public sealed partial class CsvSourceRow(string name, int total) : ObservableObj
     }
 }
 
-public sealed partial class CsvWorkerRow(string name) : ObservableObject
-{
-    [ObservableProperty]
-    private string _file = "—";
-    [ObservableProperty]
-    private string _stateText = "Idle";
-    [ObservableProperty]
-    private double _progress;
-    [ObservableProperty]
-    private bool _isWarn;
-    [ObservableProperty]
-    private bool _isActive;
-
-    public string Name { get; } = name;
-    public string ProgressText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", Progress);
-    public string Label => $"{Name} · {File}";
-
-    // ReSharper disable UnusedParameterInPartialMethod
-    partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(ProgressText));
-
-    partial void OnStateTextChanged(string value)
-    {
-        if (File == "—")
-            OnPropertyChanged(nameof(Label));
-    }
-
-    partial void OnFileChanged(string value) => OnPropertyChanged(nameof(Label));
-    // ReSharper restore UnusedParameterInPartialMethod
-}
+public sealed class CsvWorkerRow(string name) : WorkerLaneRow(name);
 
 public sealed partial class CsvOutputRow(string name) : ObservableObject
 {
@@ -114,21 +77,21 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _errors;
     [ObservableProperty]
-    private int _concurrency = 4;
+    private int _concurrency = CsvRunOptions.Default.Concurrency;
     [ObservableProperty]
-    private int _retries = 3;
+    private int _retries = CsvRunOptions.Default.Retries;
     [ObservableProperty]
-    private int _bufferSize = 81920;
+    private int _bufferSize = CsvRunOptions.Default.BufferSize;
     [ObservableProperty]
-    private bool _header = true;
+    private bool _header = CsvRunOptions.Default.Header;
     [ObservableProperty]
-    private string _culture = "Invariant";
+    private string _culture = CsvRunOptions.Default.Culture;
     [ObservableProperty]
-    private string _encoding = "UTF-8";
+    private string _encoding = CsvRunOptions.Default.EncodingName;
     [ObservableProperty]
-    private ErrorMode _errorMode = ErrorMode.CollectAndContinue;
+    private ErrorMode _errorMode = CsvRunOptions.Default.ErrorMode;
 
-    private readonly int[] _fileProgress = new int[4];
+    private readonly int[] _fileProgress = new int[DemoSpec.CsvFileCount];
     public override string PackageKey => "Csv";
     public override string PackageLabel => "Rivulet.Csv";
     public override string ScreenTitle => "Parallel CSV parse, transform and write";
@@ -136,7 +99,7 @@ public sealed partial class CsvViewModel : DemoViewModelBase
 
     // ReSharper disable once MemberCanBeMadeStatic.Global
     // ReSharper disable once MemberCanBePrivate.Global
-    public int TotalRows => 12000;
+    public int TotalRows => DemoSpec.CsvTotalRows;
     public int RowErrors => Errors;
     public string ProcessedText => string.Format(CultureInfo.InvariantCulture, "{0:N0} / {1:N0}", RowsProcessed, TotalRows);
     public string PercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", RowsProcessed * 100.0 / TotalRows);
@@ -181,10 +144,13 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     public string MultiTypeLabel => IsMultiType ? "2 types (Order → Enriched)" : "1 type (Order)";
     public string EncodingBadge => Encoding;
 
-    public IReadOnlyList<string> Cultures { get; } = ["Invariant", "en-US", "de-DE", "fr-FR"];
-    public IReadOnlyList<string> Encodings { get; } = ["UTF-8", "UTF-8 BOM", "ASCII", "Latin1"];
+    public IReadOnlyList<string> Cultures { get; } = [DemoSpec.DefaultCsvCulture, "en-US", "de-DE", "fr-FR"];
+    public IReadOnlyList<string> Encodings { get; } = [DemoSpec.DefaultCsvEncoding, "UTF-8 BOM", "ASCII", "Latin1"];
     public IReadOnlyList<string> ErrorModes { get; } = ["CollectAndContinue", "FailFast", "BestEffort"];
-    public ObservableCollection<string> InputFiles { get; } = ["orders-2025-q1.csv", "orders-2025-q2.csv", "orders-2025-q3.csv", "orders-2025-q4.csv"];
+
+    public ObservableCollection<string> InputFiles { get; } =
+        [.. Enumerable.Range(1, DemoSpec.CsvFileCount).Select(static i => DemoSpec.CsvInputFileName(i))];
+
     public ObservableCollection<CsvErrorRow> ErrorRows { get; } = [];
     public ObservableCollection<CsvSourceRow> SourceRows { get; } = [];
     public ObservableCollection<CsvWorkerRow> WorkerRows { get; } = [];
@@ -195,14 +161,8 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     {
         get
         {
-            var cultureExpr = Culture == "Invariant" ? "CultureInfo.InvariantCulture" : $"CultureInfo.GetCultureInfo(\"{Culture}\")";
-            var encExpr = Encoding switch
-            {
-                "UTF-8 BOM" => "new UTF8Encoding(true)",
-                "ASCII" => "Encoding.ASCII",
-                "Latin1" => "Encoding.Latin1",
-                _ => "new UTF8Encoding(false)"
-            };
+            var cultureExpr = DemoSpec.CsvCultureExpression(Culture);
+            var encExpr = DemoSpec.CsvEncodingExpression(Encoding);
             var call = IsParse
                 ? (IsMultiType
                     ? $"var parsed = await reads.{nameof(CsvParallelExtensions.ParseCsvParallelGroupedAsync)}(enrichedReads, options, ct);"
@@ -314,7 +274,7 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     {
         SourceRows.Clear();
         foreach (var fileName in InputFiles)
-            SourceRows.Add(new CsvSourceRow(fileName, 3000));
+            SourceRows.Add(new CsvSourceRow(fileName, DemoSpec.CsvRowsPerFile));
 
         WorkerRows.Clear();
         var shown = Math.Min(Math.Max(1, Concurrency), 8);
@@ -334,8 +294,8 @@ public sealed partial class CsvViewModel : DemoViewModelBase
 
         for (var i = 0; i < InputFiles.Count; i++)
         {
-            var name = IsTransform ? $"enriched-q{i + 1}.csv" : $"copy-q{i + 1}.csv";
-            var written = _fileProgress[i] - (i == 3 ? Errors : 0);
+            var name = DemoSpec.CsvOutputFileName(IsTransform ? "enriched" : "copy", i + 1);
+            var written = _fileProgress[i] - (i == DemoSpec.CsvFileCount - 1 ? Errors : 0);
             OutputRows.Add(new CsvOutputRow(name) { Written = Math.Max(0, written) });
         }
     }
@@ -344,12 +304,13 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     {
         PreviewRows.Clear();
         var segment = IsMultiType;
+        var culture = DemoSpec.ResolveCsvCulture(Culture);
         for (var i = 1; i <= 3; i++)
         {
             PreviewRows.Add(new CsvPreviewRow(
                 $"#{10040 + i}",
                 i switch { 1 => "Contoso Ltd", 2 => "Northwind", _ => "Fabrikam" },
-                (i * 117.25m).ToString(Culture == "de-DE" ? "N2" : "F2", Culture == "Invariant" ? CultureInfo.InvariantCulture : CultureInfo.GetCultureInfo(Culture)),
+                (i * 117.25m).ToString(Culture == "de-DE" ? "N2" : "F2", culture),
                 segment ? i switch { 1 => "Enterprise", 2 => "SMB", _ => "Retail" } : "—"));
         }
     }
@@ -388,26 +349,26 @@ public sealed partial class CsvViewModel : DemoViewModelBase
         var guard = 0;
         while (remaining > 0 && guard++ < InputFiles.Count * 4)
         {
-            var openFiles = Enumerable.Range(0, InputFiles.Count).Where(i => _fileProgress[i] < 3000).Take(active).ToList();
+            var openFiles = Enumerable.Range(0, InputFiles.Count).Where(i => _fileProgress[i] < DemoSpec.CsvRowsPerFile).Take(active).ToList();
             if (openFiles.Count == 0)
                 break;
 
             var share = Math.Max(1, remaining / openFiles.Count);
             foreach (var i in openFiles)
             {
-                var add = Math.Min(share, Math.Min(remaining, 3000 - _fileProgress[i]));
+                var add = Math.Min(share, Math.Min(remaining, DemoSpec.CsvRowsPerFile - _fileProgress[i]));
                 _fileProgress[i] += add;
                 remaining -= add;
                 if (remaining <= 0) break;
             }
         }
 
-        ActiveWorkers = RowsProcessed >= TotalRows ? 0 : Math.Min(Concurrency, Enumerable.Range(0, InputFiles.Count).Count(i => _fileProgress[i] < 3000));
+        ActiveWorkers = RowsProcessed >= TotalRows ? 0 : Math.Min(Concurrency, Enumerable.Range(0, InputFiles.Count).Count(i => _fileProgress[i] < DemoSpec.CsvRowsPerFile));
 
         if (Errors == 0 && RowsProcessed >= 2200)
         {
             Errors++;
-            ErrorRows.Add(new CsvErrorRow("orders-2025-q4.csv", "412", "TypeConverterException", "Cannot convert 'N/A' to Decimal at column 'TotalAmount'"));
+            ErrorRows.Add(new CsvErrorRow(DemoSpec.CsvInputFileName(DemoSpec.CsvFileCount), "412", "TypeConverterException", "Cannot convert 'N/A' to Decimal at column 'TotalAmount'"));
             if (ErrorMode == ErrorMode.FailFast)
             {
                 UpdateRows();
@@ -419,7 +380,7 @@ public sealed partial class CsvViewModel : DemoViewModelBase
         if (Errors == 1 && RowsProcessed >= Math.Max(4000, TotalRows / 2))
         {
             Errors++;
-            ErrorRows.Add(new CsvErrorRow("orders-2025-q4.csv", "889", "MissingFieldException", "Expected 6 fields, found 5 at line 889"));
+            ErrorRows.Add(new CsvErrorRow(DemoSpec.CsvInputFileName(DemoSpec.CsvFileCount), "889", "MissingFieldException", "Expected 6 fields, found 5 at line 889"));
             if (ErrorMode == ErrorMode.FailFast)
             {
                 UpdateRows();
@@ -439,15 +400,15 @@ public sealed partial class CsvViewModel : DemoViewModelBase
             var row = SourceRows[i];
             var processed = _fileProgress[i];
             row.Processed = processed;
-            var hasError = i == 3 && Errors > 0;
+            var hasError = i == DemoSpec.CsvFileCount - 1 && Errors > 0;
             row.HasError = hasError;
-            row.IsDone = processed >= 3000;
-            row.IsActive = processed is > 0 and < 3000;
+            row.IsDone = processed >= DemoSpec.CsvRowsPerFile;
+            row.IsActive = processed is > 0 and < DemoSpec.CsvRowsPerFile;
             row.IsQueued = processed == 0;
             row.StateText = row.IsDone ? (hasError ? $"{Errors} errors" : "Done") : row.IsActive ? "Writing" : "Queued";
         }
 
-        var openFiles = Enumerable.Range(0, InputFiles.Count).Where(i => _fileProgress[i] < 3000).ToList();
+        var openFiles = Enumerable.Range(0, InputFiles.Count).Where(i => _fileProgress[i] < DemoSpec.CsvRowsPerFile).ToList();
         for (var j = 0; j < WorkerRows.Count; j++)
         {
             var worker = WorkerRows[j];
@@ -462,14 +423,14 @@ public sealed partial class CsvViewModel : DemoViewModelBase
             }
 
             var fileIdx = openFiles[j % openFiles.Count];
-            var p = _fileProgress[fileIdx] * 100.0 / 3000.0;
-            var errorWarn = fileIdx == 3 && Errors > 0;
+            var p = _fileProgress[fileIdx] * 100.0 / DemoSpec.CsvRowsPerFile;
+            var errorWarn = fileIdx == DemoSpec.CsvFileCount - 1 && Errors > 0;
             worker.File = InputFiles[fileIdx];
             worker.Progress = Math.Clamp(p, 0, 100);
             worker.IsWarn = errorWarn;
             worker.IsActive = true;
             worker.StateText = errorWarn
-                ? $"Parse (2 row errors) · {InputFiles[fileIdx]}"
+                ? $"Parse ({Errors} row error{(Errors == 1 ? "" : "s")}) · {InputFiles[fileIdx]}"
                 : $"Parse → Transform → Write · {InputFiles[fileIdx]}";
         }
 

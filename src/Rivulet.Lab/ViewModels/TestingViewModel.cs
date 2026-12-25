@@ -53,23 +53,23 @@ public sealed partial class TestingViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _selectedTab;
     [ObservableProperty]
-    private string _scenario = "Retry with virtual time";
+    private string _scenario = TestingScenarios.RetryWithVirtualTime.Scenario;
     [ObservableProperty]
-    private int _items = 100;
+    private int _items = TestingScenarios.RetryWithVirtualTime.Items;
     [ObservableProperty]
-    private int _maxConcurrency = 5;
+    private int _maxConcurrency = TestingScenarios.RetryWithVirtualTime.MaxConcurrency;
     [ObservableProperty]
-    private int _virtualDelaySeconds = 10;
+    private int _virtualDelaySeconds = TestingScenarios.RetryWithVirtualTime.VirtualDelaySeconds;
     [ObservableProperty]
-    private int _artificialDelayMs = 50;
+    private int _artificialDelayMs = TestingScenarios.RetryWithVirtualTime.ArtificialDelayMs;
     [ObservableProperty]
     private bool _chaosEnabled = true;
     [ObservableProperty]
-    private double _failureRatePercent = 30;
+    private double _failureRatePercent = TestingScenarios.RetryWithVirtualTime.FailureRate * 100;
     [ObservableProperty]
-    private int _fakeChannelCapacity = 10;
+    private int _fakeChannelCapacity = TestingScenarios.RetryWithVirtualTime.FakeChannelCapacity;
     [ObservableProperty]
-    private int _asserterLimit = 5;
+    private int _asserterLimit = TestingScenarios.RetryWithVirtualTime.AsserterLimit;
     [ObservableProperty]
     private int _itemsProcessed;
     [ObservableProperty]
@@ -87,7 +87,7 @@ public sealed partial class TestingViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _channelRead;
 
-    public IReadOnlyList<string> Scenarios { get; } = ["Retry with virtual time", "Chaos failure storm", "Bounded channel backpressure"];
+    public IReadOnlyList<string> Scenarios { get; } = [.. TestingScenarios.All.Select(static s => s.Scenario)];
     public string ItemsText => $"{ItemsProcessed} / {Items}";
     public string ChaosRateText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", ChaosEnabled ? FailureRatePercent : 0);
     public string ChaosDetail => string.Format(CultureInfo.InvariantCulture, "{0} faults · {1} ms", InjectedFaults, ArtificialDelayMs);
@@ -245,38 +245,15 @@ public sealed partial class TestingViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
         if (!IsStopped) return;
 
-        Items = 100;
-        switch (value)
-        {
-            case "Chaos failure storm":
-                MaxConcurrency = 8;
-                VirtualDelaySeconds = 10;
-                ArtificialDelayMs = 100;
-                ChaosEnabled = true;
-                FailureRatePercent = 70;
-                FakeChannelCapacity = 10;
-                AsserterLimit = 8;
-            break;
-            case "Bounded channel backpressure":
-                MaxConcurrency = 8;
-                VirtualDelaySeconds = 10;
-                ArtificialDelayMs = 10;
-                ChaosEnabled = true;
-                FailureRatePercent = 10;
-                FakeChannelCapacity = 3;
-                AsserterLimit = 8;
-            break;
-            default:
-                MaxConcurrency = 5;
-                VirtualDelaySeconds = 10;
-                ArtificialDelayMs = 50;
-                ChaosEnabled = true;
-                FailureRatePercent = 30;
-                FakeChannelCapacity = 10;
-                AsserterLimit = 5;
-            break;
-        }
-
+        var preset = TestingScenarios.For(value);
+        Items = preset.Items;
+        MaxConcurrency = preset.MaxConcurrency;
+        VirtualDelaySeconds = preset.VirtualDelaySeconds;
+        ArtificialDelayMs = preset.ArtificialDelayMs;
+        ChaosEnabled = true;
+        FailureRatePercent = preset.FailureRate * 100;
+        FakeChannelCapacity = preset.FakeChannelCapacity;
+        AsserterLimit = preset.AsserterLimit;
         OnReset();
     }
 
@@ -352,20 +329,20 @@ public sealed partial class TestingViewModel : DemoViewModelBase
         if (InjectedFaults > 0)
         {
             var t = TimeSpan.FromSeconds(Math.Max(1, VirtualDelaySeconds));
-            TimelineRows.Add(new TestTimelineRow { Time = t.ToString(@"mm\:ss", CultureInfo.InvariantCulture), Label = $"Chaos fault #{InjectedFaults}", Kind = "warn" });
+            TimelineRows.Add(new TestTimelineRow { Time = t.ToString(TimeFormats.MinutesSeconds, CultureInfo.InvariantCulture), Label = $"Chaos fault #{InjectedFaults}", Kind = "warn" });
         }
 
         if (Recovered > 0)
         {
             var t = TimeSpan.FromSeconds(Math.Max(1, VirtualDelaySeconds * 2));
-            TimelineRows.Add(new TestTimelineRow { Time = t.ToString(@"mm\:ss", CultureInfo.InvariantCulture), Label = $"Retry +{VirtualDelaySeconds} s", Kind = "cyan" });
+            TimelineRows.Add(new TestTimelineRow { Time = t.ToString(TimeFormats.MinutesSeconds, CultureInfo.InvariantCulture), Label = $"Retry +{VirtualDelaySeconds} s", Kind = "cyan" });
         }
 
         if (ItemsProcessed > 0)
         {
             TimelineRows.Add(new TestTimelineRow
             {
-                Time = TimeSpan.FromSeconds(VirtualDelaySeconds * Math.Min(10, Math.Max(1, ItemsProcessed / Math.Max(1, MaxConcurrency)))).ToString(@"mm\:ss", CultureInfo.InvariantCulture),
+                Time = TimeSpan.FromSeconds(VirtualDelaySeconds * Math.Min(10, Math.Max(1, ItemsProcessed / Math.Max(1, MaxConcurrency)))).ToString(TimeFormats.MinutesSeconds, CultureInfo.InvariantCulture),
                 Label = $"{ItemsProcessed}/{Items} verified",
                 Kind = ItemsProcessed >= Items ? "success" : "neutral"
             });
@@ -382,8 +359,8 @@ public sealed partial class TestingViewModel : DemoViewModelBase
 
     private void UpdateClock()
     {
-        ClockText = _clock.ToString(@"hh\:mm\:ss\.fff", CultureInfo.InvariantCulture);
-        ShortClock = _clock.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
+        ClockText = _clock.ToString(TimeFormats.VirtualClock, CultureInfo.InvariantCulture);
+        ShortClock = _clock.ToString(TimeFormats.DurationHms, CultureInfo.InvariantCulture);
     }
 
     protected override void OnReset()

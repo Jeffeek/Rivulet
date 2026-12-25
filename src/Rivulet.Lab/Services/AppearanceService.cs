@@ -41,7 +41,7 @@ public sealed class AppearanceService
         }
 
         if (string.IsNullOrWhiteSpace(Settings.CustomAccentHex) || !Color.TryParse(Settings.CustomAccentHex, out _))
-            Settings.CustomAccentHex = "#3949AB";
+            Settings.CustomAccentHex = AppearanceSettings.DefaultAccentHex;
     }
 
     private void Save()
@@ -60,6 +60,14 @@ public sealed class AppearanceService
     public void Update(Action<AppearanceSettings> mutate)
     {
         mutate(Settings);
+        Save();
+        Apply();
+        Changed?.Invoke();
+    }
+
+    public void ResetToDefaults()
+    {
+        Settings = new AppearanceSettings();
         Save();
         Apply();
         Changed?.Invoke();
@@ -170,10 +178,10 @@ public sealed class AppearanceService
             AccentChoice.Cobalt => "#2563EB",
             AccentChoice.Violet => "#6D5BD0",
             AccentChoice.Custom => customHex,
-            _ => dark ? "#4B5BD1" : "#3949AB"
+            _ => dark ? AppearanceSettings.DarkIndigoAccentHex : AppearanceSettings.DefaultAccentHex
         };
 
-        return Color.TryParse(hex, out var color) ? color : Color.Parse(dark ? "#4B5BD1" : "#3949AB");
+        return Color.TryParse(hex, out var color) ? color : Color.Parse(dark ? AppearanceSettings.DarkIndigoAccentHex : AppearanceSettings.DefaultAccentHex);
     }
 
     private Color ResolveAccent(

@@ -10,14 +10,15 @@ namespace Rivulet.Lab.ViewModels;
 public partial class HostingViewModel : DemoViewModelBase
 {
     private int _tick;
-    private int _seconds;
     private int _published;
     private double _probeAgeSeconds;
     private bool _hasProbed;
     private double _secondsSinceSuccess;
+    private double _lastProbeAt;
+    private double _lastSuccessAt;
 
     [ObservableProperty]
-    private string _namedProfile = "HighThroughput";
+    private string _namedProfile = HostingRunOptions.Default.Profile;
     [ObservableProperty]
     private bool _isHostRunning;
     [ObservableProperty]
@@ -31,23 +32,24 @@ public partial class HostingViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _errors;
     [ObservableProperty]
-    private string _workerService = "ParallelWorkerService<DataItem, ProcessedItem>";
+    private string _workerService = HostingRunOptions.Default.WorkerService;
     [ObservableProperty]
-    private string _configurationSource = "appsettings.json";
+    private string _configurationSource = HostingRunOptions.Default.ConfigurationSource;
     [ObservableProperty]
-    private bool _reloadOnChange = true;
+    private bool _reloadOnChange = HostingRunOptions.Default.ReloadOnChange;
 
-    public const int ShutdownTimeoutSeconds = 30;
-    public const double ErrorRateThresholdPercent = 10;
-    public const int UnhealthyFailureThreshold = 10;
+    public const int ShutdownTimeoutSeconds = DemoSpec.HostingShutdownTimeoutSeconds;
+    public const double ErrorRateThresholdPercent = DemoSpec.HostingErrorRateThresholdPercent;
+    public const int UnhealthyFailureThreshold = DemoSpec.HostingUnhealthyFailureThreshold;
 
     public override string PackageKey => "Hosting";
     public override string PackageLabel => "Rivulet.Hosting";
     public override string ScreenTitle => "Generic Host worker service & health checks";
     public override string ScreenSubtitle => "Microsoft.Extensions.Hosting integration with DI profiles, IConfiguration binding, graceful drain, and /health probes (simulated host state · real DI/worker path exercised on Run).";
-    public bool IsHighThroughput => NamedProfile == "HighThroughput";
-    public bool IsLowLatency => NamedProfile == "LowLatency";
-    public string UptimeText => TimeSpan.FromSeconds(_seconds).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
+    public bool IsHighThroughput => NamedProfile == HostingProfiles.HighThroughput.Name;
+    public bool IsLowLatency => NamedProfile == HostingProfiles.LowLatency.Name;
+    private HostingProfile ActiveProfile => HostingProfiles.For(NamedProfile);
+    public string UptimeText => TimeSpan.FromSeconds(ElapsedSeconds).ToString(TimeFormats.DurationHms, CultureInfo.InvariantCulture);
     public string ProcessedText => Processed.ToString("N0", CultureInfo.InvariantCulture);
     public string HostStateText => IsHostRunning ? "Running" : "Stopped";
     public bool IsHostStopped => !IsHostRunning;
@@ -58,10 +60,10 @@ public partial class HostingViewModel : DemoViewModelBase
     public string PublishButtonText => IsHostRunning ? "Publish item" : "Start host to publish";
     public string MaxDopText => MaxDop.ToString(CultureInfo.InvariantCulture);
     public string MaxDopOptionText => MaxDop.ToString(CultureInfo.InvariantCulture);
-    public string RateLimitText => IsHighThroughput ? "500/s · burst 1000" : "100/s · burst 100";
-    public string ErrorModeText => IsHighThroughput ? "CollectAndContinue" : "FailFast";
+    public string RateLimitText => $"{ActiveProfile.TokensPerSecond}/s · burst {ActiveProfile.BurstCapacity}";
+    public string ErrorModeText => ActiveProfile.ErrorMode;
     public string ProfileChip => NamedProfile;
-    public int MaxDop => IsHighThroughput ? 50 : 12;
+    public int MaxDop => ActiveProfile.MaxDegreeOfParallelism;
     public string AddRivuletLine => $"AddRivulet(\"{NamedProfile}\", configuration)";
     public string HostedServiceLine => $"AddHostedService · {WorkerService}";
     public string ConfigBindingCaption => $"{ConfigurationSource} → ParallelOptionsRivulet · ReloadOnChange={(ReloadOnChange ? "on" : "off")}";
@@ -92,7 +94,7 @@ public partial class HostingViewModel : DemoViewModelBase
         UnhealthyFailureThreshold
     );
 
-    public string ConsecutiveFailuresText => $"ConsecutiveFailures {Errors} · TimeSinceLastSuccess {TimeSpan.FromSeconds(_secondsSinceSuccess).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)}";
+    public string ConsecutiveFailuresText => $"ConsecutiveFailures {Errors} · TimeSinceLastSuccess {TimeSpan.FromSeconds(_secondsSinceSuccess).ToString(TimeFormats.DurationHms, CultureInfo.InvariantCulture)}";
 
     public string LastProbeText => _hasProbed
         ? string.Format(CultureInfo.InvariantCulture, "Last probe {0:0.0} s ago", _probeAgeSeconds)
@@ -102,20 +104,18 @@ public partial class HostingViewModel : DemoViewModelBase
     {
         get
         {
-            var values = IsHighThroughput
-                ? (MaxDop: 50, Tps: 500, Burst: 1000, Mode: "CollectAndContinue")
-                : (MaxDop: 12, Tps: 100, Burst: 100, Mode: "FailFast");
+            var values = ActiveProfile;
             if (ConfigurationSource == "environment variables")
             {
                 return string.Join('\n',
-                    $"Rivulet__{NamedProfile}__MaxDegreeOfParallelism={values.MaxDop}",
-                    $"Rivulet__{NamedProfile}__ErrorMode={values.Mode}",
-                    $"Rivulet__{NamedProfile}__RateLimit__TokensPerSecond={values.Tps}",
-                    $"Rivulet__{NamedProfile}__RateLimit__BurstCapacity={values.Burst}",
+                    $"Rivulet__{NamedProfile}__MaxDegreeOfParallelism={values.MaxDegreeOfParallelism}",
+                    $"Rivulet__{NamedProfile}__ErrorMode={values.ErrorMode}",
+                    $"Rivulet__{NamedProfile}__RateLimit__TokensPerSecond={values.TokensPerSecond}",
+                    $"Rivulet__{NamedProfile}__RateLimit__BurstCapacity={values.BurstCapacity}",
                     $"Rivulet__ReloadOnChange={(ReloadOnChange ? "true" : "false")}");
             }
 
-            return $"{{ \"Rivulet\": {{ \"{NamedProfile}\": {{ \"MaxDegreeOfParallelism\": {values.MaxDop}, \"RateLimit\": {{ \"TokensPerSecond\": {values.Tps}, \"BurstCapacity\": {values.Burst} }}, \"ErrorMode\": \"{values.Mode}\" }} }}, \"ReloadOnChange\": {(ReloadOnChange ? "true" : "false")}, \"Source\": \"{ConfigurationSource}\" }}";
+            return $"{{ \"Rivulet\": {{ \"{NamedProfile}\": {{ \"MaxDegreeOfParallelism\": {values.MaxDegreeOfParallelism}, \"RateLimit\": {{ \"TokensPerSecond\": {values.TokensPerSecond}, \"BurstCapacity\": {values.BurstCapacity} }}, \"ErrorMode\": \"{values.ErrorMode}\" }} }}, \"ReloadOnChange\": {(ReloadOnChange ? "true" : "false")}, \"Source\": \"{ConfigurationSource}\" }}";
         }
     }
 
@@ -151,7 +151,8 @@ public partial class HostingViewModel : DemoViewModelBase
         QueueDepth++;
         Processed++;
         _secondsSinceSuccess = 0;
-        var line = $"{DateTime.Now:HH:mm:ss} [INF] Published DataItem #{_published} · inbound channel depth {QueueDepth}";
+        _lastSuccessAt = ElapsedSeconds;
+        var line = $"{DateTime.Now.ToString(TimeFormats.ClockHms, CultureInfo.InvariantCulture)} [INF] Published DataItem #{_published} · inbound channel depth {QueueDepth}";
         HostLog.Insert(0, line);
         TrimLog();
         OnPropertyChanged(nameof(QueueText));
@@ -209,7 +210,7 @@ public partial class HostingViewModel : DemoViewModelBase
         if (!IsHostRunning)
             return;
 
-        HostLog.Insert(0, $"{DateTime.Now:HH:mm:ss} [INF] Config reloaded · {ConfigurationSource} · ReloadOnChange={(ReloadOnChange ? "on" : "off")}");
+        HostLog.Insert(0, $"{DateTime.Now.ToString(TimeFormats.ClockHms, CultureInfo.InvariantCulture)} [INF] Config reloaded · {ConfigurationSource} · ReloadOnChange={(ReloadOnChange ? "on" : "off")}");
         TrimLog();
     }
 
@@ -260,11 +261,12 @@ public partial class HostingViewModel : DemoViewModelBase
     protected override void OnReset()
     {
         _tick = 0;
-        _seconds = 0;
         _published = 0;
         _probeAgeSeconds = 0;
         _hasProbed = false;
         _secondsSinceSuccess = 0;
+        _lastProbeAt = 0;
+        _lastSuccessAt = 0;
         IsHostRunning = false;
         Processed = 0;
         ActiveWorkers = 0;
@@ -285,7 +287,7 @@ public partial class HostingViewModel : DemoViewModelBase
         ActiveWorkers = Math.Min(34, MaxDop);
         QueueDepth = Math.Min(240, MaxDop * 5);
         var workerShort = WorkerService.StartsWith("ParallelBackgroundService") ? "ParallelBackgroundService<DataItem>" : "ParallelWorkerService<DataItem, ProcessedItem>";
-        HostLog.Insert(0, $"{DateTime.Now:HH:mm:ss} [INF] Rivulet.Hosting: {workerShort} started with profile \"{NamedProfile}\" · config {ConfigurationSource} (ReloadOnChange={(ReloadOnChange ? "on" : "off")})");
+        HostLog.Insert(0, $"{DateTime.Now.ToString(TimeFormats.ClockHms, CultureInfo.InvariantCulture)} [INF] Rivulet.Hosting: {workerShort} started with profile \"{NamedProfile}\" · config {ConfigurationSource} (ReloadOnChange={(ReloadOnChange ? "on" : "off")})");
         NotifyHost();
     }
 
@@ -294,12 +296,13 @@ public partial class HostingViewModel : DemoViewModelBase
         if (!IsHostRunning) return;
 
         _tick++;
-        _probeAgeSeconds += 0.1;
-        _secondsSinceSuccess += 0.1;
+        var elapsed = ElapsedSeconds;
+        _probeAgeSeconds = elapsed - _lastProbeAt;
+        _secondsSinceSuccess = elapsed - _lastSuccessAt;
         if (_tick % 10 == 0)
         {
-            _seconds++;
             _hasProbed = true;
+            _lastProbeAt = elapsed;
             _probeAgeSeconds = 0;
             OnPropertyChanged(nameof(LastProbeText));
         }
@@ -309,6 +312,7 @@ public partial class HostingViewModel : DemoViewModelBase
             var added = Math.Max(1, Math.Min(QueueDepth, MaxDop / 10));
             QueueDepth = Math.Max(0, QueueDepth - added);
             Processed += added;
+            _lastSuccessAt = elapsed;
             _secondsSinceSuccess = 0;
 
             ActiveWorkers = Math.Min(MaxDop, Math.Max(1, ActiveWorkers + (QueueDepth > 20 ? 1 : -1)));
@@ -317,7 +321,7 @@ public partial class HostingViewModel : DemoViewModelBase
         if (_tick % 50 == 25)
         {
             Errors++;
-            HostLog.Insert(0, $"{DateTime.Now:HH:mm:ss} [WRN] RivuletHealthCheck: transient worker error #{Errors} · status {HealthText}");
+            HostLog.Insert(0, $"{DateTime.Now.ToString(TimeFormats.ClockHms, CultureInfo.InvariantCulture)} [WRN] RivuletHealthCheck: transient worker error #{Errors} · status {HealthText}");
             TrimLog();
         }
 
@@ -331,7 +335,7 @@ public partial class HostingViewModel : DemoViewModelBase
     {
         if (!IsHostRunning) return;
 
-        HostLog.Insert(0, $"{DateTime.Now:HH:mm:ss} [INF] Graceful shutdown requested · draining inbound channel (timeout {ShutdownTimeoutSeconds} s)");
+        HostLog.Insert(0, $"{DateTime.Now.ToString(TimeFormats.ClockHms, CultureInfo.InvariantCulture)} [INF] Graceful shutdown requested · draining inbound channel (timeout {ShutdownTimeoutSeconds} s)");
         TrimLog();
         IsHostRunning = false;
         ActiveWorkers = 0;

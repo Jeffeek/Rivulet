@@ -40,33 +40,33 @@ public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
     private bool _syncing;
 
     [ObservableProperty]
-    private string _mode = "Dark";
+    private ThemeMode _mode = ThemeMode.Dark;
     [ObservableProperty]
-    private string _preset = "RivuletDark";
+    private ThemePreset _preset = ThemePreset.RivuletDark;
     [ObservableProperty]
-    private string _accent = "Indigo";
+    private AccentChoice _accent = AccentChoice.Indigo;
     [ObservableProperty]
-    private string _customHex = "#3949AB";
+    private string _customHex = AppearanceSettings.DefaultAccentHex;
     [ObservableProperty]
-    private string _density = "Comfortable";
+    private Density _density = Density.Comfortable;
     [ObservableProperty]
     private bool _reduceMotion;
     [ObservableProperty]
     private bool _extraMotions = true;
 
-    public bool IsModeSystem => Mode == "System";
-    public bool IsModeLight => Mode == "Light";
-    public bool IsModeDark => Mode == "Dark";
-    public bool IsPresetDark => Preset == "RivuletDark";
-    public bool IsPresetLight => Preset == "RivuletLight";
-    public bool IsPresetContrast => Preset == "HighContrast";
-    public bool IsAccentCyan => Accent == "Cyan";
-    public bool IsAccentIndigo => Accent == "Indigo";
-    public bool IsAccentCobalt => Accent == "Cobalt";
-    public bool IsAccentViolet => Accent == "Violet";
-    public bool IsAccentCustom => Accent == "Custom";
-    public bool IsComfortable => Density == "Comfortable";
-    public bool IsCompact => Density == "Compact";
+    public bool IsModeSystem => Mode == ThemeMode.System;
+    public bool IsModeLight => Mode == ThemeMode.Light;
+    public bool IsModeDark => Mode == ThemeMode.Dark;
+    public bool IsPresetDark => Preset == ThemePreset.RivuletDark;
+    public bool IsPresetLight => Preset == ThemePreset.RivuletLight;
+    public bool IsPresetContrast => Preset == ThemePreset.HighContrast;
+    public bool IsAccentCyan => Accent == AccentChoice.Cyan;
+    public bool IsAccentIndigo => Accent == AccentChoice.Indigo;
+    public bool IsAccentCobalt => Accent == AccentChoice.Cobalt;
+    public bool IsAccentViolet => Accent == AccentChoice.Violet;
+    public bool IsAccentCustom => Accent == AccentChoice.Custom;
+    public bool IsComfortable => Density == Density.Comfortable;
+    public bool IsCompact => Density == Density.Compact;
     public bool MotionPreviewActive => ExtraMotions && !ReduceMotion;
     public bool MotionPreviewInactive => !MotionPreviewActive;
 
@@ -82,9 +82,9 @@ public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
             ? "Reduce motion is on — all animations and transitions are disabled."
             : "Extra motions are off — flow pulse, pulsing dot, flashes and transitions are paused.";
 
-    public ThemePreviewPalette PresetDark { get; private set; } = new(ThemePreset.RivuletDark, true, AccentChoice.Indigo, "#3949AB");
-    public ThemePreviewPalette PresetLight { get; private set; } = new(ThemePreset.RivuletLight, false, AccentChoice.Indigo, "#3949AB");
-    public ThemePreviewPalette PresetContrast { get; private set; } = new(ThemePreset.HighContrast, true, AccentChoice.Indigo, "#3949AB");
+    public ThemePreviewPalette PresetDark { get; private set; } = new(ThemePreset.RivuletDark, true, AccentChoice.Indigo, AppearanceSettings.DefaultAccentHex);
+    public ThemePreviewPalette PresetLight { get; private set; } = new(ThemePreset.RivuletLight, false, AccentChoice.Indigo, AppearanceSettings.DefaultAccentHex);
+    public ThemePreviewPalette PresetContrast { get; private set; } = new(ThemePreset.HighContrast, true, AccentChoice.Indigo, AppearanceSettings.DefaultAccentHex);
 
     public IBrush CyanSwatch => Swatch(AccentChoice.Cyan);
     public IBrush IndigoSwatch => Swatch(AccentChoice.Indigo);
@@ -98,9 +98,9 @@ public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
 
     private string PresetLabel => Preset switch
     {
-        "RivuletDark" => "Rivulet Dark",
-        "RivuletLight" => "Rivulet Light",
-        "HighContrast" => "High contrast",
+        ThemePreset.RivuletDark => "Rivulet Dark",
+        ThemePreset.RivuletLight => "Rivulet Light",
+        ThemePreset.HighContrast => "High contrast",
         _ => "Custom palette"
     };
 
@@ -116,11 +116,11 @@ public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
     {
         _syncing = true;
         var s = _service.Settings;
-        Mode = s.Mode.ToString();
-        Preset = s.Preset.ToString();
-        Accent = s.Accent.ToString();
+        Mode = s.Mode;
+        Preset = s.Preset;
+        Accent = s.Accent;
         CustomHex = s.CustomAccentHex;
-        Density = s.Density.ToString();
+        Density = s.Density;
         ReduceMotion = s.ReduceMotion;
         ExtraMotions = s.ExtraMotions;
         PresetDark = CreatePreview(ThemePreset.RivuletDark, true);
@@ -271,15 +271,5 @@ public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void ResetToDefaults() =>
-        _service.Update(static s =>
-        {
-            s.Mode = ThemeMode.Dark;
-            s.Preset = ThemePreset.RivuletDark;
-            s.Accent = AccentChoice.Indigo;
-            s.CustomAccentHex = "#3949AB";
-            s.Density = Models.Density.Comfortable;
-            s.ReduceMotion = false;
-            s.ExtraMotions = true;
-        });
+    private void ResetToDefaults() => _service.ResetToDefaults();
 }

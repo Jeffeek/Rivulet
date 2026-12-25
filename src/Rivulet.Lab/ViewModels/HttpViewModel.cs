@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Rivulet.Lab.Models;
@@ -49,8 +50,7 @@ public sealed partial class HttpRequestRow(string path) : ObservableObject
 public sealed partial class HttpViewModel : DemoViewModelBase
 {
     private int _tick;
-    private double _elapsedSeconds;
-    private const int DownloadTotalMb = 208;
+    private const int DownloadTotalMb = DemoSpec.HttpDownloadTotalMb;
 
     [ObservableProperty]
     private string _mode = "Requests";
@@ -59,23 +59,23 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _selectedTab;
     [ObservableProperty]
-    private int _concurrency = 6;
+    private int _concurrency = HttpRunOptions.Default.Concurrency;
     [ObservableProperty]
-    private int _retries = 3;
+    private int _retries = HttpRunOptions.Default.Retries;
     [ObservableProperty]
-    private int _rateLimit = 50;
+    private int _rateLimit = HttpRunOptions.Default.RateLimit;
     [ObservableProperty]
-    private string _clientName = "api";
+    private string _clientName = HttpRunOptions.Default.ClientName;
     [ObservableProperty]
-    private string _endpoints = "/items/1..6";
+    private string _endpoints = HttpRunOptions.Default.Endpoints;
     [ObservableProperty]
-    private string _retriableStatuses = "408, 429, 5xx";
+    private string _retriableStatuses = HttpRunOptions.Default.RetriableStatuses;
     [ObservableProperty]
-    private bool _enableResume = true;
+    private bool _enableResume = HttpRunOptions.Default.EnableResume;
     [ObservableProperty]
-    private bool _validateContentLength = true;
+    private bool _validateContentLength = HttpRunOptions.Default.ValidateContentLength;
     [ObservableProperty]
-    private string _destinationFolder = "downloads/";
+    private string _destinationFolder = HttpRunOptions.Default.DestinationFolder;
     [ObservableProperty]
     private int _requestsCompleted;
     [ObservableProperty]
@@ -114,7 +114,7 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     public string ResumeBadgeText => EnableResume ? "Resume enabled" : "Resume disabled";
     public bool ResumeEnabled => EnableResume;
     public bool ResumeDisabled => !EnableResume;
-    public string DownloadFileName => $"{DestinationFolder.Trim('/')}/archive-2025-q1.tar.gz";
+    public string DownloadFileName => $"{DestinationFolder.Trim('/')}/{DemoSpec.HttpDownloadFileName(1)}";
     public string DownloadSizeText => string.Format(CultureInfo.InvariantCulture, "{0:0} MB / {1} MB", DownloadProgress * DownloadTotalMb / 100.0, DownloadTotalMb);
     public string DownloadPercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", DownloadProgress);
     public string ClientCaption => string.IsNullOrWhiteSpace(ClientName) ? "default client" : $"\"{ClientName}\"";
@@ -129,7 +129,7 @@ public sealed partial class HttpViewModel : DemoViewModelBase
         get
         {
             var statuses = string.Join(", ",
-                ParseStatusTokens(RetriableStatuses).Select(static t => t.EndsWith("00", StringComparison.OrdinalIgnoreCase) && t.StartsWith('5')
+                DemoExecutor.ParseStatusTokens(RetriableStatuses).Select(static t => t.EndsWith("00", StringComparison.OrdinalIgnoreCase) && t.StartsWith('5')
                     ? "HttpStatusCode.ServiceUnavailable"
                     : int.TryParse(t, out var c)
                         ? $"((HttpStatusCode){c})"
@@ -258,8 +258,8 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     // ReSharper restore UnusedParameterInPartialMethod
 
     private List<string> CurrentPaths() => IsDownloads
-        ? [.. Enumerable.Range(1, 6).Select(static i => $"/downloads/file-{i}.bin")]
-        : ParsePaths(Endpoints);
+        ? [.. Enumerable.Range(1, DemoSpec.HttpFileCount).Select(static i => DemoSpec.HttpDownloadPath(i))]
+        : DemoExecutor.ParseEndpointPaths(Endpoints);
 
     private void RebuildRows()
     {
@@ -273,63 +273,12 @@ public sealed partial class HttpViewModel : DemoViewModelBase
 
     private static void RaiseRow(HttpRequestRow r) => r.NotifyDerived();
 
-    private static List<string> ParsePaths(string? endpoints)
-    {
-        var result = new List<string>();
-        var text = (endpoints ?? string.Empty).Trim();
-        if (text.StartsWith("GET ", StringComparison.OrdinalIgnoreCase))
-            text = text[4..];
-        foreach (var raw in text.Split([',', ';', '\n', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var token = raw;
-            var rangeIdx = token.IndexOf("..", StringComparison.Ordinal);
-            if (rangeIdx > 0)
-            {
-                var prefix = token[..rangeIdx];
-                var digits = prefix.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray();
-                var head = prefix[..^digits.Length];
-                if (digits.Length > 0 && int.TryParse(new string(digits), out var from) && int.TryParse(token[(rangeIdx + 2)..], out var to) && to >= from)
-                {
-                    for (var i = from; i <= to; i++)
-                        result.Add($"{head}{i}");
-                    continue;
-                }
-            }
-
-            if (!token.StartsWith('/'))
-                token = "/" + token;
-            result.Add(token);
-        }
-
-        return result.Count == 0 ? ["/items/1", "/items/2", "/items/3", "/items/4", "/items/5", "/items/6"] : result;
-    }
-
-    private static IEnumerable<string> ParseStatusTokens(string? text) =>
-        (text ?? string.Empty).Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-        .Select(static t => t.ToLowerInvariant().Replace("xx", "00"));
-
-    private static bool IsRetriable(IEnumerable<string> tokens, int code)
-    {
-        foreach (var t in tokens)
-        {
-            switch (t)
-            {
-                case "500" when code is >= 500 and <= 599:
-                case "400" when code is >= 400 and <= 499:
-                    return true;
-            }
-
-            if (int.TryParse(t, out var c) && c == code)
-                return true;
-        }
-
-        return false;
-    }
+    private static bool IsRetriable(string? statuses, int code) =>
+        DemoExecutor.ParseStatusCodes(statuses).Contains((HttpStatusCode)code);
 
     protected override void OnReset()
     {
         _tick = 0;
-        _elapsedSeconds = 0;
         Throughput = 0;
         RequestsCompleted = 0;
         ActiveRequests = 0;
@@ -359,14 +308,13 @@ public sealed partial class HttpViewModel : DemoViewModelBase
         }
 
         _tick++;
-        _elapsedSeconds += 0.1;
         if (_tick % 3 != 0)
             return;
 
         var index = RequestsCompleted;
         RequestsCompleted = Math.Min(TotalRequests, RequestsCompleted + 1);
         ActiveRequests = RequestsCompleted >= TotalRequests ? 0 : Math.Min(Concurrency, TotalRequests - RequestsCompleted);
-        Throughput = RequestsCompleted / Math.Max(0.1, _elapsedSeconds);
+        Throughput = RequestsCompleted / Math.Max(0.1, ElapsedSeconds);
 
         if (index < BoardRows.Count)
             CompleteRow(BoardRows[index]);
@@ -394,10 +342,10 @@ public sealed partial class HttpViewModel : DemoViewModelBase
 
     private void CompleteRow(HttpRequestRow row)
     {
-        var now = DateTime.Now.ToString("HH':'mm':'ss'.'fff", CultureInfo.InvariantCulture);
+        var now = DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture);
         if (IsDownloads)
         {
-            var resumed = EnableResume && Retried == 0 && row.Path.EndsWith("file-1.bin", StringComparison.Ordinal);
+            var resumed = EnableResume && Retried == 0 && row.Path.EndsWith(DemoSpec.HttpDownloadFileName(1), StringComparison.Ordinal);
             row.Kind = "ok";
             row.Meta = resumed ? "206 Partial · resumed" : "200 OK";
             row.StatusText = "200 OK";
@@ -407,17 +355,18 @@ public sealed partial class HttpViewModel : DemoViewModelBase
             return;
         }
 
-        var tokens = ParseStatusTokens(RetriableStatuses).ToList();
         if (row.Path.Contains("items/3", StringComparison.Ordinal) || row.Path.Contains("items/4", StringComparison.Ordinal))
         {
             var code = row.Path.Contains("items/3", StringComparison.Ordinal) ? 429 : 503;
-            var retriable = IsRetriable(tokens, code);
+            var retriable = IsRetriable(RetriableStatuses, code);
             if (retriable && Retries > 0)
             {
                 Retried++;
                 row.Kind = "warn";
                 row.StatusText = code == 429 ? "429 → 200 OK" : "503 → 200 OK";
-                row.Meta = code == 429 ? "Attempt 2/3 · Retry-After 1s" : "Attempt 2/3 · Retry-After 0s";
+                row.Meta = code == 429
+                    ? $"Attempt 2/{Retries + 1} · Retry-After {DemoSpec.HttpRetryAfterSeconds429}s"
+                    : $"Attempt 2/{Retries + 1} · Retry-After {DemoSpec.HttpRetryAfterSeconds503}s";
                 RetryLog.Insert(0, $"[{now}] {row.Path} · {code} Retry-After · attempt 1/{Retries + 1} sleeping · then 200 OK");
             }
             else

@@ -11,7 +11,6 @@ namespace Rivulet.Lab.ViewModels;
 public sealed partial class PipelineViewModel : DemoViewModelBase
 {
     private int _tickCounter;
-    private double _elapsedSeconds;
     private readonly HashSet<int> _emittedErrors = [];
 
     [ObservableProperty]
@@ -27,25 +26,25 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _errors;
     [ObservableProperty]
-    private string _executionMode = "ExecuteAsync";
+    private string _executionMode = PipelinePresets.Resilient.ExecutionMode;
     [ObservableProperty]
-    private string _selectedPipeline = "ResilientPipeline";
+    private string _selectedPipeline = DemoSpec.DefaultPipelineName;
     [ObservableProperty]
     private int _selectedTab;
     [ObservableProperty]
     private string _selectedStageName = "ParseContent";
     [ObservableProperty]
-    private int _pipelineRetries = 2;
+    private int _pipelineRetries = PipelinePresets.Resilient.Retries;
     [ObservableProperty]
-    private int _circuitBreakerThreshold = 5;
+    private int _circuitBreakerThreshold = PipelinePresets.Resilient.CircuitBreakerThreshold;
     [ObservableProperty]
-    private int _rateLimitPerSecond = 100;
+    private int _rateLimitPerSecond = PipelinePresets.Resilient.RateLimitPerSecond;
     [ObservableProperty]
     private bool _isResilienceExpanded;
     [ObservableProperty]
-    private int _bufferCapacity = 100;
+    private int _bufferCapacity = PipelinePresets.Resilient.BufferCapacity;
 
-    public IReadOnlyList<string> Pipelines { get; } = ["ResilientPipeline", "StreamingPipeline", "BatchIngest"];
+    public IReadOnlyList<string> Pipelines { get; } = [.. PipelinePresets.All.Select(static p => p.Name)];
     public ObservableCollection<StageItem> Stages { get; } = [];
     public ObservableCollection<PipelineErrorRow> ErrorRows { get; } = [];
     public ObservableCollection<PipelineStageMetric> StageMetrics { get; } = [];
@@ -58,8 +57,7 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
     public override string ScreenTitle => "Multi-stage pipeline with per-stage concurrency";
     public override string ScreenSubtitle => "Composed multi-stage pipeline with bounded inter-stage channels and stage-level worker pools.";
 
-    // ReSharper disable once MemberCanBeMadeStatic.Local
-    private int Total => 240;
+    private const int Total = DemoSpec.PipelineItems;
     public bool IsExecuteAsync => ExecutionMode == "ExecuteAsync";
     public bool IsExecuteStream => ExecutionMode == "ExecuteStreamAsync";
     public double Percent => Completed * 100.0 / Total;
@@ -136,16 +134,16 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
             ];
 
             if (PipelineRetries > 0)
-                lines.Add($"    .WithRetries({PipelineRetries}, TimeSpan.FromMilliseconds(10))");
+                lines.Add($"    .WithRetries({PipelineRetries}, TimeSpan.FromMilliseconds({DemoSpec.PipelineRetryDelayMs}))");
             if (CircuitBreakerThreshold > 0)
-                lines.Add($"    .WithCircuitBreaker({CircuitBreakerThreshold}, TimeSpan.FromSeconds(5))");
+                lines.Add($"    .WithCircuitBreaker({CircuitBreakerThreshold}, TimeSpan.FromSeconds({DemoSpec.PipelineCircuitOpenSeconds}))");
             if (RateLimitPerSecond > 0)
                 lines.Add($"    .WithRateLimit({RateLimitPerSecond}, {RateLimitPerSecond})");
             lines.Add("    .Build();");
             lines.Add(ExecutionMode == "ExecuteStreamAsync"
                 ? "await foreach (var result in pipeline.ExecuteStreamAsync(items.ToAsyncEnumerable(), ct)) { … }"
                 : "await pipeline.ExecuteAsync(items, ct);");
-            return string.Join('\n', lines);
+            return CodeText.Lines([.. lines]);
         }
     }
 
@@ -184,14 +182,11 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
     private void RestoreDefaultStages()
     {
         SelectedStageName = "ParseContent";
-        RestoreStages(
-        [
-            ("FetchUrls", "SelectParallel", 8, false),
-            ("ParseContent", "SelectParallel", 4, true),
-            ("Batch", "Batch", 5, false),
-            ("SaveBatch", "SelectParallel", 2, false)
-        ]);
+        RestorePresetStages(PipelinePresets.Resilient);
     }
+
+    private void RestorePresetStages(PipelineRunOptions preset) =>
+        RestoreStages(preset.Stages.Select(static (s, i) => (s.Name, s.StageType, s.Concurrency, i == 1)));
 
     private void EnsureLastFlags()
     {
@@ -274,44 +269,13 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
         if (!IsStopped) return;
 
-        switch (value)
-        {
-            case "StreamingPipeline":
-                ExecutionMode = "ExecuteStreamAsync";
-                PipelineRetries = 1;
-                CircuitBreakerThreshold = 5;
-                RateLimitPerSecond = 50;
-                BufferCapacity = 64;
-                RestoreStages(
-                [
-                    ("FetchUrls", "SelectParallel", 8, false),
-                    ("ParseContent", "SelectParallel", 4, true),
-                    ("BatchSelect", "BatchSelectParallel", 5, false),
-                    ("SaveBatch", "SelectParallel", 2, false)
-                ]);
-            break;
-            case "BatchIngest":
-                ExecutionMode = "ExecuteAsync";
-                PipelineRetries = 0;
-                CircuitBreakerThreshold = 10;
-                RateLimitPerSecond = 200;
-                BufferCapacity = 256;
-                RestoreStages(
-                [
-                    ("FetchUrls", "SelectParallel", 8, false),
-                    ("Batch", "Batch", 20, true),
-                    ("SaveBatch", "SelectParallel", 4, false)
-                ]);
-            break;
-            default:
-                ExecutionMode = "ExecuteAsync";
-                PipelineRetries = 2;
-                CircuitBreakerThreshold = 5;
-                RateLimitPerSecond = 100;
-                BufferCapacity = 100;
-                RestoreDefaultStages();
-            break;
-        }
+        var preset = PipelinePresets.For(value);
+        ExecutionMode = preset.ExecutionMode;
+        PipelineRetries = preset.Retries;
+        CircuitBreakerThreshold = preset.CircuitBreakerThreshold;
+        RateLimitPerSecond = preset.RateLimitPerSecond;
+        BufferCapacity = preset.BufferCapacity;
+        RestorePresetStages(preset);
 
         NotifyComputed();
     }
@@ -321,7 +285,6 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
     protected override void OnReset()
     {
         _tickCounter = 0;
-        _elapsedSeconds = 0;
         _emittedErrors.Clear();
         Completed = 0;
         Throughput = 0;
@@ -333,8 +296,8 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
         StageMetrics.Clear();
         BufferRows.Clear();
         SelectedTab = 0;
-        if (SelectedPipeline != "ResilientPipeline")
-            SelectedPipeline = "ResilientPipeline";
+        if (SelectedPipeline != DemoSpec.DefaultPipelineName)
+            SelectedPipeline = DemoSpec.DefaultPipelineName;
         RestoreDefaultStages();
         UpdateStageMetrics();
         NotifyComputed();
@@ -343,7 +306,6 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
     private void ResetState()
     {
         _tickCounter = 0;
-        _elapsedSeconds = 0;
         _emittedErrors.Clear();
         Completed = 0;
         Throughput = 0;
@@ -386,14 +348,14 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
         }
 
         _tickCounter++;
-        _elapsedSeconds += 0.1;
+        var elapsed = ElapsedSeconds;
         var bottleneck = Stages.FirstOrDefault(static s => s.IsBottleneck) ?? Stages.FirstOrDefault();
         var bottleneckCap = Math.Max(1, bottleneck?.Concurrency ?? 4);
         var step = Math.Max(1, bottleneckCap);
         Completed = Math.Min(Total, Completed + step);
-        Throughput = Completed / Math.Max(0.1, _elapsedSeconds);
-        EtaText = TimeSpan.FromSeconds(Math.Max(0, Total - Completed) / Math.Max(1, Throughput)).ToString(@"mm\:ss\.f", CultureInfo.InvariantCulture);
-        ElapsedText = TimeSpan.FromSeconds(_elapsedSeconds).ToString(@"mm\:ss\.f", CultureInfo.InvariantCulture);
+        Throughput = Completed / Math.Max(0.1, elapsed);
+        EtaText = TimeSpan.FromSeconds(Math.Max(0, Total - Completed) / Math.Max(1, Throughput)).ToString(TimeFormats.Elapsed, CultureInfo.InvariantCulture);
+        ElapsedText = TimeSpan.FromSeconds(elapsed).ToString(TimeFormats.Elapsed, CultureInfo.InvariantCulture);
 
         for (var e = 1; e <= 2; e++)
         {
@@ -411,14 +373,14 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
                         "#87",
                         "HttpRequestException",
                         $"404 Not Found after {PipelineRetries} retries · https://feeds.example.com/rss/87",
-                        DateTime.Now.ToString("HH':'mm':'ss'.'fff", CultureInfo.InvariantCulture)
+                        DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture)
                     )
                     : new PipelineErrorRow(
                         stage2,
                         "#114",
                         "JsonException",
                         "Unexpected token '<' at byte 0 (HTML error page returned)",
-                        DateTime.Now.ToString("HH':'mm':'ss'.'fff", CultureInfo.InvariantCulture)
+                        DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture)
                     )
             );
         }
@@ -447,11 +409,12 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
         BufferRows.Clear();
 
         var plan = BuildStageCounts(Completed);
+        var elapsed = ElapsedSeconds;
         var stageThroughputs = new double[Stages.Count];
         var stageUtils = new double[Stages.Count];
         for (var i = 0; i < Stages.Count; i++)
         {
-            stageThroughputs[i] = _elapsedSeconds > 0.05 ? plan[i].Out / _elapsedSeconds : 0;
+            stageThroughputs[i] = elapsed > 0.05 ? plan[i].Out / elapsed : 0;
             stageUtils[i] = ComputeUtilization(Stages[i], stageThroughputs[i]);
         }
 
@@ -482,7 +445,7 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
             s.Utilization = util;
             s.AvgLatencyMs = avg;
             s.P95Ms = p95;
-            s.IsActive = Completed < Total && Completed > 0 && i <= Math.Max(0, (int)((double)Completed / Total * Stages.Count));
+            s.IsActive = Completed is < Total and > 0 && i <= Math.Max(0, (int)((double)Completed / Total * Stages.Count));
             s.IsDrained = Completed >= Total || (Completed > 0 && !s.IsActive);
             s.IsLast = i == Stages.Count - 1;
             s.BufferCapacityAfter = BufferCapacity;

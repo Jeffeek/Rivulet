@@ -30,11 +30,11 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
     private readonly Queue<double> _activeSamples = new();
 
     [ObservableProperty]
-    private int _items = 120;
+    private int _items = DiagnosticsRunOptions.Default.Items;
     [ObservableProperty]
-    private int _concurrency = 8;
+    private int _concurrency = DiagnosticsRunOptions.Default.Concurrency;
     [ObservableProperty]
-    private double _failureRate = 5;
+    private double _failureRate = DiagnosticsRunOptions.Default.FailureRate;
     [ObservableProperty]
     private int _started;
     [ObservableProperty]
@@ -54,29 +54,29 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _selectedTab;
     [ObservableProperty]
-    private bool _isConsoleOn = true;
+    private bool _isConsoleOn = DiagnosticsRunOptions.Default.Console;
     [ObservableProperty]
-    private bool _isFileOn = true;
+    private bool _isFileOn = DiagnosticsRunOptions.Default.File;
     [ObservableProperty]
-    private bool _isJsonOn = true;
+    private bool _isJsonOn = DiagnosticsRunOptions.Default.Json;
     [ObservableProperty]
-    private bool _isPrometheusOn = true;
+    private bool _isPrometheusOn = DiagnosticsRunOptions.Default.Prometheus;
     [ObservableProperty]
-    private bool _isAggregatorOn = true;
+    private bool _isAggregatorOn = DiagnosticsRunOptions.Default.Aggregator;
     [ObservableProperty]
-    private double _maxErrorRate = 10;
+    private double _maxErrorRate = DiagnosticsRunOptions.Default.MaxErrorRate;
     [ObservableProperty]
-    private int _maxFailureCount = 1000;
+    private int _maxFailureCount = DiagnosticsRunOptions.Default.MaxFailureCount;
     [ObservableProperty]
-    private string _filePath = "metrics.log";
+    private string _filePath = DiagnosticsRunOptions.Default.FilePath;
     [ObservableProperty]
-    private int _rotateMb = 10;
+    private int _rotateMb = DiagnosticsRunOptions.Default.RotateMb;
     [ObservableProperty]
-    private string _jsonPath = "metrics.json";
+    private string _jsonPath = DiagnosticsRunOptions.Default.JsonPath;
     [ObservableProperty]
-    private int _aggregationWindowSeconds = 10;
+    private int _aggregationWindowSeconds = DiagnosticsRunOptions.Default.AggregationWindowSeconds;
     [ObservableProperty]
-    private int _pollIntervalMs = 1000;
+    private int _pollIntervalMs = DiagnosticsRunOptions.Default.PollIntervalMs;
 
     public override string PackageKey => "Diagnostics";
     public override string PackageLabel => "Rivulet.Diagnostics";
@@ -112,6 +112,7 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
     public string FilesizeText => $"{FilePath} · rotate {RotateMb} MB";
     public string JsonFileText => JsonPath;
     public string AggregatorTitle => $"MetricsAggregator ({AggregationWindowSeconds} s)";
+    private string AggregatorWindowText => $"window {AggregationWindowSeconds} s";
 
     public ObservableCollection<AggregatorRow> AggregatorRows { get; } = [];
     public ObservableCollection<ListenerCardRow> ListenerCards { get; } = [];
@@ -134,10 +135,10 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
         $"rivulet_throttle_events {Throttles}";
 
     public string JsonPreview =>
-        $"{{\"timestamp\":\"{DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)}\",\"items-started\":{Started},\"items-completed\":{Completed},\"total-retries\":{Retries},\"total-failures\":{Failures}}}";
+        $"{{\"timestamp\":\"{DateTime.UtcNow.ToString(TimeFormats.UtcIso, CultureInfo.InvariantCulture)}\",\"items-started\":{Started},\"items-completed\":{Completed},\"total-retries\":{Retries},\"total-failures\":{Failures}}}";
 
     public string ConsolePreview =>
-        $"[{DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}] items-started={Started} items-completed={Completed} total-retries={Retries} total-failures={Failures} throttle-events={Throttles} drain-events={DrainEvents}";
+        $"[{DateTime.UtcNow.ToString(TimeFormats.LocalLog, CultureInfo.InvariantCulture)}] items-started={Started} items-completed={Completed} total-retries={Retries} total-failures={Failures} throttle-events={Throttles} drain-events={DrainEvents}";
 
     public string CodeSnippet
     {
@@ -153,7 +154,7 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
                 lines.Add($"    .AddHealthCheck(exporter, new RivuletHealthCheckOptions {{ ErrorRateThreshold = {Math.Clamp(MaxErrorRate, 0, 100) / 100.0:0.###}, FailureCountThreshold = {MaxFailureCount} }})");
             lines.Add("    .Build();");
             lines.Add($"// Progress/Metrics report interval: {PollIntervalMs} ms");
-            return string.Join('\n', lines);
+            return CodeText.Lines([.. lines]);
         }
     }
 
@@ -168,10 +169,10 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
         var cards = new[]
         {
             new ListenerCardRow("Console", IsConsoleOn ? "stdout · EventCounter stream" : "disabled", IsConsoleOn),
-            new ListenerCardRow("File", IsFileOn ? $"{FilePath} · rotate {RotateMb} MB" : "disabled", IsFileOn),
+            new ListenerCardRow("File", IsFileOn ? FilesizeText : "disabled", IsFileOn),
             new ListenerCardRow("Structured JSON", IsJsonOn ? $"{JsonPath} · NDJSON" : "disabled", IsJsonOn),
             new ListenerCardRow("Prometheus", IsPrometheusOn ? "Export() scrape text" : "disabled", IsPrometheusOn),
-            new ListenerCardRow("MetricsAggregator", IsAggregatorOn ? $"window {AggregationWindowSeconds} s" : "disabled", IsAggregatorOn)
+            new ListenerCardRow("MetricsAggregator", IsAggregatorOn ? AggregatorWindowText : "disabled", IsAggregatorOn)
         };
         ListenerCards.Clear();
         foreach (var c in cards)
@@ -230,7 +231,7 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
 
         if (FailureRate > 0 && Throttles < Math.Max(1, Concurrency / 2) && Completed % Math.Max(5, faultEvery * 2) == 0 && Completed < Items)
             Throttles++;
-        AggregatorItemsPerSec = Completed / Math.Max(0.1, _tick * 0.1);
+        AggregatorItemsPerSec = Completed / Math.Max(0.1, ElapsedSeconds);
 
         var window = Math.Max(1, AggregationWindowSeconds * 5);
         Enqueue(_throughputSamples, AggregatorItemsPerSec, window);

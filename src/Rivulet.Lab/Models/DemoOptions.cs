@@ -26,16 +26,16 @@ public sealed record CoreRunOptions(
 {
     internal static CoreRunOptions Default { get; } = new(
         8,
-        2,
-        25,
+        3,
+        200,
         BackoffStrategy.ExponentialJitter,
         ErrorMode.CollectAndContinue,
         true,
-        500,
         100,
+        200,
         true,
-        10,
-        1,
+        5,
+        30,
         false,
         1024,
         false,
@@ -58,6 +58,58 @@ public sealed record PipelineRunOptions(
     int BufferCapacity
 );
 
+internal static class PipelinePresets
+{
+    public static readonly PipelineRunOptions Resilient = new(
+        DemoSpec.DefaultPipelineName,
+        [
+            new("FetchUrls", "SelectParallel", 8),
+            new("ParseContent", "SelectParallel", 4),
+            new("Batch", "Batch", 5),
+            new("SaveBatch", "SelectParallel", 2)
+        ],
+        "ExecuteAsync",
+        2,
+        5,
+        100,
+        100
+    );
+
+    public static readonly PipelineRunOptions Streaming = new(
+        "StreamingPipeline",
+        [
+            new("FetchUrls", "SelectParallel", 8),
+            new("ParseContent", "SelectParallel", 4),
+            new("BatchSelect", "BatchSelectParallel", 5),
+            new("SaveBatch", "SelectParallel", 2)
+        ],
+        "ExecuteStreamAsync",
+        1,
+        5,
+        50,
+        64
+    );
+
+    public static readonly PipelineRunOptions BatchIngest = new(
+        "BatchIngest",
+        [
+            new("FetchUrls", "SelectParallel", 8),
+            new("Batch", "Batch", 20),
+            new("SaveBatch", "SelectParallel", 4)
+        ],
+        "ExecuteAsync",
+        0,
+        10,
+        200,
+        256
+    );
+
+    public static readonly IReadOnlyList<PipelineRunOptions> All = [Resilient, Streaming, BatchIngest];
+
+    public static PipelineRunOptions For(string? name) =>
+        All.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal)) ?? Resilient;
+}
+
 public sealed record CsvRunOptions(
     int Concurrency,
     int Retries,
@@ -69,7 +121,21 @@ public sealed record CsvRunOptions(
     int BufferSize,
     ErrorMode ErrorMode,
     string Mode
-);
+)
+{
+    internal static CsvRunOptions Default { get; } = new(
+        4,
+        3,
+        true,
+        true,
+        true,
+        DemoSpec.DefaultCsvCulture,
+        DemoSpec.DefaultCsvEncoding,
+        81920,
+        ErrorMode.CollectAndContinue,
+        "Transform"
+    );
+}
 
 public sealed record HttpRunOptions(
     int Concurrency,
@@ -82,7 +148,21 @@ public sealed record HttpRunOptions(
     string Endpoints,
     string RetriableStatuses,
     string DestinationFolder
-);
+)
+{
+    internal static HttpRunOptions Default { get; } = new(
+        6,
+        3,
+        50,
+        false,
+        true,
+        true,
+        DemoSpec.DefaultHttpClientName,
+        DemoSpec.DefaultHttpEndpoints,
+        DemoSpec.DefaultHttpRetriableStatuses,
+        DemoSpec.DefaultDownloadFolder
+    );
+}
 
 public sealed record IoRunOptions(
     string Operation,
@@ -94,7 +174,20 @@ public sealed record IoRunOptions(
     string SourceDir,
     string TargetDir,
     bool AtomicWrite
-);
+)
+{
+    internal static IoRunOptions Default { get; } = new(
+        "Transform",
+        4,
+        2,
+        true,
+        true,
+        "*.json",
+        "data/",
+        "processed/",
+        true
+    );
+}
 
 public sealed record SqlRunOptions(
     string Provider,
@@ -104,7 +197,18 @@ public sealed record SqlRunOptions(
     string Isolation,
     bool UseTransaction,
     ErrorMode ErrorMode
-);
+)
+{
+    internal static SqlRunOptions Default { get; } = new(
+        "SQLite",
+        "Queries",
+        30,
+        8,
+        "ReadCommitted",
+        true,
+        ErrorMode.CollectAndContinue
+    );
+}
 
 public sealed record DiagnosticsRunOptions(
     int Items,
@@ -122,7 +226,26 @@ public sealed record DiagnosticsRunOptions(
     int RotateMb,
     string JsonPath,
     int PollIntervalMs
-);
+)
+{
+    internal static DiagnosticsRunOptions Default { get; } = new(
+        DemoSpec.DiagnosticsItems,
+        DemoSpec.DiagnosticsConcurrency,
+        DemoSpec.DiagnosticsFailureRate,
+        true,
+        true,
+        true,
+        true,
+        true,
+        DemoSpec.DiagnosticsAggregationWindowSeconds,
+        DemoSpec.DiagnosticsMaxErrorRate,
+        DemoSpec.DiagnosticsMaxFailureCount,
+        DemoSpec.DefaultMetricsLogPath,
+        DemoSpec.DiagnosticsRotateMb,
+        DemoSpec.DefaultMetricsJsonPath,
+        DemoSpec.DiagnosticsPollIntervalMs
+    );
+}
 
 public sealed record OpenTelemetryRunOptions(
     string Operation,
@@ -133,14 +256,34 @@ public sealed record OpenTelemetryRunOptions(
     bool AdaptiveEvents,
     int Items,
     int Concurrency
-);
+)
+{
+    internal static OpenTelemetryRunOptions Default { get; } = new(
+        DemoSpec.DefaultOtelOperation,
+        DemoSpec.DefaultOtelExportTarget,
+        true,
+        true,
+        true,
+        true,
+        DemoSpec.OtelItems,
+        DemoSpec.OtelConcurrency
+    );
+}
 
 public sealed record HostingRunOptions(
     string Profile,
     string WorkerService,
     string ConfigurationSource,
     bool ReloadOnChange
-);
+)
+{
+    internal static HostingRunOptions Default { get; } = new(
+        DemoSpec.DefaultHostingProfile,
+        DemoSpec.DefaultHostingWorkerService,
+        DemoSpec.DefaultHostingConfigurationSource,
+        true
+    );
+}
 
 public sealed record TestingRunOptions(
     string Scenario,
@@ -152,6 +295,71 @@ public sealed record TestingRunOptions(
     int FakeChannelCapacity,
     int AsserterLimit
 );
+
+internal sealed record TestingScenarioPreset(
+    string Scenario,
+    int Items,
+    int MaxConcurrency,
+    double FailureRate,
+    int ArtificialDelayMs,
+    int VirtualDelaySeconds,
+    int FakeChannelCapacity,
+    int AsserterLimit
+)
+{
+    public TestingRunOptions ToOptions() => new(
+        Scenario,
+        Items,
+        MaxConcurrency,
+        FailureRate,
+        ArtificialDelayMs,
+        VirtualDelaySeconds,
+        FakeChannelCapacity,
+        AsserterLimit
+    );
+}
+
+internal static class TestingScenarios
+{
+    public static readonly TestingScenarioPreset RetryWithVirtualTime = new(
+        DemoSpec.DefaultTestingScenario,
+        100,
+        5,
+        0.3,
+        50,
+        10,
+        10,
+        5
+    );
+
+    public static readonly TestingScenarioPreset ChaosFailureStorm = new(
+        "Chaos failure storm",
+        100,
+        8,
+        0.7,
+        100,
+        10,
+        10,
+        8
+    );
+
+    public static readonly TestingScenarioPreset BoundedChannelBackpressure = new(
+        "Bounded channel backpressure",
+        100,
+        8,
+        0.1,
+        10,
+        10,
+        3,
+        8
+    );
+
+    public static readonly IReadOnlyList<TestingScenarioPreset> All =
+        [RetryWithVirtualTime, ChaosFailureStorm, BoundedChannelBackpressure];
+
+    public static TestingScenarioPreset For(string? name) =>
+        All.FirstOrDefault(s => string.Equals(s.Scenario, name, StringComparison.Ordinal)) ?? RetryWithVirtualTime;
+}
 
 public sealed record ProviderRunOptions(
     int BatchSize,
@@ -180,4 +388,46 @@ public sealed record PollyRunOptions(
     string ResultRetry,
     string ConversionMethod,
     int TimeoutSeconds
+)
+{
+    internal static PollyRunOptions Default { get; } = new(
+        "Hedging",
+        8,
+        3,
+        100,
+        2,
+        "HTTP 429",
+        "ToPollyRetryPipeline",
+        2
+    );
+}
+
+public sealed record HostingProfile(
+    string Name,
+    int MaxDegreeOfParallelism,
+    string ErrorMode,
+    int TokensPerSecond,
+    int BurstCapacity
 );
+
+internal static class HostingProfiles
+{
+    public static readonly HostingProfile HighThroughput = new(
+        DemoSpec.DefaultHostingProfile,
+        50,
+        nameof(ErrorMode.CollectAndContinue),
+        500,
+        1000
+    );
+
+    public static readonly HostingProfile LowLatency = new(
+        "LowLatency",
+        12,
+        nameof(ErrorMode.FailFast),
+        100,
+        100
+    );
+
+    public static HostingProfile For(string? name) =>
+        string.Equals(name, LowLatency.Name, StringComparison.Ordinal) ? LowLatency : HighThroughput;
+}

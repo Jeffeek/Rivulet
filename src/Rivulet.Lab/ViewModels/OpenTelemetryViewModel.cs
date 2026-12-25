@@ -38,25 +38,24 @@ public sealed record OtelTagRow(string Key, string Value, bool IsError);
 
 public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
 {
-    private int _tick;
     private int _processed;
 
     [ObservableProperty]
-    private string _operation = "FetchUrls";
+    private string _operation = OpenTelemetryRunOptions.Default.Operation;
     [ObservableProperty]
-    private string _exportTarget = "OTLP · localhost:4317";
+    private string _exportTarget = OpenTelemetryRunOptions.Default.ExportTarget;
     [ObservableProperty]
-    private bool _tracing = true;
+    private bool _tracing = OpenTelemetryRunOptions.Default.Tracing;
     [ObservableProperty]
-    private bool _retryEvents = true;
+    private bool _retryEvents = OpenTelemetryRunOptions.Default.RetryEvents;
     [ObservableProperty]
-    private bool _circuitEvents = true;
+    private bool _circuitEvents = OpenTelemetryRunOptions.Default.CircuitEvents;
     [ObservableProperty]
-    private bool _adaptiveEvents = true;
+    private bool _adaptiveEvents = OpenTelemetryRunOptions.Default.AdaptiveEvents;
     [ObservableProperty]
-    private int _items = 120;
+    private int _items = OpenTelemetryRunOptions.Default.Items;
     [ObservableProperty]
-    private int _concurrency = 8;
+    private int _concurrency = OpenTelemetryRunOptions.Default.Concurrency;
     [ObservableProperty]
     private int _selectedTab;
     [ObservableProperty]
@@ -72,7 +71,7 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
     [ObservableProperty]
     private string _moreSpansText = string.Empty;
 
-    public IReadOnlyList<string> ExportTargets { get; } = ["OTLP · localhost:4317", "Jaeger · http://localhost:14268", "Prometheus · :9090/metrics"];
+    public IReadOnlyList<string> ExportTargets { get; } = [DemoSpec.DefaultOtelExportTarget, "Jaeger · http://localhost:14268", "Prometheus · :9090/metrics"];
     public override string PackageKey => "OpenTelemetry";
     public override string PackageLabel => "Rivulet.Diagnostics.OpenTelemetry";
     public override string ScreenTitle => "Trace how each item moves through Rivulet";
@@ -164,7 +163,6 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
-        _tick = 0;
         _processed = 0;
         TraceDuration = 0;
         ItemsTraced = 0;
@@ -195,16 +193,15 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
             return;
         }
 
-        _tick++;
-        TraceDuration = _tick * 0.1;
+        TraceDuration = ElapsedSeconds;
         _processed = Math.Min(Items, _processed + Math.Max(1, Concurrency / 2));
         ItemsTraced = Tracing ? _processed : 0;
 
         if (Tracing && _processed >= Items / 4 && Retries == 0 && RetryEvents)
-            Retries = 7;
+            Retries = (Items + DemoSpec.OtelRetryEvery - 1) / DemoSpec.OtelRetryEvery;
         if (Tracing && _processed >= Items / 4 && SpanEvents == 0) SpanEvents = (CircuitEvents ? 2 : 0) + (AdaptiveEvents ? 3 : 0);
         if (ErrorSpans == 0 && _processed >= Items / 2)
-            ErrorSpans = Tracing ? (int)Math.Max(1, Math.Round(Items * 0.025)) : 0;
+            ErrorSpans = Tracing ? (Items + DemoSpec.OtelErrorEvery - 1) / DemoSpec.OtelErrorEvery : 0;
 
         UpdateSpans();
         UpdateDetails();

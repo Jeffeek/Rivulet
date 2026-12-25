@@ -16,42 +16,9 @@ public sealed record IoFileDetailRow(
     string Elapsed
 );
 
-public sealed partial class IoFileRow(string name) : ObservableObject
-{
-    [ObservableProperty]
-    private string _stateText = "Queued";
-    [ObservableProperty]
-    private bool _isActive;
-    [ObservableProperty]
-    private bool _isQueued = true;
-    [ObservableProperty]
-    private bool _isDone;
+public sealed class IoFileRow(string name) : FileStateRow(name);
 
-    public string Name { get; } = name;
-}
-
-public sealed partial class IoWorkerRow(string name) : ObservableObject
-{
-    [ObservableProperty]
-    private string _file = "—";
-    [ObservableProperty]
-    private double _progress;
-    [ObservableProperty]
-    private bool _isActive;
-    [ObservableProperty]
-    private bool _isWarn;
-
-    // ReSharper disable once MemberCanBePrivate.Global
-    public string Name { get; } = name;
-    public string ProgressText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", Progress);
-    public string Label => $"{Name} · {File}";
-
-    // ReSharper disable UnusedParameterInPartialMethod
-    partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(ProgressText));
-    partial void OnFileChanged(string value) => OnPropertyChanged(nameof(Label));
-
-    // ReSharper restore UnusedParameterInPartialMethod
-}
+public sealed class IoWorkerRow(string name) : WorkerLaneRow(name);
 
 // ReSharper disable once MemberCanBeInternal
 public sealed partial class IoViewModel : DemoViewModelBase
@@ -73,21 +40,21 @@ public sealed partial class IoViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _errors;
     [ObservableProperty]
-    private int _concurrency = 4;
+    private int _concurrency = IoRunOptions.Default.Concurrency;
     [ObservableProperty]
-    private int _retries = 2;
+    private int _retries = IoRunOptions.Default.Retries;
     [ObservableProperty]
-    private string _sourceDir = "data/";
+    private string _sourceDir = IoRunOptions.Default.SourceDir;
     [ObservableProperty]
-    private string _targetDir = "processed/";
+    private string _targetDir = IoRunOptions.Default.TargetDir;
     [ObservableProperty]
-    private string _globPattern = "*.json";
+    private string _globPattern = IoRunOptions.Default.GlobPattern;
     [ObservableProperty]
-    private bool _atomicWrite = true;
+    private bool _atomicWrite = IoRunOptions.Default.AtomicWrite;
     [ObservableProperty]
-    private bool _createDirectories = true;
+    private bool _createDirectories = IoRunOptions.Default.CreateDirectories;
     [ObservableProperty]
-    private bool _overwriteExisting = true;
+    private bool _overwriteExisting = IoRunOptions.Default.OverwriteExisting;
 
     public override string PackageKey => "IO";
     public override string PackageLabel => "Rivulet.IO";
@@ -95,7 +62,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
     public override string ScreenSubtitle => "Bounded-concurrency directory globbing with temp-file atomic replace and transient sharing-violation retries.";
 
     // ReSharper disable once MemberCanBeMadeStatic.Global
-    public int TotalFiles => 24;
+    public int TotalFiles => DemoSpec.IoFileCount;
     public bool IsRead => Operation == "Read";
     public bool IsWrite => Operation == "Write";
     public bool IsTransform => Operation == "Transform";
@@ -194,7 +161,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
         }
     }
 
-    private string FileName(int index) => $"event-{index:000}{Extension}";
+    private string FileName(int index) => DemoSpec.IoFileName(index, Extension);
 
     [RelayCommand]
     private void SetOperation(string op) => Operation = op;
@@ -334,11 +301,11 @@ public sealed partial class IoViewModel : DemoViewModelBase
                 _ => 1.0
             }));
 
-        if (!_sharingFaultEmitted && Transformed >= 9)
+        if (!_sharingFaultEmitted && Transformed >= DemoSpec.IoSharingFaultFile)
         {
             _sharingFaultEmitted = true;
             Errors++;
-            var file = Path.Combine(SourceDir, FileName(9));
+            var file = Path.Combine(SourceDir, FileName(DemoSpec.IoSharingFaultFile));
             var detail = Retries > 0
                 ? $"Simulated fault: sharing violation persisted after {Retries} retries (locked by external process)"
                 : "Simulated fault: sharing violation (no retries configured; file locked by external process)";
@@ -410,7 +377,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
             worker.File = file;
             worker.Progress = progress;
             worker.IsActive = true;
-            worker.IsWarn = file == FileName(9) && Retries == 0;
+            worker.IsWarn = file == FileName(DemoSpec.IoSharingFaultFile) && Retries == 0;
         }
 
         FileDetailRows.Clear();

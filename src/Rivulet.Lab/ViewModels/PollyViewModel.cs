@@ -58,23 +58,23 @@ public sealed partial class PollyViewModel : DemoViewModelBase
     private int _revealed;
 
     [ObservableProperty]
-    private string _integrationMode = "Hedging";
+    private string _integrationMode = PollyRunOptions.Default.IntegrationMode;
     [ObservableProperty]
     private int _selectedTab;
     [ObservableProperty]
-    private int _hedgingDelayMs = 100;
+    private int _hedgingDelayMs = PollyRunOptions.Default.HedgingDelayMs;
     [ObservableProperty]
-    private int _maxAttempts = 2;
+    private int _maxAttempts = PollyRunOptions.Default.MaxAttempts;
     [ObservableProperty]
-    private int _concurrency = 8;
+    private int _concurrency = PollyRunOptions.Default.Concurrency;
     [ObservableProperty]
-    private string _resultRetry = "HTTP 429";
+    private string _resultRetry = PollyRunOptions.Default.ResultRetry;
     [ObservableProperty]
-    private string _conversionMethod = "ToPollyRetryPipeline";
+    private string _conversionMethod = PollyRunOptions.Default.ConversionMethod;
     [ObservableProperty]
-    private int _retryCount = 3;
+    private int _retryCount = PollyRunOptions.Default.RetryCount;
     [ObservableProperty]
-    private int _timeoutSeconds = 2;
+    private int _timeoutSeconds = PollyRunOptions.Default.TimeoutSeconds;
     [ObservableProperty]
     private int _completed;
     [ObservableProperty]
@@ -91,7 +91,7 @@ public sealed partial class PollyViewModel : DemoViewModelBase
     public override string ScreenTitle => "Polly v8 hedging & resilience pipelines";
     public override string ScreenSubtitle => $"Parallel hedging races against slow tails with {PollyVersionText} retry, timeout, and result-predicate policies.";
 
-    private static int TotalItems => 16;
+    private const int TotalItems = DemoSpec.PollyItems;
     public bool IsApplyPolicy => IntegrationMode == "Apply policy";
     public bool IsHedging => IntegrationMode == "Hedging";
     public bool IsResultRetry => IntegrationMode == "Result retry";
@@ -103,12 +103,8 @@ public sealed partial class PollyViewModel : DemoViewModelBase
         get
         {
             var asm = typeof(ResiliencePipeline).Assembly;
-            var info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            if (string.IsNullOrWhiteSpace(info))
-                return $"Polly v{asm.GetName().Version?.ToString(3) ?? "8"}";
-
-            var plus = info.IndexOf('+');
-            return $"Polly v{(plus > 0 ? info[..plus] : info)}";
+            var info = PackageCatalog.TrimVersion(asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
+            return $"Polly v{(string.IsNullOrWhiteSpace(info) ? asm.GetName().Version?.ToString(3) ?? "8" : info)}";
         }
     }
 
@@ -152,7 +148,7 @@ public sealed partial class PollyViewModel : DemoViewModelBase
     {
         get
         {
-            var options = $"new ParallelOptionsRivulet {{ MaxDegreeOfParallelism = {Concurrency}, MaxRetries = {RetryCount}, BaseDelay = TimeSpan.FromMilliseconds(10) }}";
+            var options = $"new ParallelOptionsRivulet {{ MaxDegreeOfParallelism = {Concurrency}, MaxRetries = {RetryCount}, BaseDelay = TimeSpan.FromMilliseconds({DemoSpec.PollyBaseDelayMs}) }}";
             return IntegrationMode switch
             {
                 "Hedging" => CodeText.Lines(
@@ -162,13 +158,13 @@ public sealed partial class PollyViewModel : DemoViewModelBase
                 "Result retry" => CodeText.Lines(
                     "var results = await items.SelectParallelWithResultRetryAsync(",
                     $"    FetchAsync, shouldRetry: ShouldRetryResult, maxRetries: {RetryCount},",
-                    $"    delayBetweenRetries: TimeSpan.FromMilliseconds(15), options: {options}, cancellationToken: ct);"),
+                    $"    delayBetweenRetries: TimeSpan.FromMilliseconds({DemoSpec.PollyRetryDelayMs}), options: {options}, cancellationToken: ct);"),
                 "Convert to Polly" => CodeText.Lines(
                     $"var pipeline = {options}.{ConversionMethod}();",
                     $"var results = await items.SelectParallelWithPolicyAsync(FetchAsync, pipeline, {options}, ct);"),
                 _ => CodeText.Lines(
                     "var pipeline = new ResiliencePipelineBuilder()",
-                    $"    .AddRetry(new RetryStrategyOptions {{ MaxRetryAttempts = {RetryCount}, Delay = TimeSpan.FromMilliseconds(15) }})",
+                    $"    .AddRetry(new RetryStrategyOptions {{ MaxRetryAttempts = {RetryCount}, Delay = TimeSpan.FromMilliseconds({DemoSpec.PollyRetryDelayMs}) }})",
                     $"    .AddTimeout(TimeSpan.FromSeconds({TimeoutSeconds}))",
                     "    .Build();",
                     $"var results = await items.SelectParallelWithPolicyAsync(FetchAsync, pipeline, {options}, ct);")
@@ -260,7 +256,7 @@ public sealed partial class PollyViewModel : DemoViewModelBase
     private void BuildPlan()
     {
         _plan.Clear();
-        var now = DateTime.Now.ToString("HH':'mm':'ss'.'fff", CultureInfo.InvariantCulture);
+        var now = DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture);
         var scale = 470.0 / Math.Max(320, (HedgingDelayMs * 2) + 240);
         var delayMs = Math.Max(0, HedgingDelayMs);
         var hedgeLeft = delayMs * scale;
@@ -521,7 +517,7 @@ public sealed partial class PollyViewModel : DemoViewModelBase
             HasAttempt2 = false,
             Bar1Left = 0,
             Bar1Width = 300,
-            Bar1Text = $"{ResultRetry} · Backoff {HedgingDelayMs} ms",
+            Bar1Text = $"{ResultRetry} · Backoff {DemoSpec.PollyRetryDelayMs} ms",
             Bar1Kind = "retry"
         };
         _plan.Add(new PlannedPollyRow(
@@ -530,7 +526,7 @@ public sealed partial class PollyViewModel : DemoViewModelBase
                     item,
                     $"Retry 1/{RetryCount}",
                     ResultRetry,
-                    $"{HedgingDelayMs} ms",
+                    $"{DemoSpec.PollyRetryDelayMs} ms",
                     $"Result-predicate retry triggered by Polly ResiliencePipeline ({ResultRetry})"
                 ),
                 $"[{now}] retry.result item={item} status=429 attempt=1/{RetryCount}",

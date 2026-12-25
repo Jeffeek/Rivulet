@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -10,6 +11,7 @@ namespace Rivulet.Lab.ViewModels;
 public abstract partial class DemoViewModelBase : ObservableObject
 {
     private readonly DispatcherTimer _timer;
+    private readonly Stopwatch _clock = new();
     private CancellationTokenSource? _runCts;
 
     [
@@ -53,11 +55,10 @@ public abstract partial class DemoViewModelBase : ObservableObject
     private static readonly Geometry PlayGeometry = Geometry.Parse("M8 5v14l11-7z");
     private static readonly Geometry StopGeometry = Geometry.Parse("M6 6h12v12H6z");
     private static readonly Geometry PauseGeometry = Geometry.Parse("M6 19h4V5H6v14zm8-14v14h4V5h-4z");
-    private static readonly Geometry ResumeGeometry = Geometry.Parse("M8 5v14l11-7z");
     private static readonly Geometry ResetGeometry = Geometry.Parse("M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z");
 
     public Geometry PrimaryIconGeometry => IsRunning ? StopGeometry : PlayGeometry;
-    public Geometry PauseIconGeometry => IsPaused ? ResumeGeometry : PauseGeometry;
+    public Geometry PauseIconGeometry => IsPaused ? PlayGeometry : PauseGeometry;
     public Geometry ResetIconGeometry => ResetGeometry;
 
     public bool HasStatePill => IsRunning;
@@ -66,11 +67,15 @@ public abstract partial class DemoViewModelBase : ObservableObject
 
     protected CancellationToken RunToken => (_runCts ??= new()).Token;
 
+    /// <summary>Wall-clock time spent running (pauses and navigation away excluded).</summary>
+    protected double ElapsedSeconds => _clock.Elapsed.TotalSeconds;
+
     /// <summary>Called when the screen becomes visible.</summary>
     public void Activate()
     {
         if (IsRunning && !IsPaused)
         {
+            _clock.Start();
             _timer.Start();
             StartLibraryExercise();
         }
@@ -81,6 +86,7 @@ public abstract partial class DemoViewModelBase : ObservableObject
     /// <summary>Called before navigating away; stops timers and cancels background work.</summary>
     internal void Deactivate()
     {
+        _clock.Stop();
         _timer.Stop();
         CancelRun();
         OnDeactivated();
@@ -115,15 +121,23 @@ public abstract partial class DemoViewModelBase : ObservableObject
 
         IsPaused = !IsPaused;
         if (IsPaused)
+        {
+            _clock.Stop();
             _timer.Stop();
+        }
         else
+        {
+            _clock.Start();
             _timer.Start();
+        }
+
         OnPropertyChanged(nameof(HasStatePill));
     }
 
     [RelayCommand]
     private void Reset()
     {
+        _clock.Reset();
         _timer.Stop();
         CancelRun();
         IsPaused = false;
@@ -133,6 +147,7 @@ public abstract partial class DemoViewModelBase : ObservableObject
 
     internal void Stop()
     {
+        _clock.Stop();
         _timer.Stop();
         CancelRun();
         IsRunning = false;
@@ -143,6 +158,7 @@ public abstract partial class DemoViewModelBase : ObservableObject
     private void Start()
     {
         CancelRun();
+        _clock.Restart();
         IsRunning = true;
         IsPaused = false;
         OnStarted();
@@ -153,6 +169,7 @@ public abstract partial class DemoViewModelBase : ObservableObject
     /// <summary>Stops a run that reached its natural end without clearing the stats.</summary>
     protected void FinishRun()
     {
+        _clock.Stop();
         _timer.Stop();
         CancelRun();
         IsPaused = false;
