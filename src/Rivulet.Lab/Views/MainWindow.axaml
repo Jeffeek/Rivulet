@@ -1,0 +1,80 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
+        xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+        x:Class="Rivulet.Lab.Views.MainWindow"
+        x:DataType="vm:ShellViewModel"
+        Title="Rivulet Lab"
+        Width="1440" Height="900"
+        MinWidth="1220" MinHeight="760"
+        WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <DataTemplate x:Key="NavItemTemplate" x:DataType="vm:NavItemViewModel">
+      <Button Classes="nav" Classes.selected="{Binding IsSelected}" Command="{Binding Command}" Margin="0,1" Padding="0">
+        <Grid ColumnDefinitions="3,26,*">
+          <Border Width="3" Height="18" CornerRadius="2" Background="{DynamicResource SecondaryBrush}" Classes="nav-indicator"
+                  IsVisible="{Binding IsSelected}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+          <Grid Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center" HorizontalAlignment="Left">
+            <controls:VectorIcon Package="{Binding PackageKey}" Size="18" Width="20" Height="20"
+                                 IsVisible="{Binding HasPackage}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <PathIcon Data="{Binding FallbackIcon}" Width="16" Height="16"
+                      IsVisible="{Binding HasFallback}" Foreground="{DynamicResource TextSecondaryBrush}"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+          <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="13" Margin="8,0,0,0"
+                     Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </Grid>
+      </Button>
+    </DataTemplate>
+  </Window.Resources>
+
+  <Grid ColumnDefinitions="220,*">
+    <!-- Sidebar -->
+    <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <Grid Margin="16,16,12,10" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+          <controls:VectorIcon Package="Core" Size="26" Width="26" Height="26" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="Rivulet" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="2" Text="Lab" Classes="muted" FontSize="13" VerticalAlignment="Center" Margin="-4,0,0,0"/>
+          <Border Grid.Column="3" Classes="badge" Background="{DynamicResource SurfaceVariantBrush}" VerticalAlignment="Center">
+            <TextBlock Text="{Binding VersionPill}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+          </Border>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl ItemsSource="{Binding NavEntries}" Margin="10,0,10,8">
+            <ItemsControl.DataTemplates>
+              <DataTemplate DataType="vm:NavHeaderViewModel">
+                <TextBlock Text="{Binding Title}" Classes="eyebrow" Margin="12,14,0,6" FontSize="10" />
+              </DataTemplate>
+              <DataTemplate DataType="vm:NavItemViewModel" x:DataType="vm:NavItemViewModel">
+                <Button Classes="nav" Classes.selected="{Binding IsSelected}" Command="{Binding Command}" Margin="0,1" Padding="0">
+                  <Grid ColumnDefinitions="3,26,*">
+                    <Border Width="3" Height="18" CornerRadius="2" Background="{DynamicResource SecondaryBrush}" Classes="nav-indicator"
+                            IsVisible="{Binding IsSelected}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                    <Grid Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center" HorizontalAlignment="Left">
+                      <controls:VectorIcon Package="{Binding PackageKey}" Size="18" Width="20" Height="20"
+                                           IsVisible="{Binding HasPackage}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      <PathIcon Data="{Binding FallbackIcon}" Width="16" Height="16"
+                                IsVisible="{Binding HasFallback}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="13" Margin="8,0,0,0"
+                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.DataTemplates>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="10,10">
+          <ContentControl Content="{Binding AppearanceEntry}" ContentTemplate="{StaticResource NavItemTemplate}" />
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- Page content -->
+    <ContentControl x:Name="PageHost" Grid.Column="1" Content="{Binding CurrentPage}" />
+  </Grid>
+</Window>

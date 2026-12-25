@@ -1,0 +1,204 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
+             xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
+             xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             x:Class="Rivulet.Lab.Views.PollyView"
+             x:DataType="vm:PollyViewModel">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <views:WorkbenchHeader />
+
+    <Border Grid.Row="1" Classes="card" Height="84">
+      <Grid ColumnDefinitions="1.1*,1.15*,1.1*,.95*">
+        <StackPanel Margin="14,10" Spacing="3">
+          <TextBlock Text="Completed" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom"><TextBlock Text="{Binding CompletedText}" Classes="value" /><TextBlock Text="{Binding ActiveText}" Classes="mono-xs cyan" VerticalAlignment="Bottom" Margin="0,0,0,4" /></StackPanel>
+        </StackPanel>
+        <Border Grid.Column="1" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="1" Margin="14,10" Spacing="3">
+          <TextBlock Text="Hedged wins" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom"><TextBlock Text="{Binding HedgedWins}" Classes="value cyan" /><TextBlock Text="Attempt 2 faster" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,4" /></StackPanel>
+        </StackPanel>
+        <Border Grid.Column="2" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="2" Margin="14,10" Spacing="3">
+          <TextBlock Text="Retries" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom"><TextBlock Text="{Binding Retries}" Classes="value warning" /><TextBlock Text="HTTP 429 backoff" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" /></StackPanel>
+        </StackPanel>
+        <Border Grid.Column="3" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="3" Margin="14,10" Spacing="3">
+          <TextBlock Text="Errors" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom"><TextBlock Text="{Binding Errors}" Classes="value success" /><TextBlock Text="fault rate" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" /></StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="300,*" ColumnSpacing="16">
+      <Border Classes="card config" IsEnabled="{Binding IsStopped}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="16,14" Spacing="10">
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Scenario config" Classes="section" /><TextBlock Grid.Column="1" Text="Polly v8.5" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /></Grid>
+            <StackPanel Spacing="5">
+              <TextBlock Text="Integration mode" Classes="medium" FontSize="12" />
+              <Border Classes="soft" Padding="3">
+                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="2" RowSpacing="2">
+                  <Button Classes="seg" Classes.selected="{Binding IsApplyPolicy}" Content="Apply policy" Command="{Binding SetIntegrationModeCommand}" CommandParameter="Apply policy" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Column="1" Classes="seg" Classes.selected="{Binding IsHedging}" Content="Hedging" Command="{Binding SetIntegrationModeCommand}" CommandParameter="Hedging" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Row="1" Classes="seg" Classes.selected="{Binding IsResultRetry}" Content="Result retry" Command="{Binding SetIntegrationModeCommand}" CommandParameter="Result retry" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Row="1" Grid.Column="1" Classes="seg" Classes.selected="{Binding IsConvert}" Content="Convert to Polly" Command="{Binding SetIntegrationModeCommand}" CommandParameter="Convert to Polly" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                </Grid>
+              </Border>
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <TextBlock Text="Pipeline chain" Classes="medium" FontSize="12" />
+              <Border Classes="inset cyan-box" Padding="8,6"><TextBlock Text="{Binding PipelineChain}" Classes="mono-xs cyan" /></Border>
+            </StackPanel>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <StackPanel Spacing="4"><TextBlock Text="Hedging delay · ms" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding HedgingDelayMs, Mode=TwoWay}" Minimum="0" Maximum="10000" Increment="10" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Max attempts" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding MaxAttempts, Mode=TwoWay}" Minimum="1" Maximum="8" Increment="1" FormatString="0" /></StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="32" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Result retry" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding ResultRetryOptions}" SelectedItem="{Binding ResultRetry, Mode=TwoWay}" /></StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <StackPanel Spacing="4"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding RetryCount, Mode=TwoWay}" Minimum="0" Maximum="10" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Timeout · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding TimeoutSeconds, Mode=TwoWay}" Minimum="1" Maximum="60" Increment="1" FormatString="0" /></StackPanel>
+            </Grid>
+            <ComboBox ItemsSource="{Binding ConversionMethods}" SelectedItem="{Binding ConversionMethod, Mode=TwoWay}" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="14">
+        <Border Classes="card" Padding="16,12">
+          <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="Hedging race" Classes="section" VerticalAlignment="Center" />
+                <Border Classes="inset" Padding="8,3"><TextBlock Text="Hedged wins: 4" Classes="mono-xs cyan" /></Border>
+                <controls:FlowPulse Width="80" Height="6" Active="{Binding IsFlowing}" Speed="80" Stroke="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="4"><Ellipse Classes="dot" Fill="{DynamicResource NeutralBrush}" /><TextBlock Text="Loser / cancelled" Classes="tiny" /></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4"><Ellipse Classes="dot" Fill="{DynamicResource SecondaryBrush}" /><TextBlock Text="Hedge win" Classes="tiny" /></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4"><Ellipse Classes="dot" Fill="{DynamicResource SuccessBrush}" /><TextBlock Text="Primary win" Classes="tiny" /></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="4"><Ellipse Classes="dot" Fill="{DynamicResource WarningBrush}" /><TextBlock Text="429 Retry" Classes="tiny" /></StackPanel>
+              </StackPanel>
+            </Grid>
+            <Grid Grid.Row="1" ColumnDefinitions="180,110,*" Margin="0,8,0,0">
+              <TextBlock Text="Request / Attempt" Classes="muted" FontSize="11" />
+              <Grid Grid.Column="2" ColumnDefinitions="Auto,*,*,*,Auto">
+                <TextBlock Text="0 ms" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Column="1" Text="100 ms" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="200 ms" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="300 ms" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+              </Grid>
+            </Grid>
+
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+              <StackPanel Spacing="8">
+                <!-- #11 -->
+                <Border Classes="inset" Padding="10,8" controls:Motion.Enter="True" controls:Motion.EnterDelay="0">
+                  <Grid ColumnDefinitions="140,110,470">
+                    <StackPanel VerticalAlignment="Center"><TextBlock Text="#11 · /items/11" Classes="mono-sm semibold" /><TextBlock Text="+100 ms hedge" Classes="mono-xs cyan" /></StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8"><TextBlock Text="Attempt 1" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBlock Text="Attempt 2" Classes="mono-xs cyan" /></StackPanel>
+                    <Canvas Grid.Column="2" Width="470" Height="42">
+                      <Border Canvas.Left="0" Canvas.Top="0" Width="340" Height="16" CornerRadius="3" Background="{DynamicResource NeutralBrush}" Opacity="0.55" controls:Motion.GrowX="True" controls:Motion.EnterDelay="40" />
+                      <TextBlock Canvas.Left="8" Canvas.Top="0" Text="Cancelled — loser (240 ms)" Classes="mono-xs" Foreground="{DynamicResource CanvasBrush}" FontWeight="SemiBold" />
+                      <Border Canvas.Left="140" Canvas.Top="24" Width="200" Height="16" CornerRadius="3" Background="{DynamicResource SecondaryTintBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" controls:Motion.GrowX="True" controls:Motion.Pulse="True" controls:Motion.EnterDelay="60" />
+                      <TextBlock Canvas.Left="148" Canvas.Top="24" Text="200 OK · Winner" Classes="mono-xs cyan" FontWeight="SemiBold" />
+                      <TextBlock Canvas.Left="298" Canvas.Top="24" Text="140 ms" Classes="mono-xs cyan" />
+                    </Canvas>
+                  </Grid>
+                </Border>
+                <!-- #12 -->
+                <Border Classes="inset" Padding="10,8" controls:Motion.Enter="True" controls:Motion.EnterDelay="40">
+                  <Grid ColumnDefinitions="140,110,470">
+                    <StackPanel VerticalAlignment="Center"><TextBlock Text="#12 · /items/12" Classes="mono-sm semibold" /><TextBlock Text="+100 ms hedge" Classes="mono-xs cyan" /></StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8"><TextBlock Text="Attempt 1" Classes="mono-xs success" /><TextBlock Text="Attempt 2" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel>
+                    <Canvas Grid.Column="2" Width="470" Height="42">
+                      <Border Canvas.Left="0" Canvas.Top="0" Width="250" Height="16" CornerRadius="3" Background="{DynamicResource SuccessTintBrush}" BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="1" controls:Motion.GrowX="True" controls:Motion.Pulse="True" controls:Motion.EnterDelay="80" />
+                      <TextBlock Canvas.Left="8" Canvas.Top="0" Text="200 OK · Primary won" Classes="mono-xs success" FontWeight="SemiBold" />
+                      <TextBlock Canvas.Left="210" Canvas.Top="0" Text="174 ms" Classes="mono-xs success" />
+                      <Border Canvas.Left="140" Canvas.Top="24" Width="64" Height="16" CornerRadius="3" Background="{DynamicResource NeutralBrush}" Opacity="0.55" controls:Motion.GrowX="True" controls:Motion.EnterDelay="100" />
+                      <TextBlock Canvas.Left="208" Canvas.Top="24" Text="Cancelled — loser" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Canvas>
+                  </Grid>
+                </Border>
+                <!-- #13 -->
+                <Border Classes="inset" Padding="10,8" controls:Motion.Enter="True" controls:Motion.EnterDelay="80">
+                  <Grid ColumnDefinitions="140,110,470">
+                    <StackPanel VerticalAlignment="Center"><TextBlock Text="#13 · /items/13" Classes="mono-sm semibold" /><TextBlock Text="+100 ms hedge" Classes="mono-xs cyan" /></StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8"><TextBlock Text="Attempt 1" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBlock Text="Attempt 2" Classes="mono-xs cyan" /></StackPanel>
+                    <Canvas Grid.Column="2" Width="470" Height="42">
+                      <Border Canvas.Left="0" Canvas.Top="0" Width="345" Height="16" CornerRadius="3" Background="{DynamicResource NeutralBrush}" Opacity="0.55" controls:Motion.GrowX="True" controls:Motion.EnterDelay="120" />
+                      <TextBlock Canvas.Left="8" Canvas.Top="0" Text="Cancelled — loser (246 ms)" Classes="mono-xs" Foreground="{DynamicResource CanvasBrush}" FontWeight="SemiBold" />
+                      <Border Canvas.Left="140" Canvas.Top="24" Width="205" Height="16" CornerRadius="3" Background="{DynamicResource SecondaryTintBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" controls:Motion.GrowX="True" controls:Motion.Pulse="True" controls:Motion.EnterDelay="140" />
+                      <TextBlock Canvas.Left="148" Canvas.Top="24" Text="200 OK · Winner" Classes="mono-xs cyan" FontWeight="SemiBold" />
+                      <TextBlock Canvas.Left="303" Canvas.Top="24" Text="146 ms" Classes="mono-xs cyan" />
+                    </Canvas>
+                  </Grid>
+                </Border>
+                <!-- #14 -->
+                <Border Classes="inset worker-warn" Padding="10,8" controls:Motion.Enter="True" controls:Motion.EnterDelay="120">
+                  <Grid ColumnDefinitions="140,110,470">
+                    <TextBlock Text="#14 · /items/14" Classes="mono-sm semibold" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="Retry 1/3" Classes="mono-xs warning" VerticalAlignment="Center" />
+                    <Canvas Grid.Column="2" Width="470" Height="24">
+                      <Border Canvas.Left="0" Canvas.Top="4" Width="300" Height="16" CornerRadius="3" Background="{DynamicResource WarningTintBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1" controls:Motion.GrowX="True" controls:Motion.EnterDelay="160" />
+                      <TextBlock Canvas.Left="8" Canvas.Top="4" Text="HTTP 429 · Backoff 120 ms" Classes="mono-xs warning" FontWeight="SemiBold" />
+                    </Canvas>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Classes="card" Height="208">
+          <TabControl Classes="details" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
+            <TabItem Header="Attempts">
+              <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="80,130,190,120,*" Margin="12,6,12,10"><TextBlock Text="Item" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Attempt" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Outcome" Classes="muted" FontSize="11" /><TextBlock Grid.Column="3" Text="Duration" Classes="muted" FontSize="11" /><TextBlock Grid.Column="4" Text="Notes" Classes="muted" FontSize="11" /></Grid>
+                <TextBlock Grid.Row="1" Text="No attempts yet — run the demo to start the hedging race." Classes="muted" IsVisible="{Binding HasNoAttempts}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding AttemptRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:PollyAttemptRow">
+                      <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="12,0" Height="32" controls:Motion.Enter="True"><Grid ColumnDefinitions="80,130,190,120,*"><TextBlock Text="{Binding Item}" Classes="mono-sm" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Attempt}" Classes="mono-sm cyan" VerticalAlignment="Center" /><TextBlock Grid.Column="2" Text="{Binding Outcome}" Classes="mono-sm" VerticalAlignment="Center" /><TextBlock Grid.Column="3" Text="{Binding Duration}" Classes="mono-sm" VerticalAlignment="Center" /><TextBlock Grid.Column="4" Text="{Binding Notes}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" /></Grid></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </TabItem>
+            <TabItem Header="Events">
+              <StackPanel Margin="14,8" Spacing="4">
+                <TextBlock Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}">[14:02:18.102] hedge.launched item=#11 attempt=2 delay=100 ms</TextBlock>
+                <TextBlock Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}">[14:02:18.242] hedge.winner item=#11 winner=attempt2 loser=attempt1</TextBlock>
+                <TextBlock Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}">[14:02:18.360] retry.result item=#14 status=429 attempt=1/3</TextBlock>
+              </StackPanel>
+            </TabItem>
+            <TabItem Header="Output">
+              <StackPanel Margin="14,8" Spacing="4">
+                <TextBlock Classes="mono-sm">#11 → 200 OK (hedge) · 140 ms</TextBlock>
+                <TextBlock Classes="mono-sm">#12 → 200 OK (primary) · 174 ms</TextBlock>
+                <TextBlock Classes="mono-sm">#13 → 200 OK (hedge) · 146 ms</TextBlock>
+              </StackPanel>
+            </TabItem>
+            <TabItem Header="Code">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="mono-sm"><Run Text="var pipeline = new ResiliencePipelineBuilder()" /></TextBlock>
+                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text=".AddRetry" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(new RetryStrategyOptions { MaxRetryAttempts = 3 }).AddTimeout(TimeSpan.FromSeconds(2)).Build();" /></TextBlock>
+                    <TextBlock Classes="mono-sm"><Run Text="var results = await items.SelectParallelWithPolicyAsync" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(FetchAsync, pipeline, new ParallelOptionsRivulet { MaxDegreeOfParallelism = 8 });" /></TextBlock>
+                    <TextBlock Classes="mono-sm" Margin="0,4,0,0"><Run Text="var pollyPipeline = new ParallelOptionsRivulet { MaxRetries = 3, BaseDelay = TimeSpan.FromMilliseconds(100) }.ToPollyRetryPipeline" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="();" /></TextBlock>
+                  </StackPanel>
+                </Border>
+              </ScrollViewer>
+            </TabItem>
+          </TabControl>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

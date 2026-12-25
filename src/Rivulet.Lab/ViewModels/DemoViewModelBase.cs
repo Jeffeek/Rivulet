@@ -1,0 +1,178 @@
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Avalonia.Media;
+using Rivulet.Lab.Services;
+
+namespace Rivulet.Lab.ViewModels;
+
+/// <summary>Common run/pause/reset state and timer for a package demo screen.</summary>
+public abstract partial class DemoViewModelBase : ObservableObject
+{
+    private readonly DispatcherTimer _timer;
+    private CancellationTokenSource? _runCts;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StateText))]
+    [NotifyPropertyChangedFor(nameof(PrimaryActionLabel))]
+    [NotifyPropertyChangedFor(nameof(PrimaryIconKey))]
+    [NotifyPropertyChangedFor(nameof(IsPaused))]
+    [NotifyPropertyChangedFor(nameof(PrimaryIconGeometry))]
+    [NotifyPropertyChangedFor(nameof(IsStopped))]
+    [NotifyPropertyChangedFor(nameof(HasStatePill))]
+    [NotifyPropertyChangedFor(nameof(IsFlowing))]
+    private bool _isRunning;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StateText))]
+    [NotifyPropertyChangedFor(nameof(PauseActionLabel))]
+    [NotifyPropertyChangedFor(nameof(PauseIconGeometry))]
+    [NotifyPropertyChangedFor(nameof(IsFlowing))]
+    private bool _isPaused;
+
+    [ObservableProperty]
+    private string? _tickText;
+
+    protected DemoViewModelBase()
+    {
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => OnTimerTick());
+        _timer.Stop();
+    }
+
+    public abstract string PackageKey { get; }
+    public abstract string PackageLabel { get; }
+    public abstract string ScreenTitle { get; }
+    public abstract string ScreenSubtitle { get; }
+    public virtual string InfoText => "This demo runs a built-in sample workload through the real Rivulet API. Changes to the scenario apply on the next run.";
+
+    public string StateText => IsPaused ? "Paused" : IsRunning ? "Running" : "Idle";
+    public string PrimaryActionLabel => IsRunning ? "Stop" : "Run";
+    public string PrimaryIconKey => IsRunning ? "IconStop" : "IconPlay";
+    public string PauseActionLabel => IsPaused ? "Resume" : "Pause";
+    private static readonly Geometry PlayGeometry = Geometry.Parse("M8 5v14l11-7z");
+    private static readonly Geometry StopGeometry = Geometry.Parse("M6 6h12v12H6z");
+    private static readonly Geometry PauseGeometry = Geometry.Parse("M6 19h4V5H6v14zm8-14v14h4V5h-4z");
+    private static readonly Geometry ResumeGeometry = Geometry.Parse("M8 5v14l11-7z");
+    private static readonly Geometry ResetGeometry = Geometry.Parse("M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z");
+
+    public Geometry PrimaryIconGeometry => IsRunning ? StopGeometry : PlayGeometry;
+    public Geometry PauseIconGeometry => IsPaused ? ResumeGeometry : PauseGeometry;
+    public Geometry ResetIconGeometry => ResetGeometry;
+    public bool IsPausedIcon => IsPaused;
+
+    public bool HasStatePill => IsRunning;
+    public bool IsStopped => !IsRunning;
+    public bool IsFlowing => IsRunning && !IsPaused;
+
+    protected CancellationToken RunToken => (_runCts ??= new()).Token;
+
+    /// <summary>Called when the screen becomes visible.</summary>
+    public void Activate()
+    {
+        if (IsRunning && !IsPaused)
+        {
+            _timer.Start();
+            StartLibraryExercise();
+        }
+        OnActivated();
+    }
+
+    /// <summary>Called before navigating away; stops timers and cancels background work.</summary>
+    public void Deactivate()
+    {
+        _timer.Stop();
+        CancelRun();
+        OnDeactivated();
+    }
+
+    public void StopRun()
+    {
+        _timer.Stop();
+        CancelRun();
+    }
+
+    private void CancelRun()
+    {
+        try { _runCts?.Cancel(); } catch { }
+        _runCts?.Dispose();
+        _runCts = null;
+    }
+
+    [RelayCommand]
+    private void PrimaryAction()
+    {
+        if (IsRunning) Stop();
+        else Start();
+    }
+
+    [RelayCommand]
+    private void PauseAction()
+    {
+        if (!IsRunning) return;
+        IsPaused = !IsPaused;
+        if (IsPaused) _timer.Stop(); else _timer.Start();
+        OnPropertyChanged(nameof(HasStatePill));
+    }
+
+    [RelayCommand]
+    private void Reset()
+    {
+        _timer.Stop();
+        CancelRun();
+        IsPaused = false;
+        IsRunning = false;
+        OnReset();
+    }
+
+    public void Stop()
+    {
+        _timer.Stop();
+        CancelRun();
+        IsRunning = false;
+        IsPaused = false;
+        OnStopped();
+    }
+
+    private void Start()
+    {
+        CancelRun();
+        IsRunning = true;
+        IsPaused = false;
+        OnStarted();
+        _timer.Start();
+        StartLibraryExercise();
+    }
+
+    /// <summary>Stops a run that reached its natural end without clearing the stats.</summary>
+    protected void FinishRun()
+    {
+        _timer.Stop();
+        CancelRun();
+        IsPaused = false;
+        IsRunning = false;
+        OnStopped();
+    }
+
+    private void StartLibraryExercise()
+    {
+        var token = RunToken;
+        _ = Task.Run(() => RunLibraryDemoAsync(token), CancellationToken.None);
+    }
+
+    /// <summary>Override to pass the current configuration snapshot into the real library call.</summary>
+    protected virtual Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
+        DemoExecutor.RunAsync(PackageKey, cancellationToken);
+
+    private void OnTimerTick()
+    {
+        if (!IsRunning || IsPaused) return;
+        OnTick();
+    }
+
+    protected virtual void OnActivated() { }
+    protected virtual void OnDeactivated() { }
+    protected virtual void OnStarted() { }
+    protected virtual void OnStopped() { }
+    protected virtual void OnReset() { }
+    protected virtual void OnTick() { }
+}

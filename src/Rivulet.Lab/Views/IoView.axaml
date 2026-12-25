@@ -1,0 +1,179 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
+             xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
+             xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             x:Class="Rivulet.Lab.Views.IoView"
+             x:DataType="vm:IoViewModel">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <views:WorkbenchHeader />
+
+    <Border Grid.Row="1" Classes="card" Height="84">
+      <Grid ColumnDefinitions="1.1*,1.1*,1.25*,.9*">
+        <StackPanel Margin="14,10" Spacing="3">
+          <TextBlock Text="Transformed" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding TransformedText}" Classes="value" /><TextBlock Text="{Binding ActiveWorkersText}" Classes="mono-xs cyan" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="1" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="1" Margin="14,10" Spacing="3">
+          <TextBlock Text="Throughput" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding ThroughputText}" Classes="value cyan" FontSize="20" /><TextBlock Text="{Binding Concurrency, StringFormat='{}{0} workers'}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="2" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="2" Margin="14,10" Spacing="3">
+          <TextBlock Text="Write mode" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding WriteModeText}" Classes="value success" FontSize="19" /><TextBlock Text="{Binding WriteModeDetail}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="3" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="3" Margin="14,10" Spacing="3">
+          <TextBlock Text="Errors" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding Errors}" Classes="value error" /><TextBlock Text="{Binding ErrorsDetail}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="300,*" ColumnSpacing="16">
+      <!-- Config -->
+      <Border Classes="card config" IsEnabled="{Binding IsStopped}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="16,14" Spacing="10">
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="File I/O config" Classes="section" /><TextBlock Grid.Column="1" Text="*.json" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /></Grid>
+            <StackPanel Spacing="5">
+              <TextBlock Text="Operation" Classes="medium" FontSize="12" />
+              <Border Classes="soft" Padding="3">
+                <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="2" RowSpacing="2">
+                  <Button Classes="seg" Classes.selected="{Binding IsRead}" Content="Read" Command="{Binding SetOperationCommand}" CommandParameter="Read" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Column="1" Classes="seg" Classes.selected="{Binding IsWrite}" Content="Write" Command="{Binding SetOperationCommand}" CommandParameter="Write" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Column="2" Classes="seg" Classes.selected="{Binding IsTransform}" Content="Transform" Command="{Binding SetOperationCommand}" CommandParameter="Transform" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Row="1" Classes="seg" Classes.selected="{Binding IsCopy}" Content="Copy" Command="{Binding SetOperationCommand}" CommandParameter="Copy" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Row="1" Grid.Column="1" Classes="seg" Classes.selected="{Binding IsDelete}" Content="Delete" Command="{Binding SetOperationCommand}" CommandParameter="Delete" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                </Grid>
+              </Border>
+            </StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Glob pattern" Classes="muted" FontSize="11" /><TextBox Text="{Binding GlobPattern, Mode=TwoWay}" Classes="mono" /></StackPanel>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <StackPanel Spacing="4"><TextBlock Text="Source dir" Classes="muted" FontSize="11" /><TextBox Text="{Binding SourceDir, Mode=TwoWay}" Classes="mono" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Target dir" Classes="muted" FontSize="11" /><TextBox Text="{Binding TargetDir, Mode=TwoWay}" Classes="mono" /></StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Atomic write" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding AtomicWrite, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="CreateDirectories" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding CreateDirectories, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="OverwriteExisting" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding OverwriteExisting, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="32" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Retries, Mode=TwoWay}" Minimum="0" Maximum="10" Increment="1" FormatString="0" /></StackPanel>
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="14">
+        <!-- File flow -->
+        <Border Classes="card" Padding="16,12">
+          <Grid RowDefinitions="Auto,*" RowSpacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <TextBlock Text="File flow" Classes="section" />
+                <controls:FlowPulse Width="70" Height="6" Active="{Binding IsFlowing}" Speed="{Binding Throughput}" Stroke="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Text="data/*.json → processed/*.json · Atomic tmp → replace" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </Grid>
+            <Grid Grid.Row="1" ColumnDefinitions="1.05*,1.15*,1.15*" ColumnSpacing="12">
+              <!-- Glob list -->
+              <Border Classes="inset" Padding="10,8">
+                <StackPanel Spacing="5">
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Glob: data/*.json" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="24 files" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
+                  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,4,0,0"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="event-019.json" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="In flight" Classes="mono-xs cyan" /></Grid></Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="event-020.json" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="In flight" Classes="mono-xs cyan" /></Grid></Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="event-021.json" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="In flight" Classes="mono-xs cyan" /></Grid></Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="event-022.json" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="In flight" Classes="mono-xs cyan" /></Grid></Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="event-023.json" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBlock Grid.Column="1" Text="Queued" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid></Border>
+                </StackPanel>
+              </Border>
+              <!-- Workers -->
+              <Border Grid.Column="1" Classes="inset" Padding="10,8">
+                <Grid RowDefinitions="Auto,*,*,*,*" RowSpacing="10">
+                  <TextBlock Text="Workers (read → transform → write)" Classes="mono-xs semibold" />
+                  <Border Classes="cyan-box" Padding="8,6" Grid.Row="1" VerticalAlignment="Center"><StackPanel Spacing="4"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="W1 · event-019.json" Classes="mono-xs cyan semibold" /><TextBlock Grid.Column="1" Text="82%" Classes="mono-xs" /></Grid><ProgressBar Classes="thin" Value="82" Maximum="100" /></StackPanel></Border>
+                  <Border Classes="cyan-box" Padding="8,6" Grid.Row="2" VerticalAlignment="Center"><StackPanel Spacing="4"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="W2 · event-020.json" Classes="mono-xs cyan semibold" /><TextBlock Grid.Column="1" Text="64%" Classes="mono-xs" /></Grid><ProgressBar Classes="thin" Value="64" Maximum="100" /></StackPanel></Border>
+                  <Border Classes="cyan-box" Padding="8,6" Grid.Row="3" VerticalAlignment="Center"><StackPanel Spacing="4"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="W3 · event-021.json" Classes="mono-xs cyan semibold" /><TextBlock Grid.Column="1" Text="45%" Classes="mono-xs" /></Grid><ProgressBar Classes="thin" Value="45" Maximum="100" /></StackPanel></Border>
+                  <Border Classes="cyan-box" Padding="8,6" Grid.Row="4" VerticalAlignment="Center"><StackPanel Spacing="4"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="W4 · event-022.json" Classes="mono-xs cyan semibold" /><TextBlock Grid.Column="1" Text="28%" Classes="mono-xs" /></Grid><ProgressBar Classes="thin" Value="28" Maximum="100" /></StackPanel></Border>
+                </Grid>
+              </Border>
+              <!-- Destination -->
+              <Border Grid.Column="2" Classes="inset" Padding="10,8">
+                <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Destination: processed/" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="Atomic ON" Classes="mono-xs success" /></Grid>
+                  <Border Grid.Row="1" BorderBrush="{DynamicResource SuccessBrush}" Background="{DynamicResource SuccessTintBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" VerticalAlignment="Center">
+                    <StackPanel Spacing="5">
+                      <TextBlock Text="tmp → replace commit" Classes="mono-xs success semibold" />
+                      <TextBlock Text="event-018.json.tmp → event-018.json" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                      <TextBlock Text="1.42 MB / 1.42 MB" Classes="mono-xs semibold" />
+                    </StackPanel>
+                  </Border>
+                  <Grid Grid.Row="2" ColumnDefinitions="*,Auto"><TextBlock Text="Total bytes written" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="24.8 MB" Classes="mono-sm semibold" /></Grid>
+                  <Grid Grid.Row="3" ColumnDefinitions="*,Auto"><TextBlock Text="Completed files" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="18" Classes="mono-sm semibold" /></Grid>
+                </Grid>
+              </Border>
+            </Grid>
+          </Grid>
+        </Border>
+
+        <!-- Details -->
+        <Border Grid.Row="1" Classes="card" Height="208">
+          <TabControl Classes="details" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
+            <TabItem>
+              <TabItem.Header><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Errors" /><Border Classes="pill" Background="{DynamicResource ErrorTintBrush}" Padding="6,1"><TextBlock Text="{Binding Errors}" Classes="mono-xs error" FontWeight="SemiBold" /></Border></StackPanel></TabItem.Header>
+              <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="210,180,*" Margin="12,6,12,10"><TextBlock Text="File" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Exception" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Detail" Classes="muted" FontSize="11" /></Grid>
+                <TextBlock Grid.Row="1" Text="No file errors in this run." Classes="muted" IsVisible="{Binding HasNoErrors}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding ErrorRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:IoErrorRow">
+                      <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="12,0" Height="32" controls:Motion.Enter="True"><Grid ColumnDefinitions="210,180,*"><TextBlock Text="{Binding File}" Classes="mono-sm warning" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Exception}" Classes="mono-sm error" VerticalAlignment="Center" /><TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" /></Grid></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </TabItem>
+            <TabItem Header="Files">
+              <StackPanel Margin="14,8" Spacing="4">
+                <Grid ColumnDefinitions="240,120,160,150"><TextBlock Text="Path" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Size" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Stage" Classes="muted" FontSize="11" /><TextBlock Grid.Column="3" Text="Elapsed" Classes="muted" FontSize="11" /></Grid>
+                <Grid ColumnDefinitions="240,120,160,150"><TextBlock Text="data/event-019.json" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="1.42 MB" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="transform" Classes="mono-sm cyan" /><TextBlock Grid.Column="3" Text="82 ms" Classes="mono-sm" /></Grid>
+                <Grid ColumnDefinitions="240,120,160,150"><TextBlock Text="data/event-020.json" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="0.96 MB" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="transform" Classes="mono-sm cyan" /><TextBlock Grid.Column="3" Text="61 ms" Classes="mono-sm" /></Grid>
+              </StackPanel>
+            </TabItem>
+            <TabItem Header="Output">
+              <StackPanel Margin="14,8" Spacing="4">
+                <TextBlock Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}">processed/event-018.json ← written atomically (tmp → File.Move overwrite)</TextBlock>
+                <TextBlock Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}">processed/event-017.json ← written atomically · 1.31 MB</TextBlock>
+                <TextBlock Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}">processed/event-016.json ← written atomically · 0.88 MB</TextBlock>
+              </StackPanel>
+            </TabItem>
+            <TabItem Header="Code">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="mono-sm"><Run Text="var options = new FileOperationOptions" /></TextBlock>
+                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text="{}{" /></TextBlock>
+                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text="CreateDirectoriesIfNotExist" Foreground="{DynamicResource SecondaryBrush}" /><Run Text=" = true, OverwriteExisting = true, AtomicWrite = true," /></TextBlock>
+                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text="ParallelOptions" Foreground="{DynamicResource SecondaryBrush}" /><Run Text=" = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 4, MaxRetries = 2 }" /></TextBlock>
+                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text="};" /></TextBlock>
+                    <TextBlock Classes="mono-sm"><Run Text="await DirectoryHelper.TransformDirectoryFilesParallelAsync" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(f => Transform(f), &quot;data/&quot;, &quot;processed/&quot;, &quot;*.json&quot;, options: options);" /></TextBlock>
+                  </StackPanel>
+                </Border>
+              </ScrollViewer>
+            </TabItem>
+          </TabControl>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

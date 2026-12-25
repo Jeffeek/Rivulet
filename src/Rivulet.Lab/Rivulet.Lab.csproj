@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>Rivulet.Lab</AssemblyName>
+    <RootNamespace>Rivulet.Lab</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Rivulet.Core\Rivulet.Core.csproj" />
+    <ProjectReference Include="..\Rivulet.Csv\Rivulet.Csv.csproj" />
+    <ProjectReference Include="..\Rivulet.Diagnostics\Rivulet.Diagnostics.csproj" />
+    <ProjectReference Include="..\Rivulet.Diagnostics.OpenTelemetry\Rivulet.Diagnostics.OpenTelemetry.csproj" />
+    <ProjectReference Include="..\Rivulet.Hosting\Rivulet.Hosting.csproj" />
+    <ProjectReference Include="..\Rivulet.Http\Rivulet.Http.csproj" />
+    <ProjectReference Include="..\Rivulet.IO\Rivulet.IO.csproj" />
+    <ProjectReference Include="..\Rivulet.Pipeline\Rivulet.Pipeline.csproj" />
+    <ProjectReference Include="..\Rivulet.Polly\Rivulet.Polly.csproj" />
+    <ProjectReference Include="..\Rivulet.Sql\Rivulet.Sql.csproj" />
+    <ProjectReference Include="..\Rivulet.Sql.MySql\Rivulet.Sql.MySql.csproj" />
+    <ProjectReference Include="..\Rivulet.Sql.PostgreSql\Rivulet.Sql.PostgreSql.csproj" />
+    <ProjectReference Include="..\Rivulet.Sql.SqlServer\Rivulet.Sql.SqlServer.csproj" />
+    <ProjectReference Include="..\Rivulet.Testing\Rivulet.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="../../assets/PackageVectors/*.svg"
+                      Exclude="../../assets/PackageVectors/_.svg"
+                      Link="Assets/PackageVectors/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../../assets/PackageVectors/_.svg"
+                      Link="Assets/PackageVectors/Rivulet.Pipeline.svg" />
+    <AvaloniaResource Include="Assets/Fonts/*.ttf" />
+    <None Include="Assets/Fonts/*.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

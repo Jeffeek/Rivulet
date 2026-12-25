@@ -1,0 +1,168 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
+             xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
+             xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             x:Class="Rivulet.Lab.Views.PostgreSqlView"
+             x:DataType="vm:PostgreSqlViewModel">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <views:WorkbenchHeader />
+
+    <Border Grid.Row="1" Classes="card" Height="84">
+      <Grid ColumnDefinitions="1.25*,1.1*,1.1*,.9*">
+        <StackPanel Margin="14,10" Spacing="3">
+          <TextBlock Text="Rows loaded" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding RowsText}" Classes="value" FontSize="20" /><TextBlock Text="{Binding PercentText}" Classes="mono-xs cyan" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="1" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="1" Margin="14,10" Spacing="3">
+          <TextBlock Text="Batches" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom"><TextBlock Text="{Binding BatchesText}" Classes="value cyan" /><TextBlock Text="{Binding BatchCaption}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" /></StackPanel>
+        </StackPanel>
+        <Border Grid.Column="2" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="2" Margin="14,10" Spacing="3">
+          <TextBlock Text="Throughput" Classes="muted" />
+          <TextBlock Text="{Binding ThroughputText}" Classes="value cyan" FontSize="20" VerticalAlignment="Bottom" />
+        </StackPanel>
+        <Border Grid.Column="3" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="3" Margin="14,10" Spacing="3">
+          <TextBlock Text="Errors" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom"><TextBlock Text="{Binding Errors}" Classes="value error" /><TextBlock Text="Unique constraint" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" /></StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="300,*" ColumnSpacing="16">
+      <Border Classes="card config" IsEnabled="{Binding IsStopped}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="16,14" Spacing="10">
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="COPY config" Classes="section" /><TextBlock Grid.Column="1" Text="{Binding Format}" Classes="mono-xs cyan" VerticalAlignment="Center" /></Grid>
+            <Border Classes="badge" Background="{DynamicResource WarningTintBrush}" HorizontalAlignment="Left" Padding="7,3"><TextBlock Text="Simulated COPY stream · no PostgreSQL required" Classes="mono-xs warning" /></Border>
+            <StackPanel Spacing="5">
+              <TextBlock Text="COPY format" Classes="medium" FontSize="12" />
+              <Border Classes="soft" Padding="3">
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="2">
+                  <Button Classes="seg" Classes.selected="{Binding IsBinary}" Content="Binary" Command="{Binding SetFormatCommand}" CommandParameter="Binary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Column="1" Classes="seg" Classes.selected="{Binding IsCsv}" Content="CSV" Command="{Binding SetFormatCommand}" CommandParameter="CSV" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Column="2" Classes="seg" Classes.selected="{Binding IsText}" Content="Text" Command="{Binding SetFormatCommand}" CommandParameter="Text" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                </Grid>
+              </Border>
+              <TextBlock Text="{Binding FormatSpeedHint}" Classes="mono-xs cyan" Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Table &amp; columns" Classes="medium" FontSize="12" /><TextBox Text="{Binding Table, Mode=TwoWay}" Classes="mono" /></StackPanel>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <StackPanel Spacing="4"><TextBlock Text="BatchSize" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding BatchSize, Mode=TwoWay}" Minimum="100" Maximum="100000" Increment="500" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="32" Increment="1" FormatString="0" /></StackPanel>
+            </Grid>
+            <StackPanel Spacing="5" IsEnabled="{Binding UsesTextOptions}" Classes.dim="{Binding IsBinary}">
+              <TextBlock Text="CSV-only options (muted when Binary)" Classes="muted" FontSize="11" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                <StackPanel Spacing="3"><TextBlock Text="Delimiter" Classes="muted" FontSize="11" /><TextBox Text="{Binding Delimiter, Mode=TwoWay}" Classes="mono" /></StackPanel>
+                <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="Quote" Classes="muted" FontSize="11" /><TextBox Text="{Binding Quote, Mode=TwoWay}" Classes="mono" /></StackPanel>
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Header" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding Header, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="14">
+        <Border Classes="card" Padding="16,12">
+          <Grid RowDefinitions="Auto,*" RowSpacing="10">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="COPY stream" Classes="section" VerticalAlignment="Center" />
+                <controls:FlowPulse Width="70" Height="6" Active="{Binding IsFlowing}" Speed="60" Stroke="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+                <Border Classes="inset" Padding="8,3"><TextBlock Text="Binary &gt; CSV &gt; Text" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Border>
+              </StackPanel>
+              <TextBlock Grid.Column="2" Text="{Binding ThroughputText}" Classes="value cyan" FontSize="22" />
+            </Grid>
+            <Grid Grid.Row="1" ColumnDefinitions="1*,1.05*,1.05*" ColumnSpacing="12">
+              <Border Classes="inset" Padding="10,8">
+                <Grid RowDefinitions="Auto,*,Auto">
+                  <TextBlock Text="Source row stream" Classes="mono-xs semibold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <StackPanel Grid.Row="2" Spacing="5">
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Chunk #08" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="5,000 rows" Classes="mono-xs cyan" /></Grid></Border>
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Chunk #09" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="5,000 rows" Classes="mono-xs cyan" /></Grid></Border>
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Chunk #10" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="5,000 rows" Classes="mono-xs cyan" /></Grid></Border>
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Chunk #11" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="1 error" Classes="mono-xs warning" /></Grid></Border>
+                  </StackPanel>
+                </Grid>
+              </Border>
+              <Border Grid.Column="1" Classes="inset cyan-box" Padding="10,8">
+                <Grid RowDefinitions="Auto,*,Auto">
+                  <TextBlock Text="{Binding Format, StringFormat='COPY · {0}'}" Classes="mono-xs cyan semibold" />
+                  <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="4">
+                    <TextBlock Text="NpgsqlBinaryImporter" Classes="mono-sm semibold" />
+                    <TextBlock Text="{Binding CopyCommandText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Border Grid.Row="2" Background="{DynamicResource SecondaryTintBrush}" CornerRadius="4" Padding="8,5"><TextBlock Text="{Binding ImportersCaption}" Classes="mono-xs cyan" /></Border>
+                </Grid>
+              </Border>
+              <Border Grid.Column="2" Classes="inset" Padding="10,8">
+                <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="public.users" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="{Binding PercentText}" Classes="mono-xs cyan" /></Grid>
+                  <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="4">
+                    <TextBlock Text="{Binding CommittedRows}" Classes="value" FontSize="26" />
+                    <TextBlock Text="of 100,000 rows loaded" Classes="muted" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <ProgressBar Grid.Row="2" Value="{Binding Percent}" Maximum="100" />
+                </Grid>
+              </Border>
+            </Grid>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Classes="card" Height="208">
+          <TabControl Classes="details" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
+            <TabItem>
+              <TabItem.Header><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Errors" /><Border Classes="pill" Background="{DynamicResource ErrorTintBrush}" Padding="6,1"><TextBlock Text="{Binding Errors}" Classes="mono-xs error" FontWeight="SemiBold" /></Border></StackPanel></TabItem.Header>
+              <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="140,200,*" Margin="12,6,12,10"><TextBlock Text="Batch" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Exception" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Detail" Classes="muted" FontSize="11" /></Grid>
+                <TextBlock Grid.Row="1" Text="No COPY errors in this run." Classes="muted" IsVisible="{Binding HasNoErrors}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <ItemsControl Grid.Row="1" VerticalAlignment="Top" ItemsSource="{Binding ErrorRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DbErrorRow">
+                      <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="12,0" Height="32" controls:Motion.Enter="True"><Grid ColumnDefinitions="140,200,*"><TextBlock Text="{Binding Key}" Classes="mono-sm" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Exception}" Classes="mono-sm error" VerticalAlignment="Center" /><TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" /></Grid></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </TabItem>
+            <TabItem Header="Batches">
+              <StackPanel Margin="14,8" Spacing="4">
+                <Grid ColumnDefinitions="120,130,130,150,130"><TextBlock Text="Chunk" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Rows" Classes="muted" FontSize="11" /><TextBlock Grid.Column="3" Text="Elapsed" Classes="muted" FontSize="11" /><TextBlock Grid.Column="4" Text="State" Classes="muted" FontSize="11" /></Grid>
+                <Grid ColumnDefinitions="120,130,130,150,130"><TextBlock Text="#08" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="COPY" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="5,000" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="97 ms" Classes="mono-sm" /><TextBlock Grid.Column="4" Text="Committed" Classes="mono-sm success" /></Grid>
+                <Grid ColumnDefinitions="120,130,130,150,130"><TextBlock Text="#09" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="COPY" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="5,000" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="running" Classes="mono-sm" /><TextBlock Grid.Column="4" Text="Streaming" Classes="mono-sm cyan" /></Grid>
+                <Grid ColumnDefinitions="120,130,130,150,130"><TextBlock Text="#11" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="COPY" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="5,000" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="84 ms" Classes="mono-sm" /><TextBlock Grid.Column="4" Text="Failed" Classes="mono-sm error" /></Grid>
+              </StackPanel>
+            </TabItem>
+            <TabItem Header="Format">
+              <StackPanel Margin="14,8" Spacing="6">
+                <Grid ColumnDefinitions="120,180,*"><TextBlock Text="Binary" Classes="mono-sm cyan semibold" /><TextBlock Grid.Column="1" Text="NpgsqlBeginBinaryImport" Classes="mono-xs" /><TextBlock Grid.Column="2" Text="Fastest · lowest memory" Classes="mono-xs success" /></Grid>
+                <Grid ColumnDefinitions="120,180,*"><TextBlock Text="CSV" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="NpgsqlBeginTextImport" Classes="mono-xs" /><TextBlock Grid.Column="2" Text="Supports header + delimiter" Classes="mono-xs" /></Grid>
+                <Grid ColumnDefinitions="120,180,*"><TextBlock Text="Text" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="COPY FROM STDIN" Classes="mono-xs" /><TextBlock Grid.Column="2" Text="Simple tab-delimited stream" Classes="mono-xs" /></Grid>
+              </StackPanel>
+            </TabItem>
+            <TabItem Header="Code">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
+                  <StackPanel Spacing="1">
+                    <TextBlock Classes="mono-sm"><Run Text="var options = new PostgreSqlCopyOptions" /></TextBlock>
+                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text="{}{" /></TextBlock>
+                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text="Format" Foreground="{DynamicResource SecondaryBrush}" /><Run Text=" = CopyFormat.Binary, BatchSize = 5000, Columns = [&quot;id&quot;, &quot;name&quot;, &quot;email&quot;]," /></TextBlock>
+                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text="ParallelOptions" Foreground="{DynamicResource SecondaryBrush}" /><Run Text=" = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 4, ErrorMode = ErrorMode.CollectAndContinue }" /></TextBlock>
+                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text="};" /></TextBlock>
+                    <TextBlock Classes="mono-sm"><Run Text="await batches.BulkInsertUsingCopyAsync" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(connection, &quot;users&quot;, options, ct);" /></TextBlock>
+                  </StackPanel>
+                </Border>
+              </ScrollViewer>
+            </TabItem>
+          </TabControl>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

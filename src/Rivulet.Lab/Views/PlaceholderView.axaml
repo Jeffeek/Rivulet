@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
+             x:Class="Rivulet.Lab.Views.PlaceholderView">
+  <Grid Margin="24" RowDefinitions="Auto,*" RowSpacing="16">
+    <views:WorkbenchHeader />
+    <TextBlock Grid.Row="1" Text="Coming next" Classes="muted" />
+  </Grid>
+</UserControl>
