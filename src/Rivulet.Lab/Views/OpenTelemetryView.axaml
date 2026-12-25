@@ -5,13 +5,24 @@
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
              x:Class="Rivulet.Lab.Views.OpenTelemetryView"
              x:DataType="vm:OpenTelemetryViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.span-ok"><Setter Property="Background" Value="{DynamicResource SecondaryBrush}" /></Style>
+    <Style Selector="Border.span-warn"><Setter Property="Background" Value="{DynamicResource WarningBrush}" /></Style>
+    <Style Selector="Border.span-error"><Setter Property="Background" Value="{DynamicResource ErrorBrush}" /></Style>
+    <Style Selector="Border.span-neutral"><Setter Property="Background" Value="{DynamicResource NeutralBrush}" /></Style>
+    <Style Selector="TextBlock.status-ok"><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" /></Style>
+    <Style Selector="TextBlock.status-warn"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+    <Style Selector="TextBlock.status-error"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></Style>
+    <Style Selector="Border.span-marker"><Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Background" Value="{DynamicResource SurfaceBrush}" /></Style>
+    <Style Selector="Border.span-marker-error"><Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Background" Value="{DynamicResource SurfaceBrush}" /></Style>
+  </UserControl.Styles>
   <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
     <views:WorkbenchHeader />
 
     <Border Grid.Row="1" Classes="card" Height="84">
       <Grid ColumnDefinitions="1.45*,*,1.15*,*">
         <StackPanel Margin="14,10" Spacing="3">
-          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Active trace" Classes="muted" /><TextBlock Grid.Column="1" Text="OTLP :4317" Classes="mono-xs cyan" /></Grid>
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Active trace" Classes="muted" /><TextBlock Grid.Column="1" Text="{Binding ExportTargetShort}" Classes="mono-xs cyan" /></Grid>
           <TextBlock Text="{Binding ActiveTraceMeta}" Classes="mono-sm semibold" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
         </StackPanel>
         <Border Grid.Column="1" Classes="vsep" Margin="0,12" />
@@ -24,7 +35,7 @@
         </StackPanel>
         <Border Grid.Column="2" Classes="vsep" Margin="0,12" />
         <StackPanel Grid.Column="2" Margin="14,10" Spacing="3">
-          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Span events" Classes="muted" /><TextBlock Grid.Column="1" Text="AIMD + CB" Classes="mono-xs warning" /></Grid>
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Span events" Classes="muted" /><TextBlock Grid.Column="1" Text="{Binding InstrumentationBadge}" Classes="mono-xs warning" /></Grid>
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
             <TextBlock Text="{Binding Retries}" Classes="value warning" />
             <TextBlock Text="{Binding SpanEventsText}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
@@ -32,7 +43,7 @@
         </StackPanel>
         <Border Grid.Column="3" Classes="vsep" Margin="0,12" />
         <StackPanel Grid.Column="3" Margin="14,10" Spacing="3">
-          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Error spans" Classes="muted" /><TextBlock Grid.Column="1" Text="non-transient" Classes="mono-xs error" /></Grid>
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Error spans" Classes="muted" /><TextBlock Grid.Column="1" Text="{Binding ErrorSpanHint}" Classes="mono-xs error" /></Grid>
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
             <TextBlock Text="{Binding ErrorSpans}" Classes="value error" />
             <TextBlock Text="{Binding ErrorSpanPercent}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
@@ -81,20 +92,19 @@
             <!-- Recent traces -->
             <StackPanel Margin="14,12" Spacing="8">
               <TextBlock Text="Recent traces" Classes="muted" FontSize="11" />
-              <Border Classes="inset indigo-box" Padding="8,7" controls:Motion.Enter="True" controls:Motion.EnterDelay="0">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="{Binding TraceName}" Classes="mono-sm semibold" />
-                  <TextBlock Text="{Binding RecentTraceMeta}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" controls:Motion.FlashOnChange="True" />
-                </StackPanel>
-              </Border>
-              <StackPanel Margin="2,4" Spacing="3" controls:Motion.Enter="True" controls:Motion.EnterDelay="40">
-                <TextBlock Text="Rivulet.FetchUrls" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Text="120 items · 1.8 s · 0 err" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
-              </StackPanel>
-              <StackPanel Margin="2,4" Spacing="3" controls:Motion.Enter="True" controls:Motion.EnterDelay="80">
-                <TextBlock Text="Rivulet.ParseBatch" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Text="60 items · 0.9 s · 0 err" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
-              </StackPanel>
+              <TextBlock Text="No trace yet — press Run" Classes="muted" FontSize="11" IsVisible="{Binding HasNoTraces}" />
+              <ItemsControl ItemsSource="{Binding RecentTraces}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:OtelTraceRow">
+                    <Border Classes="inset" Classes.indigo-box="{Binding IsSelected}" Padding="8,7" Margin="0,0,0,6">
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding Name}" Classes="mono-sm semibold" />
+                        <TextBlock Text="{Binding Meta}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
             <Border Grid.Column="0" Classes="vsep" HorizontalAlignment="Right" />
 
@@ -112,65 +122,26 @@
                   </Grid>
                 </Grid>
 
-                <StackPanel Grid.Row="1" Margin="0,8,0,0" Spacing="4">
-                  <!-- root -->
-                  <Grid ColumnDefinitions="210,380" Height="26" controls:Motion.Enter="True" controls:Motion.EnterDelay="0">
-                    <TextBlock Text="Rivulet.FetchUrls" Classes="mono-sm semibold" VerticalAlignment="Center" />
-                    <Canvas Grid.Column="1" Width="380" Height="24" Margin="4,0,0,0">
-                      <Border Canvas.Left="0" Canvas.Top="8" Width="360" Height="8" CornerRadius="3" Background="{DynamicResource SecondaryBrush}" controls:Motion.GrowX="True" controls:Motion.EnterDelay="60" />
-                      <TextBlock Canvas.Left="366" Canvas.Top="3" Text="Ok" Classes="mono-xs success" />
-                    </Canvas>
-                  </Grid>
-                  <!-- item rows -->
-                  <Grid ColumnDefinitions="210,380" Height="24" controls:Motion.Enter="True" controls:Motion.EnterDelay="40">
-                    <TextBlock Text="  Rivulet.FetchUrls.Item #0" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                    <Canvas Grid.Column="1" Width="380" Height="22" Margin="4,0,0,0">
-                      <Border Canvas.Left="28" Canvas.Top="7" Width="38" Height="8" CornerRadius="3" Background="{DynamicResource SecondaryBrush}" controls:Motion.GrowX="True" controls:Motion.EnterDelay="80" />
-                    </Canvas>
-                  </Grid>
-                  <Grid ColumnDefinitions="210,380" Height="24" controls:Motion.Enter="True" controls:Motion.EnterDelay="60">
-                    <TextBlock Text="  Rivulet.FetchUrls.Item #1" Classes="mono-xs warning" VerticalAlignment="Center" />
-                    <Canvas Grid.Column="1" Width="380" Height="22" Margin="4,0,0,0">
-                      <Border Canvas.Left="48" Canvas.Top="7" Width="86" Height="8" CornerRadius="3" Background="{DynamicResource WarningBrush}" controls:Motion.GrowX="True" controls:Motion.EnterDelay="100" />
-                      <Border Canvas.Left="86" Canvas.Top="9" Width="6" Height="6" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1" RenderTransform="rotate(45deg)" />
-                      <TextBlock Canvas.Left="140" Canvas.Top="3" Text="rivulet.retries=1" Classes="mono-xs warning" />
-                    </Canvas>
-                  </Grid>
-                  <Border Classes="inset indigo-box" Padding="0,2" Margin="-6,0" controls:Motion.Enter="True" controls:Motion.EnterDelay="80">
-                    <Grid ColumnDefinitions="210,380" Height="24">
-                      <TextBlock Text="  Rivulet.FetchUrls.Item #2" Classes="mono-xs semibold" Foreground="{DynamicResource ErrorBrush}" VerticalAlignment="Center" />
-                      <Canvas Grid.Column="1" Width="380" Height="22" Margin="4,0,0,0">
-                        <Border Canvas.Left="70" Canvas.Top="7" Width="90" Height="8" CornerRadius="3" Background="{DynamicResource ErrorBrush}" controls:Motion.GrowX="True" controls:Motion.Pulse="True" controls:Motion.EnterDelay="120" />
-                        <TextBlock Canvas.Left="168" Canvas.Top="3" Text="Error · non-transient" Classes="mono-xs error" />
-                      </Canvas>
-                    </Grid>
-                  </Border>
-                  <Grid ColumnDefinitions="210,380" Height="24" controls:Motion.Enter="True" controls:Motion.EnterDelay="100">
-                    <TextBlock Text="  Rivulet.FetchUrls.Item #3" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                    <Canvas Grid.Column="1" Width="380" Height="22" Margin="4,0,0,0"><Border Canvas.Left="104" Canvas.Top="7" Width="62" Height="8" CornerRadius="3" Background="{DynamicResource SecondaryBrush}" controls:Motion.GrowX="True" controls:Motion.EnterDelay="140" /></Canvas>
-                  </Grid>
-                  <Grid ColumnDefinitions="210,380" Height="24" controls:Motion.Enter="True" controls:Motion.EnterDelay="120">
-                    <TextBlock Text="  Rivulet.FetchUrls.Item #4" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                    <Canvas Grid.Column="1" Width="380" Height="22" Margin="4,0,0,0">
-                      <Border Canvas.Left="146" Canvas.Top="7" Width="74" Height="8" CornerRadius="3" Background="{DynamicResource SecondaryBrush}" controls:Motion.GrowX="True" controls:Motion.EnterDelay="160" />
-                      <Border Canvas.Left="234" Canvas.Top="8" Width="6" Height="6" Background="{DynamicResource SecondaryBrush}" RenderTransform="rotate(45deg)" />
-                      <TextBlock Canvas.Left="246" Canvas.Top="3" Text="AIMD 8→6" Classes="mono-xs cyan" />
-                    </Canvas>
-                  </Grid>
-                  <Grid ColumnDefinitions="210,380" Height="24" controls:Motion.Enter="True" controls:Motion.EnterDelay="140">
-                    <TextBlock Text="  Rivulet.FetchUrls.Item #5" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                    <Canvas Grid.Column="1" Width="380" Height="22" Margin="4,0,0,0">
-                      <Border Canvas.Left="198" Canvas.Top="7" Width="62" Height="8" CornerRadius="3" Background="{DynamicResource SecondaryBrush}" controls:Motion.GrowX="True" controls:Motion.EnterDelay="180" />
-                      <Border Canvas.Left="280" Canvas.Top="8" Width="6" Height="6" Background="{DynamicResource WarningBrush}" RenderTransform="rotate(45deg)" />
-                      <TextBlock Canvas.Left="292" Canvas.Top="3" Text="CB HalfOpen" Classes="mono-xs warning" />
-                    </Canvas>
-                  </Grid>
-                  <Grid ColumnDefinitions="210,380" Height="24" controls:Motion.Enter="True" controls:Motion.EnterDelay="160">
-                    <TextBlock Text="  Rivulet.FetchUrls.Item #6" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                    <Canvas Grid.Column="1" Width="380" Height="22" Margin="4,0,0,0"><Border Canvas.Left="250" Canvas.Top="7" Width="58" Height="8" CornerRadius="3" Background="{DynamicResource SecondaryBrush}" controls:Motion.GrowX="True" controls:Motion.EnterDelay="200" /></Canvas>
-                  </Grid>
-                  <TextBlock Text="  +114 more child spans" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" controls:Motion.Enter="True" controls:Motion.EnterDelay="200" />
-                </StackPanel>
+                <ScrollViewer Grid.Row="1" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                  <StackPanel Spacing="2">
+                    <ItemsControl ItemsSource="{Binding SpanRows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:OtelSpanRow">
+                          <Grid ColumnDefinitions="210,380" Height="26">
+                            <TextBlock Text="{Binding Name}" Classes="mono-xs" Classes.semibold="{Binding IsRootRow}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Canvas Grid.Column="1" Width="380" Height="24" Margin="4,0,0,0">
+                              <Border Canvas.Left="{Binding Left}" Canvas.Top="{Binding Top}" Width="{Binding Width}" Height="8" CornerRadius="3" Classes="span-ok" Classes.span-warn="{Binding IsWarn}" Classes.span-error="{Binding IsError}" />
+                              <TextBlock Canvas.Left="{Binding StatusLeft}" Canvas.Top="3" Text="{Binding StatusText}" Classes="mono-xs status-ok" Classes.status-warn="{Binding IsStatusWarn}" Classes.status-error="{Binding IsStatusError}" />
+                              <Border Canvas.Left="{Binding MarkerLeft}" Canvas.Top="8" Width="6" Height="6" Classes="span-marker" Classes.span-marker-error="{Binding IsStatusError}" IsVisible="{Binding HasMarker}" RenderTransform="rotate(45deg)" />
+                              <TextBlock Canvas.Left="{Binding MarkerTextLeft}" Canvas.Top="3" Text="{Binding MarkerText}" Classes="mono-xs warning" IsVisible="{Binding HasMarker}" />
+                            </Canvas>
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding MoreSpansText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" />
+                  </StackPanel>
+                </ScrollViewer>
               </Grid>
             </Grid>
           </Grid>
@@ -181,27 +152,27 @@
           <TabControl Classes="details" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
             <TabItem Header="Span details">
               <Grid ColumnDefinitions="*,*" Margin="14,8,14,8" ColumnSpacing="20">
-                <StackPanel Spacing="8">
-                  <TextBlock Text="TAGS · RIVULET.FETCHURLS.ITEM #2" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
-                    <TextBlock Text="rivulet.item_index" Classes="mono-sm" />
-                    <TextBlock Grid.Column="1" Text="2" Classes="mono-sm" />
-                  </Grid>
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="rivulet.retries" Classes="mono-sm" />
-                    <TextBlock Grid.Column="1" Text="2" Classes="mono-sm" />
-                  </Grid>
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="rivulet.error.transient" Classes="mono-sm" />
-                    <TextBlock Grid.Column="1" Text="false" Classes="mono-sm error" />
-                  </Grid>
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{Binding SelectedSpanTitle}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <ItemsControl ItemsSource="{Binding SpanTags}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:OtelTagRow">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,3,0,0">
+                          <TextBlock Text="{Binding Key}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="mono-sm" Classes.error="{Binding IsError}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                 </StackPanel>
                 <Border Grid.Column="1" Classes="vsep" HorizontalAlignment="Left" Margin="-10,0,0,0" />
-                <StackPanel Grid.Column="1" Spacing="8">
-                  <TextBlock Text="Exception: System.InvalidOperationException: Non-transient schema mismatch" Classes="mono-sm error" TextWrapping="Wrap" />
-                  <TextBlock Text="Event [00:00.142] · retry.scheduled (attempt 1, 100 ms)" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  <TextBlock Text="Event [00:00.284] · exception (recorded on Activity)" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" />
-                </StackPanel>
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding SpanEventsList}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </Grid>
             </TabItem>
             <TabItem Header="Metrics bridge">
@@ -216,12 +187,7 @@
             <TabItem Header="Code">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
-                  <StackPanel Spacing="1">
-                    <TextBlock Classes="mono-sm"><Run Text="var options = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 8, MaxRetries = 3 }" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text=".WithOpenTelemetryTracingAndRetries" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(&quot;FetchUrls&quot;);" /></TextBlock>
-                    <TextBlock Classes="mono-sm"><Run Text="await items.SelectParallelAsync" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(FetchAsync, options, ct);" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="0,4,0,0"><Run Text="using var metrics = new " Foreground="{DynamicResource TextSecondaryBrush}" /><Run Text="RivuletMetricsExporter" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="();" /></TextBlock>
-                  </StackPanel>
+                  <TextBlock Classes="mono-sm" Text="{Binding CodeSnippet}" TextWrapping="NoWrap" />
                 </Border>
               </ScrollViewer>
             </TabItem>

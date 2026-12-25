@@ -12,15 +12,16 @@
       <Border Grid.Column="1" Classes="badge" VerticalAlignment="Center" Background="{DynamicResource SurfaceVariantBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="6,2">
         <TextBlock Text="{Binding PackageLabel}" Classes="mono-xs" Foreground="{DynamicResource SecondaryBrush}" />
       </Border>
-      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-        <TextBlock Text="{Binding ScreenTitle}" Classes="page-title" TextWrapping="Wrap" VerticalAlignment="Center" />
-        <Border x:Name="StatePill" Classes="pill" Background="{DynamicResource SecondaryTintBrush}" VerticalAlignment="Center" IsVisible="{Binding HasStatePill}">
+      <Grid Grid.Column="2" ColumnDefinitions="*,Auto" ColumnSpacing="10" VerticalAlignment="Center" ClipToBounds="True">
+        <TextBlock Text="{Binding ScreenTitle}" Classes="page-title" VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ScreenTitle}" />
+        <Border Grid.Column="1" x:Name="StatePill" Classes="pill" Background="{DynamicResource SecondaryTintBrush}" VerticalAlignment="Center" IsVisible="{Binding HasStatePill}">
           <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
             <Ellipse Classes="pulse-dot" Width="6" Height="6" Fill="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
             <TextBlock Text="{Binding StateText}" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
           </StackPanel>
         </Border>
-      </StackPanel>
+      </Grid>
       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
         <Button Classes="ghost" Command="{Binding ResetCommand}" ToolTip.Tip="Stop and clear current stats (R)">
           <StackPanel Orientation="Horizontal" Spacing="6">
@@ -49,7 +50,6 @@
     </Grid>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
       <TextBlock Text="{Binding ScreenSubtitle}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-      <Button Grid.Column="1" Classes="ghost icon" Command="{Binding ResetCommand}" IsVisible="False" />
     </Grid>
   </Grid>
 </UserControl>

@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Rivulet.Lab.Models;
 
 namespace Rivulet.Lab.Services;
@@ -17,6 +19,7 @@ public sealed class AppearanceService
         "RivuletLab", "appearance.json");
 
     private readonly JsonSerializerOptions _json = new() { WriteIndented = true };
+    private IPlatformSettings? _platformSettings;
 
     public AppearanceSettings Settings { get; private set; } = new();
     public bool IsDark { get; private set; } = true;
@@ -34,6 +37,9 @@ public sealed class AppearanceService
         {
             Settings = new();
         }
+
+        if (string.IsNullOrWhiteSpace(Settings.CustomAccentHex) || !Color.TryParse(Settings.CustomAccentHex, out _))
+            Settings.CustomAccentHex = "#3949AB";
     }
 
     public void Save()
@@ -57,19 +63,48 @@ public sealed class AppearanceService
         Changed?.Invoke();
     }
 
+    /// <summary>Hooks the window/platform color settings so <see cref="ThemeMode.System"/> follows the OS live.</summary>
+    public void Attach(IPlatformSettings? platformSettings)
+    {
+        if (ReferenceEquals(_platformSettings, platformSettings)) return;
+
+        if (_platformSettings is not null) _platformSettings.ColorValuesChanged -= OnColorValuesChanged;
+        _platformSettings = platformSettings;
+        if (_platformSettings is null) return;
+
+        _platformSettings.ColorValuesChanged += OnColorValuesChanged;
+        if (Settings.Mode != ThemeMode.System) return;
+
+        Apply();
+        Changed?.Invoke();
+    }
+
+    private void OnColorValuesChanged(object? sender, PlatformColorValues e)
+    {
+        if (Settings.Mode != ThemeMode.System) return;
+
+        void Reapply()
+        {
+            Apply();
+            Changed?.Invoke();
+        }
+
+        if (Dispatcher.UIThread.CheckAccess()) Reapply();
+        else Dispatcher.UIThread.Post(Reapply);
+    }
+
     public void Apply()
     {
         var app = Application.Current;
-        if (app is null) return;
-
         var dark = Settings.Mode switch
         {
             ThemeMode.Dark => true,
             ThemeMode.Light => false,
-            _ => app.PlatformSettings?.GetColorValues().ThemeVariant == Avalonia.Platform.PlatformThemeVariant.Dark
-                 || (app.PlatformSettings is null && app.ActualThemeVariant == ThemeVariant.Dark)
+            _ => ResolveSystemDark(_platformSettings ?? app?.PlatformSettings)
         };
         IsDark = dark;
+
+        if (app is null) return;
 
         app.RequestedThemeVariant = Settings.Mode switch
         {
@@ -78,11 +113,8 @@ public sealed class AppearanceService
             _ => ThemeVariant.Default
         };
 
-        Palette p = Settings.Preset == ThemePreset.HighContrast
-            ? HighContrast
-            : dark ? Dark : Light;
-
-        var primary = ResolveAccent(dark, out var hover, out var tint);
+        var p = GetPalette(Settings.Preset, dark);
+        var primary = ResolveAccent(p, dark, out var hover, out var tint);
         var res = app.Resources;
         void Set(string key, Color c) => res[key] = new SolidColorBrush(c);
 
@@ -108,7 +140,6 @@ public sealed class AppearanceService
         Set("PrimaryHoverBrush", hover);
         Set("PrimaryTintBrush", tint);
         Set("OnPrimaryBrush", ContrastText(primary));
-        Set("BrandCyanBrush", Color.Parse("#0FA4CA"));
         Set("OverlayBrush", dark ? Color.FromArgb(180, 0, 0, 0) : Color.FromArgb(160, 0, 0, 0));
 
         res["SystemAccentColor"] = primary;
@@ -120,25 +151,43 @@ public sealed class AppearanceService
         res["SystemAccentColorLight3"] = Lighten(primary, 0.45);
     }
 
-    private Color ResolveAccent(bool dark, out Color hover, out Color tint)
+    public static Palette GetPalette(ThemePreset preset, bool dark) =>
+        preset == ThemePreset.HighContrast ? HighContrast : dark ? Dark : Light;
+
+    public static Color AccentColor(AccentChoice accent, bool dark, string? customHex = null)
     {
-        var hex = Settings.Accent switch
+        var hex = accent switch
         {
             AccentChoice.Cyan => "#0FA4CA",
             AccentChoice.Cobalt => "#2563EB",
             AccentChoice.Violet => "#6D5BD0",
-            AccentChoice.Custom => Settings.CustomAccentHex,
+            AccentChoice.Custom => customHex,
             _ => dark ? "#4B5BD1" : "#3949AB"
         };
-        if (!Color.TryParse(hex, out var primary))
-            primary = dark ? Color.Parse("#4B5BD1") : Color.Parse("#3949AB");
 
+        if (Color.TryParse(hex, out var color)) return color;
+        return Color.Parse(dark ? "#4B5BD1" : "#3949AB");
+    }
+
+    private Color ResolveAccent(Palette palette, bool dark, out Color hover, out Color tint)
+    {
+        var primary = AccentColor(Settings.Accent, dark, Settings.CustomAccentHex);
         hover = dark ? Lighten(primary, 0.12) : Darken(primary, 0.12);
-        var surface = Settings.Preset == ThemePreset.HighContrast
-            ? Color.Parse("#101010")
-            : Color.Parse(dark ? "#111822" : "#FFFFFF");
-        tint = Blend(surface, primary, 0.22);
+        tint = Blend(palette.Surface, primary, 0.22);
         return primary;
+    }
+
+    private static bool ResolveSystemDark(IPlatformSettings? platform)
+    {
+        if (platform is null) return true;
+        try
+        {
+            return platform.GetColorValues().ThemeVariant == PlatformThemeVariant.Dark;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private static Color ContrastText(Color c)
@@ -157,7 +206,7 @@ public sealed class AppearanceService
 
     public static string ToHex(Color c) => string.Format(CultureInfo.InvariantCulture, "#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
 
-    private readonly record struct Palette(
+    public readonly record struct Palette(
         Color Canvas, Color Sidebar, Color Surface, Color SurfaceVariant,
         Color BorderSubtle, Color BorderStrong, Color TextPrimary, Color TextSecondary,
         Color Secondary, Color SecondaryTint, Color Success, Color SuccessTint,

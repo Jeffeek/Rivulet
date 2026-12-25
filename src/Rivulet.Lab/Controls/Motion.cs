@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.Controls;
@@ -18,9 +17,6 @@ public static class Motion
     public static readonly AttachedProperty<bool> GrowXProperty =
         AvaloniaProperty.RegisterAttached<Control, bool>("GrowX", typeof(Motion));
 
-    public static readonly AttachedProperty<bool> PopInProperty =
-        AvaloniaProperty.RegisterAttached<Control, bool>("PopIn", typeof(Motion));
-
     public static readonly AttachedProperty<bool> PulseProperty =
         AvaloniaProperty.RegisterAttached<Control, bool>("Pulse", typeof(Motion));
 
@@ -34,6 +30,7 @@ public static class Motion
     {
         public bool LoadedHooked;
         public bool TextHooked;
+        public bool OneShotsApplied;
     }
 
     private static readonly ConditionalWeakTable<Control, State> States = new();
@@ -44,8 +41,6 @@ public static class Motion
     public static void SetEnterDelay(Control c, int value) => c.SetValue(EnterDelayProperty, value);
     public static bool GetGrowX(Control c) => c.GetValue(GrowXProperty);
     public static void SetGrowX(Control c, bool value) => c.SetValue(GrowXProperty, value);
-    public static bool GetPopIn(Control c) => c.GetValue(PopInProperty);
-    public static void SetPopIn(Control c, bool value) => c.SetValue(PopInProperty, value);
     public static bool GetPulse(Control c) => c.GetValue(PulseProperty);
     public static void SetPulse(Control c, bool value) => c.SetValue(PulseProperty, value);
     public static bool GetFlashOnChange(Control c) => c.GetValue(FlashOnChangeProperty);
@@ -57,7 +52,6 @@ public static class Motion
     {
         EnterProperty.Changed.AddClassHandler<Control>(OnBehaviorChanged);
         GrowXProperty.Changed.AddClassHandler<Control>(OnBehaviorChanged);
-        PopInProperty.Changed.AddClassHandler<Control>(OnBehaviorChanged);
         PulseProperty.Changed.AddClassHandler<Control>(OnBehaviorChanged);
         FlashOnChangeProperty.Changed.AddClassHandler<Control>(OnBehaviorChanged);
         ShakeOnTextChangeProperty.Changed.AddClassHandler<Control>(OnBehaviorChanged);
@@ -65,30 +59,40 @@ public static class Motion
 
     private static void OnBehaviorChanged(Control control, AvaloniaPropertyChangedEventArgs e)
     {
-        if (e.GetNewValue<bool>()) EnsureLoaded(control);
-    }
-
-    private static void EnsureLoaded(Control control)
-    {
         var state = States.GetOrCreateValue(control);
-        if (state.LoadedHooked)
+        if (e.GetNewValue<bool>() && HasOneShot(control) && !state.OneShotsApplied)
         {
-            if (control.IsLoaded) Apply(control, state);
-            return;
+            if (control.IsLoaded) ApplyOneShots(control, state);
+            else HookLoaded(control, state);
         }
-        state.LoadedHooked = true;
-        if (control.IsLoaded) Apply(control, state);
-        else control.Loaded += (_, _) => Apply(control, state);
+
+        HookText(control, state);
     }
 
-    private static void Apply(Control control, State state)
+    private static bool HasOneShot(Control control) =>
+        GetEnter(control) || GetGrowX(control) || GetPulse(control);
+
+    private static void HookLoaded(Control control, State state)
     {
+        if (state.LoadedHooked) return;
+        state.LoadedHooked = true;
+        control.Loaded += (_, _) =>
+        {
+            if (!state.OneShotsApplied && HasOneShot(control)) ApplyOneShots(control, state);
+        };
+    }
+
+    private static void ApplyOneShots(Control control, State state)
+    {
+        state.OneShotsApplied = true;
         var delay = Math.Max(0, GetEnterDelay(control));
         if (GetEnter(control)) MotionService.PlayEnter(control, 6, MotionService.StandardMs, delay);
         if (GetGrowX(control)) MotionService.GrowX(control, 160, delay);
-        if (GetPopIn(control)) MotionService.PopIn(control, 160, delay);
         if (GetPulse(control)) MotionService.PulseOnce(control, delay);
+    }
 
+    private static void HookText(Control control, State state)
+    {
         if (state.TextHooked) return;
         if (!GetFlashOnChange(control) && !GetShakeOnTextChange(control)) return;
         state.TextHooked = true;

@@ -1,108 +1,87 @@
 using System.Collections.Concurrent;
-using System.Globalization;
-using System.Text.RegularExpressions;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Rivulet.Lab.Models;
+using SkiaSharp;
+using Svg.Skia;
 
 namespace Rivulet.Lab.Services;
 
-public sealed record VectorGeometry(Geometry Geometry, Color Fill, double Width, double Height);
-
-/// <summary>Loads linked SVG package vectors and converts their path data to Avalonia geometry.</summary>
-public static partial class VectorAsset
+/// <summary>Rasterizes the linked SVG package vectors with Svg.Skia and caches the results per pixel size.</summary>
+public static class VectorAsset
 {
-    private static readonly ConcurrentDictionary<string, VectorGeometry> Cache = new();
+    private static readonly ConcurrentDictionary<string, Lazy<SKSvg?>> Documents = new();
+    private static readonly ConcurrentDictionary<(string Key, int PixelSide), Bitmap> Bitmaps = new();
 
-    [GeneratedRegex("viewBox=\"\\s*([-\\d.]+)[ ,]+([-\\d.]+)[ ,]+([-\\d.]+)[ ,]+([-\\d.]+)\\s*\"")]
-    private static partial Regex ViewBoxRegex();
-
-    [GeneratedRegex("<path[^>]*\\sd=\"([^\"]+)\"[^>]*>")]
-    private static partial Regex PathRegex();
-
-    [GeneratedRegex("fill=\"(#[0-9a-fA-F]{6})\"")]
-    private static partial Regex FillRegex();
-
-    public static VectorGeometry Load(string key)
+    /// <summary>Returns a transparent bitmap of the package icon fitted into a square of <paramref name="pixelSide"/> px.</summary>
+    public static IImage? Load(string key, int pixelSide)
     {
-        return Cache.GetOrAdd(key, static k =>
+        if (string.IsNullOrWhiteSpace(key) || pixelSide <= 0) return null;
+
+        var cacheKey = (key, pixelSide);
+        if (Bitmaps.TryGetValue(cacheKey, out var cached)) return cached;
+
+        try
         {
-            var file = k switch
-            {
-                "OpenTelemetry" => "Rivulet.Diagnostics.OpenTelemetry",
-                "SqlServer" => "Rivulet.Sql.SqlServer",
-                "PostgreSql" => "Rivulet.Sql.PostgreSql",
-                "MySql" => "Rivulet.Sql.MySql",
-                "Pipeline" => "Rivulet.Pipeline",
-                _ => "Rivulet." + k
-            };
-            var uri = new Uri($"avares://Rivulet.Lab/Assets/PackageVectors/{file}.svg");
-            using var stream = AssetLoader.Open(uri);
-            using var reader = new StreamReader(stream);
-            var svg = reader.ReadToEnd();
-
-            var vb = ViewBoxRegex().Match(svg);
-            var w = vb.Success ? double.Parse(vb.Groups[3].Value, CultureInfo.InvariantCulture) : 1000;
-            var h = vb.Success ? double.Parse(vb.Groups[4].Value, CultureInfo.InvariantCulture) : 1000;
-
-            var path = PathRegex().Match(svg);
-            var fill = FillRegex().Match(svg);
-            var color = fill.Success ? Color.Parse(fill.Groups[1].Value) : Color.Parse("#0FA4CA");
-            var geometry = path.Success ? ParseGeometry(path.Groups[1].Value) : new StreamGeometry();
-            return new VectorGeometry(geometry, color, w, h);
-        });
-    }
-
-    [GeneratedRegex("[MmCcSsQqTtLlHhVvAaZz]")]
-    private static partial Regex CommandRegex();
-
-    [GeneratedRegex("-?\\d*\\.?\\d+(?:[eE][+-]?\\d+)?")]
-    private static partial Regex NumberRegex();
-
-    /// <summary>
-    ///     Some exported SVGs (e.g. Rivulet.Hosting.svg) end mid-curve. Drop trailing incomplete commands,
-    ///     matching how browsers tolerate them, instead of failing the whole mark.
-    /// </summary>
-    private static Geometry ParseGeometry(string d)
-    {
-        var current = d;
-        for (var attempt = 0; attempt < 24; attempt++)
-        {
-            try
-            {
-                return Geometry.Parse(current);
-            }
-            catch
-            {
-                var next = TrimIncompleteTail(current);
-                if (next.Length == current.Length) break;
-                current = next;
-            }
+            var document = Documents.GetOrAdd(key, static k => new Lazy<SKSvg?>(() => CreateDocument(k)));
+            var bitmap = document.Value is { } svg ? Rasterize(svg, pixelSide) : null;
+            if (bitmap is null) return null;
+            Bitmaps[cacheKey] = bitmap;
+            return bitmap;
         }
-        return new StreamGeometry();
+        catch
+        {
+            return null;
+        }
     }
 
-    private static string TrimIncompleteTail(string d)
+    private static SKSvg? CreateDocument(string key)
     {
-        var commands = CommandRegex().Matches(d);
-        if (commands.Count == 0) return d;
-        var last = commands[^1];
-        var per = last.Value switch
+        var packageName = PackageCatalog.Find(key)?.PackageName ?? "Rivulet." + key;
+        var uri = new Uri($"avares://Rivulet.Lab/Assets/PackageVectors/{packageName}.svg");
+        var svg = new SKSvg();
+        try
         {
-            "C" or "c" => 6,
-            "S" or "s" or "Q" or "q" => 4,
-            "A" or "a" => 7,
-            "H" or "h" or "V" or "v" => 1,
-            "M" or "m" or "L" or "l" or "T" or "t" => 2,
-            _ => 0
-        };
-        if (per == 0) return d[..last.Index];
+            using var source = AssetLoader.Open(uri);
+            using var buffer = new MemoryStream();
+            source.CopyTo(buffer);
+            buffer.Position = 0;
+            svg.Load(buffer);
+            return svg;
+        }
+        catch
+        {
+            svg.Dispose();
+            return null;
+        }
+    }
 
-        var tail = d[(last.Index + 1)..];
-        var numbers = NumberRegex().Matches(tail);
-        var complete = numbers.Count / per;
-        if (complete == 0) return d[..last.Index].TrimEnd();
-        var lastKept = numbers[complete * per - 1];
-        var end = lastKept.Index + lastKept.Length;
-        return d[..(last.Index + 1 + end)];
+    private static Bitmap? Rasterize(SKSvg svg, int pixelSide)
+    {
+        var picture = svg.Picture;
+        if (picture is null) return null;
+
+        var bounds = picture.CullRect;
+        if (bounds.Width <= 0 || bounds.Height <= 0) return null;
+
+        var info = new SKImageInfo(pixelSide, pixelSide, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var bitmap = new SKBitmap(info);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(SKColors.Transparent);
+            var scale = Math.Min(pixelSide / bounds.Width, pixelSide / bounds.Height);
+            canvas.Translate(
+                (pixelSide - bounds.Width * scale) / 2f - bounds.Left * scale,
+                (pixelSide - bounds.Height * scale) / 2f - bounds.Top * scale);
+            canvas.Scale(scale);
+            canvas.DrawPicture(picture);
+        }
+
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        if (data is null) return null;
+        using var stream = data.AsStream();
+        return new Bitmap(stream);
     }
 }

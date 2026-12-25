@@ -20,7 +20,6 @@ public sealed class AppearanceSettings
     public ThemePreset Preset { get; set; } = ThemePreset.RivuletDark;
     public AccentChoice Accent { get; set; } = AccentChoice.Indigo;
     public string CustomAccentHex { get; set; } = "#3949AB";
-    public bool CustomAccentDark { get; set; } = true;
     public Density Density { get; set; } = Density.Comfortable;
     public bool ReduceMotion { get; set; }
     public bool ExtraMotions { get; set; } = true;

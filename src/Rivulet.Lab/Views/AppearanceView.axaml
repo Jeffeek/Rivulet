@@ -4,11 +4,19 @@
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
              x:Class="Rivulet.Lab.Views.AppearanceView"
              x:DataType="vm:AppearanceViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.motion-on">
+      <Setter Property="Background" Value="{DynamicResource SuccessTintBrush}" />
+    </Style>
+    <Style Selector="Border.motion-off">
+      <Setter Property="Background" Value="{DynamicResource NeutralTintBrush}" />
+    </Style>
+  </UserControl.Styles>
   <Grid Margin="24" RowDefinitions="Auto,*" RowSpacing="16">
     <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
       <StackPanel Spacing="4">
         <TextBlock Text="Appearance" Classes="page-title" />
-        <TextBlock Text="Avalonia theme dictionary settings. Changes apply immediately and persist to local preferences." Classes="muted" />
+        <TextBlock Text="Theme palette and motion settings. Changes apply immediately and persist to local preferences." Classes="muted" />
       </StackPanel>
       <Button Grid.Column="1" Classes="outline" Command="{Binding ResetToDefaultsCommand}" ToolTip.Tip="Reset appearance to defaults (Ctrl+R)">
         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -40,13 +48,13 @@
               <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
                 <Button Classes="tile" Classes.selected="{Binding IsPresetDark}" Command="{Binding SetPresetCommand}" CommandParameter="RivuletDark">
                   <StackPanel Spacing="8">
-                    <Border Height="44" CornerRadius="4" Background="#0A0F16" BorderBrush="#253244" BorderThickness="1" Padding="10,8">
+                    <Border Height="44" CornerRadius="4" Background="{Binding PresetDark.Canvas}" BorderBrush="{Binding PresetDark.Border}" BorderThickness="1" Padding="10,8">
                       <StackPanel Spacing="5">
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                          <Ellipse Width="5" Height="5" Fill="#3FC7E8" />
-                          <Border Width="26" Height="4" CornerRadius="2" Background="#253244" VerticalAlignment="Center" />
+                          <Ellipse Width="5" Height="5" Fill="{Binding PresetDark.Flow}" />
+                          <Border Width="26" Height="4" CornerRadius="2" Background="{Binding PresetDark.Border}" VerticalAlignment="Center" />
                         </StackPanel>
-                        <Border Width="54" Height="4" CornerRadius="2" Background="#3FC7E8" HorizontalAlignment="Left" />
+                        <Border Width="54" Height="4" CornerRadius="2" Background="{Binding PresetDark.Primary}" HorizontalAlignment="Left" />
                       </StackPanel>
                     </Border>
                     <TextBlock Text="Rivulet Dark" FontSize="12" FontWeight="Medium" />
@@ -54,13 +62,13 @@
                 </Button>
                 <Button Grid.Column="1" Classes="tile" Classes.selected="{Binding IsPresetLight}" Command="{Binding SetPresetCommand}" CommandParameter="RivuletLight">
                   <StackPanel Spacing="8">
-                    <Border Height="44" CornerRadius="4" Background="#F4F7FB" BorderBrush="#D8E1EC" BorderThickness="1" Padding="10,8">
+                    <Border Height="44" CornerRadius="4" Background="{Binding PresetLight.Canvas}" BorderBrush="{Binding PresetLight.Border}" BorderThickness="1" Padding="10,8">
                       <StackPanel Spacing="5">
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                          <Ellipse Width="5" Height="5" Fill="#066D87" />
-                          <Border Width="26" Height="4" CornerRadius="2" Background="#D8E1EC" VerticalAlignment="Center" />
+                          <Ellipse Width="5" Height="5" Fill="{Binding PresetLight.Flow}" />
+                          <Border Width="26" Height="4" CornerRadius="2" Background="{Binding PresetLight.Border}" VerticalAlignment="Center" />
                         </StackPanel>
-                        <Border Width="54" Height="4" CornerRadius="2" Background="#3949AB" HorizontalAlignment="Left" />
+                        <Border Width="54" Height="4" CornerRadius="2" Background="{Binding PresetLight.Primary}" HorizontalAlignment="Left" />
                       </StackPanel>
                     </Border>
                     <TextBlock Text="Rivulet Light" FontSize="12" FontWeight="Medium" />
@@ -68,13 +76,13 @@
                 </Button>
                 <Button Grid.Column="2" Classes="tile" Classes.selected="{Binding IsPresetContrast}" Command="{Binding SetPresetCommand}" CommandParameter="HighContrast">
                   <StackPanel Spacing="8">
-                    <Border Height="44" CornerRadius="4" Background="#000000" BorderBrush="#E2E2E2" BorderThickness="1" Padding="10,8">
+                    <Border Height="44" CornerRadius="4" Background="{Binding PresetContrast.Canvas}" BorderBrush="{Binding PresetContrast.Border}" BorderThickness="1" Padding="10,8">
                       <StackPanel Spacing="5">
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                          <Ellipse Width="5" Height="5" Fill="#55E3FF" />
-                          <Border Width="26" Height="4" CornerRadius="2" Background="#E2E2E2" VerticalAlignment="Center" />
+                          <Ellipse Width="5" Height="5" Fill="{Binding PresetContrast.Flow}" />
+                          <Border Width="26" Height="4" CornerRadius="2" Background="{Binding PresetContrast.Border}" VerticalAlignment="Center" />
                         </StackPanel>
-                        <Border Width="54" Height="4" CornerRadius="2" Background="#FFC24F" HorizontalAlignment="Left" />
+                        <Border Width="54" Height="4" CornerRadius="2" Background="{Binding PresetContrast.Primary}" HorizontalAlignment="Left" />
                       </StackPanel>
                     </Border>
                     <TextBlock Text="High contrast" FontSize="12" FontWeight="Medium" />
@@ -90,17 +98,17 @@
               <TextBlock Text="Accent" Classes="section" />
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                  <Button Classes="accent-swatch" Classes.selected="{Binding IsAccentCyan}" Background="#0FA4CA" Command="{Binding SetAccentCommand}" CommandParameter="Cyan" />
-                  <Button Classes="accent-swatch" Classes.selected="{Binding IsAccentIndigo}" Background="#3949AB" Command="{Binding SetAccentCommand}" CommandParameter="Indigo" />
-                  <Button Classes="accent-swatch" Classes.selected="{Binding IsAccentCobalt}" Background="#2563EB" Command="{Binding SetAccentCommand}" CommandParameter="Cobalt" />
-                  <Button Classes="accent-swatch" Classes.selected="{Binding IsAccentViolet}" Background="#6D5BD0" Command="{Binding SetAccentCommand}" CommandParameter="Violet" />
-                  <Border Width="26" Height="26" CornerRadius="999" BorderBrush="{DynamicResource BorderStrongBrush}" BorderThickness="1">
+                  <Button Classes="accent-swatch" Classes.selected="{Binding IsAccentCyan}" Background="{Binding CyanSwatch}" Command="{Binding SetAccentCommand}" CommandParameter="Cyan" ToolTip.Tip="Cyan accent" />
+                  <Button Classes="accent-swatch" Classes.selected="{Binding IsAccentIndigo}" Background="{Binding IndigoSwatch}" Command="{Binding SetAccentCommand}" CommandParameter="Indigo" ToolTip.Tip="Indigo accent" />
+                  <Button Classes="accent-swatch" Classes.selected="{Binding IsAccentCobalt}" Background="{Binding CobaltSwatch}" Command="{Binding SetAccentCommand}" CommandParameter="Cobalt" ToolTip.Tip="Cobalt accent" />
+                  <Button Classes="accent-swatch" Classes.selected="{Binding IsAccentViolet}" Background="{Binding VioletSwatch}" Command="{Binding SetAccentCommand}" CommandParameter="Violet" ToolTip.Tip="Violet accent" />
+                  <Button Classes="accent-swatch" Classes.selected="{Binding IsAccentCustom}" Background="{DynamicResource SurfaceVariantBrush}" Command="{Binding SetAccentCommand}" CommandParameter="Custom" ToolTip.Tip="Custom hex accent">
                     <PathIcon Data="{StaticResource IconPalette}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  </Border>
+                  </Button>
                   <TextBlock Text="Custom" Classes="muted" VerticalAlignment="Center" />
                 </StackPanel>
                 <Border Grid.Column="1" Classes="badge" Background="{DynamicResource SurfaceVariantBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Padding="10,5">
-                  <TextBlock Text="{Binding AccentHexValue}" Classes="mono-sm" />
+                  <TextBlock Text="{Binding PrimaryHexValue}" Classes="mono-sm" />
                 </Border>
               </Grid>
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
@@ -139,6 +147,29 @@
                 </StackPanel>
                 <ToggleSwitch Grid.Column="1" IsChecked="{Binding ExtraMotions, Mode=TwoWay}" OnContent="" OffContent="" VerticalAlignment="Center" />
               </Grid>
+              <Border Classes="inset" Padding="10,8">
+                <StackPanel Spacing="7">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="Extra motions preview" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" Classes="pill" Classes.motion-on="{Binding MotionPreviewActive}" Classes.motion-off="{Binding MotionPreviewInactive}" Padding="7,2">
+                      <TextBlock Text="{Binding MotionPreviewStatus}" Classes="mono-xs" Classes.success="{Binding MotionPreviewActive}" Classes.neutral="{Binding MotionPreviewInactive}" />
+                    </Border>
+                  </Grid>
+                  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                      <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource SecondaryTintBrush}" VerticalAlignment="Center">
+                        <Ellipse Classes="pulse-dot" Width="7" Height="7" Fill="{DynamicResource SecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <Grid Grid.Column="1" Height="14" VerticalAlignment="Center">
+                        <Border Height="1" Background="{DynamicResource BorderSubtleBrush}" VerticalAlignment="Center" />
+                        <controls:FlowPulse Height="14" Active="{Binding MotionPreviewActive}" Speed="30" Stroke="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+                      </Grid>
+                      <TextBlock Grid.Column="2" Text="live telemetry" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                  <TextBlock Text="{Binding MotionPreviewHint}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
               <Border Classes="hsep" />
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="Telemetry font" Classes="muted" VerticalAlignment="Center" />
@@ -155,9 +186,10 @@
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="Live preview" Classes="section" VerticalAlignment="Center" />
                 <Border Grid.Column="1" Classes="badge" Background="{DynamicResource SurfaceVariantBrush}">
-                  <TextBlock Text="Rivulet.Core" Classes="mono-xs" Foreground="{DynamicResource SecondaryBrush}" />
+                  <TextBlock Text="Illustrative sample" Classes="mono-xs" Foreground="{DynamicResource SecondaryBrush}" />
                 </Border>
               </Grid>
+              <TextBlock Text="Sample run — colours follow the active palette." Classes="muted" FontSize="11" />
 
               <Border Classes="soft" Padding="12">
                 <StackPanel Spacing="10">
@@ -209,12 +241,12 @@
                   <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                     <Button Classes="tile" Classes.selected="{Binding IsModeDark}" Padding="4" Command="{Binding PreviewThemeCommand}" CommandParameter="Dark">
                       <StackPanel Spacing="5">
-                        <Border Height="34" CornerRadius="4" Background="#0A0F16" Padding="8,7">
+                        <Border Height="34" CornerRadius="4" Background="{Binding PresetDark.Canvas}" Padding="8,7">
                           <StackPanel Spacing="6">
-                            <Border Height="4" Width="64" CornerRadius="2" Background="#3FC7E8" HorizontalAlignment="Left" />
+                            <Border Height="4" Width="64" CornerRadius="2" Background="{Binding PresetDark.Primary}" HorizontalAlignment="Left" />
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                              <Border Height="4" Width="72" CornerRadius="2" Background="#253244" HorizontalAlignment="Left" />
-                              <Ellipse Width="5" Height="5" Fill="#3FC7E8" />
+                              <Border Height="4" Width="72" CornerRadius="2" Background="{Binding PresetDark.Border}" HorizontalAlignment="Left" />
+                              <Ellipse Width="5" Height="5" Fill="{Binding PresetDark.Flow}" />
                             </StackPanel>
                           </StackPanel>
                         </Border>
@@ -223,12 +255,12 @@
                     </Button>
                     <Button Grid.Column="1" Classes="tile" Classes.selected="{Binding IsModeLight}" Padding="4" Command="{Binding PreviewThemeCommand}" CommandParameter="Light">
                       <StackPanel Spacing="5">
-                        <Border Height="34" CornerRadius="4" Background="#F4F7FB" Padding="8,7">
+                        <Border Height="34" CornerRadius="4" Background="{Binding PresetLight.Canvas}" Padding="8,7">
                           <StackPanel Spacing="6">
-                            <Border Height="4" Width="64" CornerRadius="2" Background="#066D87" HorizontalAlignment="Left" />
+                            <Border Height="4" Width="64" CornerRadius="2" Background="{Binding PresetLight.Primary}" HorizontalAlignment="Left" />
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                              <Border Height="4" Width="72" CornerRadius="2" Background="#D8E1EC" HorizontalAlignment="Left" />
-                              <Ellipse Width="5" Height="5" Fill="#3949AB" />
+                              <Border Height="4" Width="72" CornerRadius="2" Background="{Binding PresetLight.Border}" HorizontalAlignment="Left" />
+                              <Ellipse Width="5" Height="5" Fill="{Binding PresetLight.Flow}" />
                             </StackPanel>
                           </StackPanel>
                         </Border>
@@ -244,16 +276,16 @@
           <Border Classes="card" Padding="14,12">
             <StackPanel Spacing="10">
               <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Avalonia ResourceDictionary" FontWeight="SemiBold" FontSize="13" />
-                <TextBlock Grid.Column="1" Text="{Binding ResourceDictionaryName}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="Active theme tokens" FontWeight="SemiBold" FontSize="13" />
+                <TextBlock Grid.Column="1" Text="{Binding ThemeSummary}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
               </Grid>
               <Grid ColumnDefinitions="*,Auto,*,Auto,*,Auto" ColumnSpacing="6">
                 <TextBlock Text="CanvasBrush" Classes="muted" />
                 <TextBlock Grid.Column="1" Text="{Binding CanvasHex}" Classes="mono-xs" />
-                <TextBlock Grid.Column="2" Text="AccentBrush" Classes="muted" />
-                <TextBlock Grid.Column="3" Text="{Binding AccentHexValue}" Classes="mono-xs" />
-                <TextBlock Grid.Column="4" Text="FlowBrush" Classes="muted" />
-                <TextBlock Grid.Column="5" Text="{Binding FlowHex}" Classes="mono-xs" />
+                <TextBlock Grid.Column="2" Text="PrimaryBrush" Classes="muted" />
+                <TextBlock Grid.Column="3" Text="{Binding PrimaryHexValue}" Classes="mono-xs" />
+                <TextBlock Grid.Column="4" Text="SecondaryBrush" Classes="muted" />
+                <TextBlock Grid.Column="5" Text="{Binding SecondaryHexValue}" Classes="mono-xs" />
               </Grid>
             </StackPanel>
           </Border>

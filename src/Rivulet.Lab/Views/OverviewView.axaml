@@ -19,7 +19,6 @@
             <TextBlock Text="{Binding Info.Description}" Classes="muted" TextTrimming="CharacterEllipsis" />
           </StackPanel>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <TextBlock Text="{Binding RightText}" Classes="muted" IsVisible="{Binding HasRightText}" />
             <PathIcon Data="{StaticResource IconArrowRight}" Width="16" Height="16" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
           </StackPanel>
         </Grid>
@@ -34,13 +33,13 @@
         <StackPanel Orientation="Horizontal" Spacing="10">
           <TextBlock Text="Package workbench" Classes="page-title" VerticalAlignment="Center" />
           <Border Classes="badge" Background="{DynamicResource SecondaryTintBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" VerticalAlignment="Center">
-            <TextBlock Text="14 packages" Classes="mono-xs" Foreground="{DynamicResource SecondaryBrush}" />
+            <TextBlock Text="{Binding PackageCountText}" Classes="mono-xs" Foreground="{DynamicResource SecondaryBrush}" />
           </Border>
         </StackPanel>
-        <TextBlock Text="Inspect bounded concurrency, retry backoff, circuit breaking, and backpressure across Rivulet v2.2.1." Classes="muted" />
+        <TextBlock Text="{Binding IntroText}" Classes="muted" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Top">
-        <TextBlock Text="net10.0 / net11.0" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding FrameworksText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
         <Border Classes="badge" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
           <TextBlock Text="Ctrl+P Jump" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
         </Border>
@@ -58,13 +57,13 @@
               <StackPanel Grid.Column="1" Margin="18,14,16,14" Spacing="12">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                   <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <controls:VectorIcon Package="Core" Size="30" Width="30" Height="30" VerticalAlignment="Center" />
-                    <TextBlock Text="Core" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <controls:VectorIcon Package="{Binding Core.Key}" Size="30" Width="30" Height="30" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Core.Title}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <Border Classes="badge" Background="{DynamicResource SurfaceVariantBrush}" VerticalAlignment="Center">
-                      <TextBlock Text="Rivulet.Core" Classes="mono-xs" Foreground="{DynamicResource SecondaryBrush}" />
+                      <TextBlock Text="{Binding Core.PackageName}" Classes="mono-xs" Foreground="{DynamicResource SecondaryBrush}" />
                     </Border>
                     <Border Classes="badge" Background="{DynamicResource SurfaceVariantBrush}" VerticalAlignment="Center">
-                      <TextBlock Text="8 scenarios" Classes="mono-xs" Foreground="{DynamicResource SecondaryBrush}" />
+                      <TextBlock Text="{Binding ScenarioCountText}" Classes="mono-xs" Foreground="{DynamicResource SecondaryBrush}" />
                     </Border>
                   </StackPanel>
                   <Button Grid.Column="1" Classes="primary" Command="{Binding OpenCoreCommand}">
@@ -74,20 +73,23 @@
                     </StackPanel>
                   </Button>
                 </Grid>
-                <TextBlock Text="Channel-bounded parallel operators with jittered retries, token-bucket rate limits, circuit breakers, and AIMD adaptive concurrency."
+                <TextBlock Text="{Binding Core.Description}"
                            Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" MaxWidth="500" HorizontalAlignment="Left" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                  <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                    <Border Classes="badge" Background="{DynamicResource SurfaceVariantBrush}" Padding="8,3">
-                      <TextBlock Text="Retry storm (120 items)" Classes="mono-xs" />
-                    </Border>
-                    <Border Classes="badge" Background="{DynamicResource SurfaceVariantBrush}" Padding="8,3">
-                      <TextBlock Text="AIMD (1-16 workers)" Classes="mono-xs" />
-                    </Border>
-                    <Border Classes="badge" Background="{DynamicResource SurfaceVariantBrush}" Padding="8,3">
-                      <TextBlock Text="Circuit breaker" Classes="mono-xs" />
-                    </Border>
-                  </WrapPanel>
+                  <ItemsControl ItemsSource="{Binding CoreScenarioChips}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <Border Classes="badge" Background="{DynamicResource SurfaceVariantBrush}" Padding="8,3">
+                          <TextBlock Text="{Binding}" Classes="mono-xs" />
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
                   <TextBlock Grid.Column="1" Text="SelectParallelAsync&lt;T, TResult&gt;" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                 </Grid>
               </StackPanel>
@@ -132,26 +134,38 @@
             </StackPanel>
           </Border>
 
+          <Border Classes="card">
+            <StackPanel>
+              <Grid ColumnDefinitions="*,Auto" Margin="14,11,14,9">
+                <TextBlock Text="{Binding Observability.Title}" Classes="eyebrow" />
+                <TextBlock Grid.Column="1" Text="{Binding Observability.CountText}" Classes="muted" FontSize="11" />
+              </Grid>
+              <Border Classes="hsep" />
+              <ItemsControl ItemsSource="{Binding Observability.Rows}" ItemTemplate="{StaticResource RowTemplate}" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel>
+              <Grid ColumnDefinitions="*,Auto" Margin="14,11,14,9">
+                <TextBlock Text="{Binding Runtime.Title}" Classes="eyebrow" />
+                <TextBlock Grid.Column="1" Text="{Binding Runtime.CountText}" Classes="muted" FontSize="11" />
+              </Grid>
+              <Border Classes="hsep" />
+              <ItemsControl ItemsSource="{Binding Runtime.Rows}" ItemTemplate="{StaticResource RowTemplate}" />
+            </StackPanel>
+          </Border>
+
           <Border Classes="card" Padding="14,12">
             <StackPanel Spacing="10">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="ParallelOptionsRivulet defaults" FontWeight="SemiBold" FontSize="13" />
-                <TextBlock Grid.Column="1" Text="Last run 14:02:18" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
-              </Grid>
-              <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+              <TextBlock Text="ParallelOptionsRivulet defaults" FontWeight="SemiBold" FontSize="13" />
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
                 <TextBlock Text="MaxDegreeOfParallelism" Classes="muted" FontSize="11" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="8" Classes="mono" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="ChannelBoundedCapacity" Classes="muted" FontSize="11" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="1024" Classes="mono" FontWeight="SemiBold" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding DefaultMaxDegreeText}" Classes="mono" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="ChannelCapacity" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="4" Text="{Binding DefaultChannelCapacityText}" Classes="mono" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" />
                 <TextBlock Grid.Row="1" Text="ErrorMode" Classes="muted" FontSize="11" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Text="CollectAndContinue" Classes="mono" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" />
-                <StackPanel Grid.Row="1" Grid.Column="3" VerticalAlignment="Center">
-                  <TextBlock Text="Last Core result" Classes="muted" FontSize="10" />
-                  <StackPanel Orientation="Horizontal" Spacing="3">
-                    <TextBlock Text="74 ok" Classes="mono-xs success" FontWeight="SemiBold" />
-                    <TextBlock Text="· 3 failed" Classes="mono-xs error" FontWeight="SemiBold" />
-                  </StackPanel>
-                </StackPanel>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DefaultErrorModeText}" Classes="mono" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" />
               </Grid>
             </StackPanel>
           </Border>

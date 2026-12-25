@@ -5,6 +5,12 @@
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
              x:Class="Rivulet.Lab.Views.TestingView"
              x:DataType="vm:TestingViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.tl-neutral"><Setter Property="Background" Value="{DynamicResource SurfaceBrush}" /></Style>
+    <Style Selector="Border.tl-warn"><Setter Property="Background" Value="{DynamicResource WarningTintBrush}" /></Style>
+    <Style Selector="Border.tl-cyan"><Setter Property="Background" Value="{DynamicResource SecondaryTintBrush}" /></Style>
+    <Style Selector="Border.tl-success"><Setter Property="Background" Value="{DynamicResource SuccessTintBrush}" /></Style>
+  </UserControl.Styles>
   <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
     <views:WorkbenchHeader />
 
@@ -36,7 +42,7 @@
       <Border Classes="card config" IsEnabled="{Binding IsStopped}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="16,14" Spacing="10">
-            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Scenario config" Classes="section" /><TextBlock Grid.Column="1" Text="xUnit" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Scenario config" Classes="section" /><TextBlock Grid.Column="1" Text="Rivulet.Testing" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /></Grid>
             <StackPanel Spacing="4"><TextBlock Text="Test scenario" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding Scenarios}" SelectedItem="{Binding Scenario, Mode=TwoWay}" /></StackPanel>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <StackPanel Spacing="4"><TextBlock Text="Items" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Items, Mode=TwoWay}" Minimum="1" Maximum="10000" Increment="10" FormatString="0" /></StackPanel>
@@ -58,12 +64,12 @@
       <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="14">
         <Border Classes="card" Padding="16,12">
           <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
-            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Deterministic test bench" Classes="section" /><TextBlock Grid.Column="1" Text="Seed: 48291 · Zero wall-clock sleep" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Deterministic test bench" Classes="section" /><TextBlock Grid.Column="1" Text="{Binding BenchCaption}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
             <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="*,*" ColumnSpacing="10" RowSpacing="10">
               <!-- VirtualTimeProvider -->
               <Border Classes="inset" Padding="12,10">
                 <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6">
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="VirtualTimeProvider" Classes="mono-sm cyan semibold" /><Border Grid.Column="1" Classes="pill" Background="{DynamicResource SecondaryTintBrush}" Padding="7,2"><TextBlock Text="Paused at tick" Classes="mono-xs cyan" /></Border></Grid>
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="VirtualTimeProvider" Classes="mono-sm cyan semibold" /><Border Grid.Column="1" Classes="pill" Background="{DynamicResource SecondaryTintBrush}" Padding="7,2"><TextBlock Text="{Binding VirtualClockPill}" Classes="mono-xs cyan" /></Border></Grid>
                   <TextBlock Grid.Row="1" Text="{Binding ClockText}" Classes="value" FontSize="26" VerticalAlignment="Center" controls:Motion.FlashOnChange="True" />
                   <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
                     <Button Classes="outline sm" Content="+1 s" Command="{Binding AdvanceClockCommand}" CommandParameter="+1" />
@@ -83,7 +89,7 @@
                     <StackPanel Grid.Column="1" Spacing="2"><TextBlock Text="Delay" Classes="muted" FontSize="11" /><TextBlock Text="{Binding ArtificialDelayMs, StringFormat='{}{0} ms'}" Classes="value" FontSize="20" /></StackPanel>
                     <StackPanel Grid.Column="2" Spacing="2"><TextBlock Text="Recovered" Classes="muted" FontSize="11" /><TextBlock Text="{Binding Recovered}" Classes="value success" FontSize="20" /></StackPanel>
                   </Grid>
-                  <TextBlock Grid.Row="2" Text="Fault type: TransientTimeoutException" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBlock Grid.Row="2" Text="{Binding FaultTypeText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
                 </Grid>
               </Border>
               <!-- ConcurrencyAsserter -->
@@ -91,16 +97,10 @@
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="6">
                   <Grid ColumnDefinitions="*,Auto"><TextBlock Text="ConcurrencyAsserter" Classes="mono-sm success semibold" /><TextBlock Grid.Column="1" Text="{Binding AssertionStateText}" Classes="mono-xs success" /></Grid>
                   <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding ConcurrencyInvariantText}" Classes="value success" FontSize="22" />
+                    <TextBlock Text="{Binding ConcurrencyInvariantText}" Classes="value success" FontSize="18" />
                     <TextBlock Text="{Binding PeakText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                   </StackPanel>
-                  <UniformGrid Grid.Row="2" Columns="5">
-                    <Border Height="5" CornerRadius="3" Background="{DynamicResource SuccessBrush}" Margin="2,0" controls:Motion.GrowX="True" controls:Motion.EnterDelay="0" />
-                    <Border Height="5" CornerRadius="3" Background="{DynamicResource SuccessBrush}" Margin="2,0" controls:Motion.GrowX="True" controls:Motion.EnterDelay="30" />
-                    <Border Height="5" CornerRadius="3" Background="{DynamicResource SuccessBrush}" Margin="2,0" controls:Motion.GrowX="True" controls:Motion.EnterDelay="60" />
-                    <Border Height="5" CornerRadius="3" Background="{DynamicResource SuccessBrush}" Margin="2,0" controls:Motion.GrowX="True" controls:Motion.EnterDelay="90" />
-                    <Border Height="5" CornerRadius="3" Background="{DynamicResource SuccessBrush}" Margin="2,0" controls:Motion.GrowX="True" controls:Motion.EnterDelay="120" />
-                  </UniformGrid>
+                  <ProgressBar Grid.Row="2" Classes="thin" Value="{Binding MaxObservedConcurrency}" Maximum="{Binding ConcurrencyGaugeMax}" />
                 </Grid>
               </Border>
               <!-- FakeChannel -->
@@ -116,13 +116,20 @@
             <Border Grid.Row="2" Classes="inset" Padding="10,8">
               <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <TextBlock Text="Virtual timeline" Classes="muted" FontSize="11" VerticalAlignment="Center" />
-                <Border Classes="badge" Background="{DynamicResource SurfaceBrush}" Padding="7,3" controls:Motion.Enter="True" controls:Motion.EnterDelay="0"><TextBlock Text="00:00 · Start (100)" Classes="mono-xs" /></Border>
-                <TextBlock Text="›" Classes="muted" VerticalAlignment="Center" />
-                <Border Classes="badge" Background="{DynamicResource WarningTintBrush}" Padding="7,3" controls:Motion.Enter="True" controls:Motion.EnterDelay="50"><TextBlock Text="01:20 · Chaos fault #7" Classes="mono-xs warning" /></Border>
-                <TextBlock Text="›" Classes="muted" VerticalAlignment="Center" />
-                <Border Classes="badge" Background="{DynamicResource SecondaryTintBrush}" Padding="7,3" controls:Motion.Enter="True" controls:Motion.EnterDelay="100"><TextBlock Text="03:10 · Retry +10 s" Classes="mono-xs cyan" /></Border>
-                <TextBlock Text="›" Classes="muted" VerticalAlignment="Center" />
-                <Border Classes="badge" Background="{DynamicResource SuccessTintBrush}" Padding="7,3" controls:Motion.Enter="True" controls:Motion.EnterDelay="150"><TextBlock Text="05:00 · 68/100 verified" Classes="mono-xs success" /></Border>
+                <ItemsControl ItemsSource="{Binding TimelineRows}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Orientation="Horizontal" Spacing="8" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TestTimelineRow">
+                      <Border Classes="badge" Classes.tl-neutral="{Binding IsNeutral}" Classes.tl-warn="{Binding IsWarn}" Classes.tl-cyan="{Binding IsCyan}" Classes.tl-success="{Binding IsSuccess}" Padding="7,3" Margin="0,0,8,0">
+                        <TextBlock Text="{Binding Text}" Classes="mono-xs" />
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <controls:FlowPulse Width="90" Height="6" Active="{Binding IsFlowing}" Speed="40" Stroke="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
               </StackPanel>
             </Border>
@@ -134,7 +141,7 @@
             <TabItem Header="Injected events">
               <Grid RowDefinitions="Auto,*">
                 <Grid ColumnDefinitions="150,190,70,*" Margin="12,6,12,10"><TextBlock Text="Virtual time" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Component" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Item" Classes="muted" FontSize="11" /><TextBlock Grid.Column="3" Text="Event" Classes="muted" FontSize="11" /></Grid>
-                <TextBlock Grid.Row="1" Text="No events yet — advance virtual time or run the bench." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="1" Text="No events yet — advance virtual time or run the bench." Classes="muted" IsVisible="{Binding HasNoEvents}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 <ItemsControl Grid.Row="1" ItemsSource="{Binding EventRows}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:TestEventRow">
@@ -145,23 +152,20 @@
               </Grid>
             </TabItem>
             <TabItem Header="Assertions">
-              <StackPanel Margin="14,8" Spacing="6">
-                <TextBlock Text="✓ Max concurrency ≤ 5" Classes="mono-sm success" />
-                <TextBlock Text="✓ 100 items completed at virtual time 00:05:00" Classes="mono-sm success" />
-                <TextBlock Text="✓ FakeChannel bounded capacity never exceeded" Classes="mono-sm success" />
-              </StackPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Assertions}" Margin="14,8">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TestAssertionRow">
+                      <TextBlock Text="{Binding Text}" Classes="mono-sm success" Classes.error="{Binding Failed}" Margin="0,3" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
             </TabItem>
             <TabItem Header="Code">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
-                  <StackPanel Spacing="1">
-                    <TextBlock Classes="mono-sm"><Run Text="using var time = new VirtualTimeProvider();" /></TextBlock>
-                    <TextBlock Classes="mono-sm"><Run Text="var chaos = new ChaosInjector(failureRate: 0.30, artificialDelay: TimeSpan.FromMilliseconds(50));" /></TextBlock>
-                    <TextBlock Classes="mono-sm"><Run Text="var asserter = new ConcurrencyAsserter();" /></TextBlock>
-                    <TextBlock Classes="mono-sm"><Run Text="using var channel = new FakeChannel&lt;int&gt;(boundedCapacity: 10);" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="0,3,0,0"><Run Text="time.AdvanceTime" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(TimeSpan.FromSeconds(10));" /></TextBlock>
-                    <TextBlock Classes="mono-sm"><Run Text="Assert.True(asserter.MaxConcurrency &lt;= 5);" /></TextBlock>
-                  </StackPanel>
+                  <TextBlock Classes="mono-sm" Text="{Binding CodeSnippet}" TextWrapping="NoWrap" />
                 </Border>
               </ScrollViewer>
             </TabItem>

@@ -1,12 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.Controls;
 
-/// <summary>Renders one of the linked Rivulet package SVG vectors as crisp geometry, preserving fill and aspect ratio.</summary>
+/// <summary>Renders a linked Rivulet package SVG vector as a crisp, aspect-preserving icon.</summary>
 public sealed class VectorIcon : Control
 {
     public static readonly StyledProperty<string?> PackageProperty =
@@ -40,21 +39,17 @@ public sealed class VectorIcon : Control
     public override void Render(DrawingContext context)
     {
         if (string.IsNullOrWhiteSpace(Package)) return;
-        VectorGeometry asset;
-        try
-        {
-            asset = VectorAsset.Load(Package);
-        }
-        catch
-        {
-            return;
-        }
 
         var side = Math.Min(Bounds.Width, Bounds.Height);
-        var scale = Math.Min(side / asset.Width, side / asset.Height);
-        var dx = (Bounds.Width - asset.Width * scale) / 2;
-        var dy = (Bounds.Height - asset.Height * scale) / 2;
-        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(dx, dy)))
-            context.DrawGeometry(new ImmutableSolidColorBrush(asset.Fill), null, asset.Geometry);
+        if (side <= 0) return;
+
+        var scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
+        var pixelSide = Math.Max(1, (int)Math.Ceiling(side * scaling));
+        var image = VectorAsset.Load(Package, pixelSide);
+        if (image is null) return;
+
+        var dx = (Bounds.Width - side) / 2;
+        var dy = (Bounds.Height - side) / 2;
+        context.DrawImage(image, new Rect(dx, dy, side, side));
     }
 }

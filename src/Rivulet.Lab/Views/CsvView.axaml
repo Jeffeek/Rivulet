@@ -13,7 +13,7 @@
         <StackPanel Margin="14,10" Spacing="3">
           <TextBlock Text="Files" Classes="muted" />
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-            <TextBlock Text="4" Classes="value" />
+            <TextBlock Text="{Binding FilesCountText}" Classes="value" />
             <TextBlock Text="{Binding ActiveWorkersText}" Classes="mono-xs cyan" VerticalAlignment="Bottom" Margin="0,0,0,4" />
           </StackPanel>
         </StackPanel>
@@ -29,7 +29,7 @@
         <StackPanel Grid.Column="2" Margin="14,10" Spacing="3">
           <TextBlock Text="Mapping" Classes="muted" />
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
-            <TextBlock Text="Order → EnrichedOrder" Classes="mono-sm semibold" />
+            <TextBlock Text="{Binding MappingText}" Classes="mono-sm semibold" />
           </StackPanel>
         </StackPanel>
         <Border Grid.Column="3" Classes="vsep" Margin="0,12" />
@@ -71,9 +71,9 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </StackPanel>
-            <Border Classes="inset" Padding="8,6"><TextBlock Text="[CsvRecord] EnrichedOrder" Classes="mono-xs cyan" /></Border>
-            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="2 types (Order → Enriched)" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding IsMultiType, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
-            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Stream · Ordered" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding StreamOrdered, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+            <Border Classes="inset" Padding="8,6"><TextBlock Text="{Binding MappingText}" Classes="mono-xs cyan" /></Border>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding MultiTypeLabel}" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding IsMultiType, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding StreamLabel}" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding StreamOrdered, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
             <Border Classes="hsep" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8" RowSpacing="6">
               <StackPanel Spacing="3"><TextBlock Text="Encoding" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding Encodings}" SelectedItem="{Binding Encoding, Mode=TwoWay}" /></StackPanel>
@@ -103,41 +103,57 @@
               <TextBlock Text="File flow" Classes="section" />
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <controls:FlowPulse Width="70" Height="6" Active="{Binding IsFlowing}" Speed="40" Stroke="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
-                <TextBlock Text="Parse → Transform → Write · OrderedOutput: true" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="{Binding FlowCaption}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
               </StackPanel>
             </Grid>
             <Grid Grid.Row="1" ColumnDefinitions="1.1*,1.35*,1.1*" ColumnSpacing="12">
               <!-- Sources -->
               <StackPanel Spacing="6">
                 <TextBlock Text="Source CSV files" Classes="muted" FontSize="11" />
-                <Border Classes="inset" Padding="10,8" Height="72"><StackPanel Spacing="6"><TextBlock Text="orders-2025-q1.csv" Classes="mono-sm semibold" /><TextBlock Text="3,000 / 3,000 rows" Classes="mono-xs success" /></StackPanel></Border>
-                <Border Classes="inset" Padding="10,8" Height="72"><StackPanel Spacing="6"><TextBlock Text="orders-2025-q2.csv" Classes="mono-sm semibold" /><TextBlock Text="2,410 / 3,000 rows" Classes="mono-xs cyan" /></StackPanel></Border>
-                <Border Classes="inset" Padding="10,8" Height="72"><StackPanel Spacing="6"><TextBlock Text="orders-2025-q3.csv" Classes="mono-sm semibold" /><TextBlock Text="1,980 / 3,000 rows" Classes="mono-xs cyan" /></StackPanel></Border>
-                <Border Classes="inset" Padding="10,8" Height="72"><StackPanel Spacing="6"><TextBlock Text="orders-2025-q4.csv" Classes="mono-sm semibold" /><TextBlock Text="1,030 / 3,000 rows" Classes="mono-xs warning" /></StackPanel></Border>
+                <ItemsControl ItemsSource="{Binding SourceRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CsvSourceRow">
+                      <Border Classes="inset" Padding="10,7" Height="64" Margin="0,0,0,5" Classes.worker-warn="{Binding HasError}">
+                        <StackPanel Spacing="5">
+                          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Name}" Classes="mono-sm semibold" /><TextBlock Grid.Column="1" Text="{Binding PercentText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
+                          <ProgressBar Classes="thin" Value="{Binding Percent}" Maximum="100" />
+                          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding RowsText}" Classes="mono-xs" Classes.success="{Binding IsDone}" Classes.cyan="{Binding IsActive}" Classes.warning="{Binding HasError}" /><TextBlock Grid.Column="1" Text="{Binding StateText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </StackPanel>
               <!-- Workers -->
               <StackPanel Grid.Column="1" Spacing="6">
-                <TextBlock Text="Worker lanes (4 max · 3 active)" Classes="muted" FontSize="11" />
-                <Border Classes="inset" Padding="12,10" Height="72">
-                  <StackPanel Spacing="6"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Worker 1 · Done" Classes="mono-sm semibold success" /><TextBlock Grid.Column="1" Text="100%" Classes="mono-xs" /></Grid><ProgressBar Classes="green" Value="100" Maximum="100" /></StackPanel>
-                </Border>
-                <Border Classes="inset" Padding="12,10" Height="72">
-                  <StackPanel Spacing="6"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Worker 2 · Parse → Transform → Write" Classes="mono-sm semibold cyan" /><TextBlock Grid.Column="1" Text="80%" Classes="mono-xs" /></Grid><ProgressBar Value="80" Maximum="100" /></StackPanel>
-                </Border>
-                <Border Classes="inset" Padding="12,10" Height="72">
-                  <StackPanel Spacing="6"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Worker 3 · Parse → Transform → Write" Classes="mono-sm semibold cyan" /><TextBlock Grid.Column="1" Text="66%" Classes="mono-xs" /></Grid><ProgressBar Value="66" Maximum="100" /></StackPanel>
-                </Border>
-                <Border Classes="inset worker-warn" Padding="12,10" Height="72">
-                  <StackPanel Spacing="6"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Worker 4 · Parse (2 row errors)" Classes="mono-sm semibold warning" /><TextBlock Grid.Column="1" Text="34%" Classes="mono-xs" /></Grid><ProgressBar Classes="amber" Value="34" Maximum="100" /></StackPanel>
-                </Border>
+                <TextBlock Text="{Binding WorkerCaption}" Classes="muted" FontSize="11" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding WorkerRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CsvWorkerRow">
+                        <Border Classes="inset" Padding="10,6" Margin="0,0,0,5" Classes.worker-warn="{Binding IsWarn}">
+                          <StackPanel Spacing="4">
+                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Label}" Classes="mono-sm semibold cyan" TextTrimming="CharacterEllipsis" /><TextBlock Grid.Column="1" Text="{Binding ProgressText}" Classes="mono-xs" /></Grid>
+                            <ProgressBar Classes="thin" Value="{Binding Progress}" Maximum="100" />
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
               </StackPanel>
               <!-- Outputs -->
               <StackPanel Grid.Column="2" Spacing="6">
-                <TextBlock Text="Output files" Classes="muted" FontSize="11" />
-                <Border Classes="inset" Padding="10,8" Height="72"><StackPanel Spacing="6"><TextBlock Text="enriched-q1.csv" Classes="mono-sm semibold" /><TextBlock Text="3,000 written" Classes="mono-xs cyan" /></StackPanel></Border>
-                <Border Classes="inset" Padding="10,8" Height="72"><StackPanel Spacing="6"><TextBlock Text="enriched-q2.csv" Classes="mono-sm semibold" /><TextBlock Text="2,410 written" Classes="mono-xs cyan" /></StackPanel></Border>
-                <Border Classes="inset" Padding="10,8" Height="72"><StackPanel Spacing="6"><TextBlock Text="enriched-q3.csv" Classes="mono-sm semibold" /><TextBlock Text="1,980 written" Classes="mono-xs cyan" /></StackPanel></Border>
-                <Border Classes="inset" Padding="10,8" Height="72"><StackPanel Spacing="6"><TextBlock Text="enriched-q4.csv" Classes="mono-sm semibold" /><TextBlock Text="1,028 written" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel></Border>
+                <TextBlock Text="{Binding OutputCaption}" Classes="muted" FontSize="11" />
+                <ItemsControl ItemsSource="{Binding OutputRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CsvOutputRow">
+                      <Border Classes="inset" Padding="10,8" Height="64" Margin="0,0,0,5">
+                        <StackPanel Spacing="6"><TextBlock Text="{Binding Name}" Classes="mono-sm semibold" /><TextBlock Text="{Binding WrittenText}" Classes="mono-xs cyan" /></StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </StackPanel>
             </Grid>
           </Grid>
@@ -168,31 +184,44 @@
               </Grid>
             </TabItem>
             <TabItem Header="Files">
-              <StackPanel Margin="14,8" Spacing="4">
-                <Grid ColumnDefinitions="240,160,*" Margin="0,2"><TextBlock Text="File" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Rows" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Status" Classes="muted" FontSize="11" /></Grid>
-                <Grid ColumnDefinitions="240,160,*"><TextBlock Text="orders-2025-q1.csv" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="3,000" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="Done" Classes="mono-sm success" /></Grid>
-                <Grid ColumnDefinitions="240,160,*"><TextBlock Text="orders-2025-q2.csv" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="2,410 / 3,000" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="Writing" Classes="mono-sm cyan" /></Grid>
-                <Grid ColumnDefinitions="240,160,*"><TextBlock Text="orders-2025-q3.csv" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="1,980 / 3,000" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="Writing" Classes="mono-sm cyan" /></Grid>
-                <Grid ColumnDefinitions="240,160,*"><TextBlock Text="orders-2025-q4.csv" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="1,030 / 3,000" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="2 errors" Classes="mono-sm warning" /></Grid>
-              </StackPanel>
+              <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="240,160,*" Margin="14,8,14,6"><TextBlock Text="File" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Rows" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Status" Classes="muted" FontSize="11" /></Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding SourceRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CsvSourceRow">
+                        <Grid ColumnDefinitions="240,160,*" Margin="14,3">
+                          <TextBlock Text="{Binding Name}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="1" Text="{Binding RowsText}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="2" Text="{Binding StateText}" Classes="mono-sm" Classes.success="{Binding IsDone}" Classes.cyan="{Binding IsActive}" Classes.warning="{Binding HasError}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
             </TabItem>
             <TabItem Header="Record preview">
-              <StackPanel Margin="14,8" Spacing="2">
-                <Grid ColumnDefinitions="100,180,120,*" Margin="0,2"><TextBlock Text="OrderId" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Customer" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Total" Classes="muted" FontSize="11" /><TextBlock Grid.Column="3" Text="Segment" Classes="muted" FontSize="11" /></Grid>
-                <Grid ColumnDefinitions="100,180,120,*" Margin="0,2"><TextBlock Text="#10042" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="Contoso Ltd" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="1,248.50" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="Enterprise" Classes="mono-sm" /></Grid>
-                <Grid ColumnDefinitions="100,180,120,*" Margin="0,2"><TextBlock Text="#10043" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="Northwind" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="312.00" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="SMB" Classes="mono-sm" /></Grid>
-                <Grid ColumnDefinitions="100,180,120,*" Margin="0,2"><TextBlock Text="#10044" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="Fabrikam" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="89.90" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="Retail" Classes="mono-sm" /></Grid>
-              </StackPanel>
+              <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="100,180,120,*" Margin="14,8,14,2"><TextBlock Text="OrderId" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Customer" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Total" Classes="muted" FontSize="11" /><TextBlock Grid.Column="3" Text="Segment" Classes="muted" FontSize="11" /></Grid>
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding PreviewRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CsvPreviewRow">
+                      <Grid ColumnDefinitions="100,180,120,*" Margin="14,2">
+                        <TextBlock Text="{Binding OrderId}" Classes="mono-sm" />
+                        <TextBlock Grid.Column="1" Text="{Binding Customer}" Classes="mono-sm" />
+                        <TextBlock Grid.Column="2" Text="{Binding Total}" Classes="mono-sm" />
+                        <TextBlock Grid.Column="3" Text="{Binding Segment}" Classes="mono-sm" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
             </TabItem>
             <TabItem Header="Code">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
-                  <StackPanel Spacing="1">
-                    <TextBlock Classes="mono-sm"><Run Text="[CsvRecord] public sealed partial class EnrichedOrder { public int OrderId { get; set; } public decimal TotalAmount { get; set; } }" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="0,3,0,0"><Run Text="await files.ParseTransformWriteParallelAsync" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="&lt;Order, EnrichedOrder&gt;(Enrich, options, ct);" /></TextBlock>
-                    <TextBlock Classes="mono-sm"><Run Text="var csv = new CsvOperationOptions { Culture = CultureInfo.InvariantCulture, FileConfiguration = new CsvFileConfiguration { ConfigurationAction = cfg => cfg.Delimiter = &quot;;&quot; }," /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text="ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 4, OrderedOutput = true, MaxRetries = 3 } };" /></TextBlock>
-                  </StackPanel>
+                  <TextBlock Classes="mono-sm" Text="{Binding CodeSnippet}" TextWrapping="NoWrap" />
                 </Border>
               </ScrollViewer>
             </TabItem>

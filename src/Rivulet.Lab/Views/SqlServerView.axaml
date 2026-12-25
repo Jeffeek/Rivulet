@@ -83,13 +83,17 @@
               <Border Classes="inset" Padding="10,8">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
                   <TextBlock Text="{Binding SourceBatchesCaption}" Classes="mono-xs semibold" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  <StackPanel Grid.Row="2" Spacing="5">
-                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Batch #08" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="Committed" Classes="mono-xs success" /></Grid></Border>
-                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Batch #09" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="Streaming" Classes="mono-xs cyan" /></Grid></Border>
-                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Batch #10" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="Streaming" Classes="mono-xs cyan" /></Grid></Border>
-                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Batch #11" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="Streaming" Classes="mono-xs cyan" /></Grid></Border>
-                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Batch #12" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="Streaming" Classes="mono-xs cyan" /></Grid></Border>
-                  </StackPanel>
+                  <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding SourceBatchRows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ProviderBatchRow">
+                          <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,0,0,5" Classes.worker-fail="{Binding IsFail}">
+                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Label}" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="{Binding StateText}" Classes="mono-xs" Classes.success="{Binding IsOk}" Classes.cyan="{Binding IsRun}" Classes.error="{Binding IsFail}" Classes.neutral="{Binding IsQueued}" /></Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
                 </Grid>
               </Border>
               <!-- SqlBulkCopy -->
@@ -99,9 +103,13 @@
                   <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" VerticalAlignment="Center">
                     <StackPanel Spacing="6">
                       <TextBlock Text="Column mapping" Classes="muted" FontSize="11" />
-                      <Grid ColumnDefinitions="*,Auto,Auto"><TextBlock Text="UserId" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="→" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBlock Grid.Column="2" Text="Id" Classes="mono-xs cyan semibold" /></Grid>
-                      <Grid ColumnDefinitions="*,Auto,Auto"><TextBlock Text="FullName" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="→" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBlock Grid.Column="2" Text="Name" Classes="mono-xs cyan semibold" /></Grid>
-                      <Grid ColumnDefinitions="*,Auto,Auto"><TextBlock Text="EmailAddress" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="→" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBlock Grid.Column="2" Text="Email" Classes="mono-xs cyan semibold" /></Grid>
+                      <ItemsControl ItemsSource="{Binding Mappings}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:MappingRow">
+                            <Grid ColumnDefinitions="*,Auto,Auto"><TextBlock Text="{Binding Source}" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="→" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,0" /><TextBlock Grid.Column="2" Text="{Binding Destination}" Classes="mono-xs cyan semibold" /></Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                     </StackPanel>
                   </Border>
                   <TextBlock Grid.Row="2" Text="{Binding BulkOptionsText}" Classes="mono-xs cyan" />
@@ -113,7 +121,7 @@
                   <Grid ColumnDefinitions="*,Auto"><TextBlock Text="dbo.Users" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="{Binding PercentText}" Classes="mono-xs cyan" /></Grid>
                   <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="4">
                     <TextBlock Text="{Binding CommittedRows}" Classes="value" FontSize="26" />
-                    <TextBlock Text="of 100,000 rows committed" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding TotalRowsText, StringFormat='of {0} rows committed'}" Classes="muted" TextWrapping="Wrap" />
                   </StackPanel>
                   <ProgressBar Grid.Row="2" Value="{Binding Percent}" Maximum="100" />
                 </Grid>
@@ -125,40 +133,62 @@
         <Border Grid.Row="1" Classes="card" Height="208">
           <TabControl Classes="details" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
             <TabItem>
-              <TabItem.Header><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Errors" /><Border Classes="pill" Background="{DynamicResource SuccessTintBrush}" Padding="6,1"><TextBlock Text="0" Classes="mono-xs success" FontWeight="SemiBold" /></Border></StackPanel></TabItem.Header>
-              <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8">
-                <PathIcon Data="{StaticResource IconCheckCircle}" Width="16" Height="16" Foreground="{DynamicResource SuccessBrush}" />
-                <TextBlock Text="{Binding EmptyStateText}" Foreground="{DynamicResource TextSecondaryBrush}" />
-              </StackPanel>
+              <TabItem.Header><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Errors" /><Border Classes="pill" Background="{DynamicResource SuccessTintBrush}" Padding="6,1" IsVisible="{Binding HasNoErrors}"><TextBlock Text="{Binding ErrorsText}" Classes="mono-xs success" FontWeight="SemiBold" /></Border><Border Classes="pill" Background="{DynamicResource ErrorTintBrush}" Padding="6,1" IsVisible="{Binding HasErrors}"><TextBlock Text="{Binding ErrorsText}" Classes="mono-xs error" FontWeight="SemiBold" /></Border></StackPanel></TabItem.Header>
+              <Grid RowDefinitions="Auto,*">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasNoErrors}">
+                  <PathIcon Data="{StaticResource IconCheckCircle}" Width="16" Height="16" Foreground="{DynamicResource SuccessBrush}" />
+                  <TextBlock Text="{Binding EmptyStateText}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding ErrorRows}" Margin="12,8">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:DbErrorRow">
+                        <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="0,0,0,6" Margin="0,0,0,6">
+                          <Grid ColumnDefinitions="180,200,*"><TextBlock Text="{Binding Key}" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="{Binding Exception}" Classes="mono-sm error" /><TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" /></Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
             </TabItem>
             <TabItem Header="Batches">
-              <StackPanel Margin="14,8" Spacing="4">
-                <Grid ColumnDefinitions="120,120,140,160,140"><TextBlock Text="Batch" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Rows" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Stream" Classes="muted" FontSize="11" /><TextBlock Grid.Column="3" Text="Elapsed" Classes="muted" FontSize="11" /><TextBlock Grid.Column="4" Text="State" Classes="muted" FontSize="11" /></Grid>
-                <Grid ColumnDefinitions="120,120,140,160,140"><TextBlock Text="#08" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="5,000" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="stream 4" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="96 ms" Classes="mono-sm" /><TextBlock Grid.Column="4" Text="Committed" Classes="mono-sm success" /></Grid>
-                <Grid ColumnDefinitions="120,120,140,160,140"><TextBlock Text="#09" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="5,000" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="stream 1" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="running" Classes="mono-sm" /><TextBlock Grid.Column="4" Text="Streaming" Classes="mono-sm cyan" /></Grid>
-                <Grid ColumnDefinitions="120,120,140,160,140"><TextBlock Text="#10" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="5,000" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="stream 2" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="running" Classes="mono-sm" /><TextBlock Grid.Column="4" Text="Streaming" Classes="mono-sm cyan" /></Grid>
-              </StackPanel>
+              <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="120,120,140,160,140" Margin="14,8,14,4"><TextBlock Text="Batch" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Rows" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Stream" Classes="muted" FontSize="11" /><TextBlock Grid.Column="3" Text="Elapsed" Classes="muted" FontSize="11" /><TextBlock Grid.Column="4" Text="State" Classes="muted" FontSize="11" /></Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding BatchRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ProviderBatchRow">
+                        <Grid ColumnDefinitions="120,120,140,160,140" Margin="14,2">
+                          <TextBlock Text="{Binding Label}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="1" Text="{Binding RowsText}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="2" Text="{Binding TypeText}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="3" Text="{Binding ElapsedText}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="4" Text="{Binding StateText}" Classes="mono-sm" Classes.success="{Binding IsOk}" Classes.cyan="{Binding IsRun}" Classes.error="{Binding IsFail}" Classes.neutral="{Binding IsQueued}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
             </TabItem>
             <TabItem Header="Column mapping">
-              <StackPanel Margin="14,8" Spacing="5">
-                <Grid ColumnDefinitions="220,Auto,220"><TextBlock Text="Source column" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Destination column" Classes="muted" FontSize="11" /></Grid>
-                <Grid ColumnDefinitions="220,Auto,220"><TextBlock Text="UserId" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="→" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0" /><TextBlock Grid.Column="2" Text="Id" Classes="mono-sm cyan" /></Grid>
-                <Grid ColumnDefinitions="220,Auto,220"><TextBlock Text="FullName" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="→" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0" /><TextBlock Grid.Column="2" Text="Name" Classes="mono-sm cyan" /></Grid>
-                <Grid ColumnDefinitions="220,Auto,220"><TextBlock Text="EmailAddress" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="→" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0" /><TextBlock Grid.Column="2" Text="Email" Classes="mono-sm cyan" /></Grid>
-              </StackPanel>
+              <Grid RowDefinitions="Auto,Auto,*">
+                <TextBlock Text="{Binding MappingSummary}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" Margin="14,8,14,0" />
+                <Grid Grid.Row="1" ColumnDefinitions="220,Auto,220" Margin="14,6,14,4"><TextBlock Text="Source column" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Destination column" Classes="muted" FontSize="11" /></Grid>
+                <ItemsControl Grid.Row="2" ItemsSource="{Binding Mappings}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MappingRow">
+                      <Grid ColumnDefinitions="220,Auto,220" Margin="14,3"><TextBlock Text="{Binding Source}" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="→" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0" /><TextBlock Grid.Column="2" Text="{Binding Destination}" Classes="mono-sm cyan" /></Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
             </TabItem>
             <TabItem Header="Code">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
-                  <StackPanel Spacing="1">
-                    <TextBlock Classes="mono-sm"><Run Text="var options = new SqlBulkCopyOptions" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text="{}{" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text="BatchSize" Foreground="{DynamicResource SecondaryBrush}" /><Run Text=" = 5000, BulkCopyTimeout = 60, SqlBulkCopyOptions = SqlBulkCopyOptions.KeepIdentity | SqlBulkCopyOptions.TableLock | SqlBulkCopyOptions.CheckConstraints," /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text="ColumnMappings" Foreground="{DynamicResource SecondaryBrush}" /><Run Text=" = new Dictionary&lt;string, string&gt; { [&quot;UserId&quot;] = &quot;Id&quot;, [&quot;FullName&quot;] = &quot;Name&quot;, [&quot;EmailAddress&quot;] = &quot;Email&quot; }," /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text="ParallelOptions" Foreground="{DynamicResource SecondaryBrush}" /><Run Text=" = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 4, ErrorMode = ErrorMode.CollectAndContinue }" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text="};" /></TextBlock>
-                    <TextBlock Classes="mono-sm"><Run Text="await batches.BulkInsertUsingSqlBulkCopyAsync" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(connectionString, &quot;Users&quot;, options, ct);" /></TextBlock>
-                  </StackPanel>
+                  <TextBlock Classes="mono-sm" Text="{Binding CodeSnippet}" TextWrapping="NoWrap" />
                 </Border>
               </ScrollViewer>
             </TabItem>

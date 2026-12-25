@@ -1,5 +1,7 @@
 using System.Globalization;
 using Avalonia;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Rivulet.Lab.Models;
@@ -7,7 +9,27 @@ using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.ViewModels;
 
-public partial class AppearanceViewModel : ObservableObject
+/// <summary>Palette swatch brushes for a theme preview tile, derived from <see cref="AppearanceService"/>.</summary>
+public sealed class ThemePreviewPalette
+{
+    public ThemePreviewPalette(ThemePreset preset, bool dark, AccentChoice accent, string? customHex)
+    {
+        var palette = AppearanceService.GetPalette(preset, dark);
+        Canvas = Brush(palette.Canvas);
+        Border = Brush(palette.BorderSubtle);
+        Flow = Brush(palette.Secondary);
+        Primary = Brush(AppearanceService.AccentColor(accent, dark, customHex));
+    }
+
+    public IBrush Canvas { get; }
+    public IBrush Border { get; }
+    public IBrush Flow { get; }
+    public IBrush Primary { get; }
+
+    private static IBrush Brush(Color color) => new ImmutableSolidColorBrush(color);
+}
+
+public partial class AppearanceViewModel : ObservableObject, IDisposable
 {
     private readonly AppearanceService _service = AppearanceService.Instance;
     private bool _syncing;
@@ -33,16 +55,46 @@ public partial class AppearanceViewModel : ObservableObject
     public bool IsAccentCustom => Accent == "Custom";
     public bool IsComfortable => Density == "Comfortable";
     public bool IsCompact => Density == "Compact";
-    public string ResourceDictionaryName => _service.IsDark ? "Themes/RivuletDark.axaml" : "Themes/RivuletLight.axaml";
+    public bool MotionPreviewActive => ExtraMotions && !ReduceMotion;
+    public bool MotionPreviewInactive => !MotionPreviewActive;
+    public string MotionPreviewStatus => ReduceMotion
+        ? "Disabled by Reduce motion"
+        : ExtraMotions ? "Animations on" : "Extra motions off";
+    public string MotionPreviewHint => MotionPreviewActive
+        ? "Flow pulse, pulsing status dot, value flashes and transitions are active."
+        : ReduceMotion
+            ? "Reduce motion is on — all animations and transitions are disabled."
+            : "Extra motions are off — flow pulse, pulsing dot, flashes and transitions are paused.";
+
+    public ThemePreviewPalette PresetDark { get; private set; } = new(ThemePreset.RivuletDark, true, AccentChoice.Indigo, "#3949AB");
+    public ThemePreviewPalette PresetLight { get; private set; } = new(ThemePreset.RivuletLight, false, AccentChoice.Indigo, "#3949AB");
+    public ThemePreviewPalette PresetContrast { get; private set; } = new(ThemePreset.HighContrast, true, AccentChoice.Indigo, "#3949AB");
+
+    public IBrush CyanSwatch => Swatch(AccentChoice.Cyan);
+    public IBrush IndigoSwatch => Swatch(AccentChoice.Indigo);
+    public IBrush CobaltSwatch => Swatch(AccentChoice.Cobalt);
+    public IBrush VioletSwatch => Swatch(AccentChoice.Violet);
+
     public string CanvasHex => ColorHex("CanvasBrush");
-    public string AccentHexValue => ColorHex("PrimaryBrush");
-    public string FlowHex => ColorHex("SecondaryBrush");
+    public string PrimaryHexValue => ColorHex("PrimaryBrush");
+    public string SecondaryHexValue => ColorHex("SecondaryBrush");
+    public string ThemeSummary => $"{PresetLabel} · {(_service.IsDark ? "Dark" : "Light")}";
+
+    private string PresetLabel => Preset switch
+    {
+        "RivuletDark" => "Rivulet Dark",
+        "RivuletLight" => "Rivulet Light",
+        "HighContrast" => "High contrast",
+        _ => "Custom palette"
+    };
 
     public AppearanceViewModel()
     {
         _service.Changed += Refresh;
         Refresh();
     }
+
+    public void Dispose() => _service.Changed -= Refresh;
 
     private void Refresh()
     {
@@ -55,9 +107,21 @@ public partial class AppearanceViewModel : ObservableObject
         Density = s.Density.ToString();
         ReduceMotion = s.ReduceMotion;
         ExtraMotions = s.ExtraMotions;
+        PresetDark = CreatePreview(ThemePreset.RivuletDark, true);
+        PresetLight = CreatePreview(ThemePreset.RivuletLight, false);
+        PresetContrast = CreatePreview(ThemePreset.HighContrast, true);
         _syncing = false;
         NotifyAll();
     }
+
+    private ThemePreviewPalette CreatePreview(ThemePreset preset, bool dark)
+    {
+        var s = _service.Settings;
+        return new ThemePreviewPalette(preset, dark, s.Accent, s.CustomAccentHex);
+    }
+
+    private IBrush Swatch(AccentChoice choice) =>
+        new ImmutableSolidColorBrush(AppearanceService.AccentColor(choice, _service.IsDark, _service.Settings.CustomAccentHex));
 
     private void NotifyAll()
     {
@@ -74,60 +138,76 @@ public partial class AppearanceViewModel : ObservableObject
         OnPropertyChanged(nameof(IsAccentCustom));
         OnPropertyChanged(nameof(IsComfortable));
         OnPropertyChanged(nameof(IsCompact));
-        OnPropertyChanged(nameof(ResourceDictionaryName));
+        OnPropertyChanged(nameof(MotionPreviewActive));
+        OnPropertyChanged(nameof(MotionPreviewInactive));
+        OnPropertyChanged(nameof(MotionPreviewStatus));
+        OnPropertyChanged(nameof(MotionPreviewHint));
+        OnPropertyChanged(nameof(PresetDark));
+        OnPropertyChanged(nameof(PresetLight));
+        OnPropertyChanged(nameof(PresetContrast));
+        OnPropertyChanged(nameof(CyanSwatch));
+        OnPropertyChanged(nameof(IndigoSwatch));
+        OnPropertyChanged(nameof(CobaltSwatch));
+        OnPropertyChanged(nameof(VioletSwatch));
         OnPropertyChanged(nameof(CanvasHex));
-        OnPropertyChanged(nameof(AccentHexValue));
-        OnPropertyChanged(nameof(FlowHex));
+        OnPropertyChanged(nameof(PrimaryHexValue));
+        OnPropertyChanged(nameof(SecondaryHexValue));
+        OnPropertyChanged(nameof(ThemeSummary));
     }
 
-    private string ColorHex(string key) =>
-        Application.Current?.TryGetResource(key, null, out var value) == true && value is Avalonia.Media.ISolidColorBrush b
+    private static string ColorHex(string key) =>
+        Application.Current?.TryGetResource(key, null, out var value) == true && value is ISolidColorBrush b
             ? AppearanceService.ToHex(b.Color)
             : "";
+
+    private static bool IsValidHex(string value) =>
+        value.Length == 7 && value[0] == '#' &&
+        int.TryParse(value.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _);
 
     [RelayCommand]
     private void SetMode(string mode)
     {
+        if (!Enum.TryParse<ThemeMode>(mode, out var next) || _service.Settings.Mode == next) return;
+
         _service.Update(s =>
         {
-            s.Mode = Enum.Parse<ThemeMode>(mode);
-            s.Preset = ThemePreset.Custom;
+            s.Mode = next;
+            s.Preset = next switch
+            {
+                ThemeMode.Light => ThemePreset.RivuletLight,
+                ThemeMode.Dark => ThemePreset.RivuletDark,
+                _ => ThemePreset.Custom
+            };
         });
-        Refresh();
     }
 
     [RelayCommand]
     private void SetPreset(string preset)
     {
+        if (!Enum.TryParse<ThemePreset>(preset, out var next) || next == ThemePreset.Custom) return;
+
         _service.Update(s =>
         {
-            s.Preset = Enum.Parse<ThemePreset>(preset);
+            s.Preset = next;
             s.Accent = AccentChoice.Indigo;
-            s.Mode = preset switch
-            {
-                "RivuletLight" => ThemeMode.Light,
-                _ => ThemeMode.Dark
-            };
+            s.Mode = next == ThemePreset.RivuletLight ? ThemeMode.Light : ThemeMode.Dark;
         });
-        Refresh();
     }
 
     [RelayCommand]
     private void SetAccent(string accent)
     {
-        _service.Update(s =>
-        {
-            s.Accent = Enum.Parse<AccentChoice>(accent);
-            s.Preset = ThemePreset.Custom;
-        });
-        Refresh();
+        if (!Enum.TryParse<AccentChoice>(accent, out var next)) return;
+        if (next == AccentChoice.Custom && !IsValidHex(_service.Settings.CustomAccentHex)) next = AccentChoice.Indigo;
+
+        _service.Update(s => s.Accent = next);
     }
 
     [RelayCommand]
     private void SetDensity(string density)
     {
-        _service.Update(s => s.Density = Enum.Parse<Models.Density>(density));
-        Refresh();
+        if (!Enum.TryParse<Models.Density>(density, out var next)) return;
+        _service.Update(s => s.Density = next);
     }
 
     partial void OnReduceMotionChanged(bool value)
@@ -144,28 +224,23 @@ public partial class AppearanceViewModel : ObservableObject
 
     partial void OnCustomHexChanged(string value)
     {
-        if (_syncing) return;
-        if (value.Length == 7 && value[0] == '#' && int.TryParse(value.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _))
+        if (_syncing || !IsValidHex(value)) return;
+        _service.Update(s =>
         {
-            _service.Update(s =>
-            {
-                s.Accent = AccentChoice.Custom;
-                s.CustomAccentHex = value.ToUpperInvariant();
-                s.Preset = ThemePreset.Custom;
-            });
-            Refresh();
-        }
+            s.Accent = AccentChoice.Custom;
+            s.CustomAccentHex = value.ToUpperInvariant();
+        });
     }
 
     [RelayCommand]
     private void PreviewTheme(string mode)
     {
+        var dark = mode == "Dark";
         _service.Update(s =>
         {
-            s.Mode = mode == "Dark" ? ThemeMode.Dark : ThemeMode.Light;
-            s.Preset = mode == "Dark" ? ThemePreset.RivuletDark : ThemePreset.RivuletLight;
+            s.Mode = dark ? ThemeMode.Dark : ThemeMode.Light;
+            s.Preset = dark ? ThemePreset.RivuletDark : ThemePreset.RivuletLight;
         });
-        Refresh();
     }
 
     [RelayCommand]
@@ -181,6 +256,5 @@ public partial class AppearanceViewModel : ObservableObject
             s.ReduceMotion = false;
             s.ExtraMotions = true;
         });
-        Refresh();
     }
 }

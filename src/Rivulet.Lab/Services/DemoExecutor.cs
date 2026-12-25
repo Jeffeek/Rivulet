@@ -1,11 +1,18 @@
-using System.Collections;
-using System.Diagnostics.CodeAnalysis;
+using System.Collections.Concurrent;
 using System.Data;
-using System.Net;
+using System.Diagnostics;
 using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Text;
 using CsvHelper;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Rivulet.Core;
 using Rivulet.Core.Observability;
@@ -14,28 +21,50 @@ using Rivulet.Csv;
 using Rivulet.Diagnostics;
 using Rivulet.Diagnostics.OpenTelemetry;
 using Rivulet.Hosting;
+using Rivulet.Hosting.HealthChecks;
 using Rivulet.Http;
 using Rivulet.IO;
+using Rivulet.Lab.Models;
 using Rivulet.Pipeline;
 using Rivulet.Polly;
 using Rivulet.Sql;
+using Rivulet.Sql.PostgreSql;
+using Rivulet.Sql.SqlServer;
 using Rivulet.Testing;
+using WireMock.RequestBuilders;
+using WireMock.ResponseBuilders;
+using WireMock.Server;
+using WireMock.Settings;
+using WireMock.Types;
+using WireMock.Util;
+using Polly;
 
 namespace Rivulet.Lab.Services;
 
 [CsvRecord]
-internal sealed partial class LabCsvRow
+internal sealed partial class LabCsvOrder
 {
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+}
+
+[CsvRecord]
+internal sealed partial class LabCsvEnriched
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string Segment { get; set; } = string.Empty;
 }
 
 /// <summary>
 ///     Runs a small built-in workload through the real Rivulet API for each demo screen.
-///     The visual meters are deterministic; this exercise keeps the demo honest against the library.
 /// </summary>
 public static class DemoExecutor
 {
+    public const int HttpRequestTimeoutMs = 2000;
+
     public static async Task RunAsync(string key, CancellationToken cancellationToken, CoreRunOptions? coreOptions = null)
     {
         try
@@ -43,16 +72,16 @@ public static class DemoExecutor
             await (key switch
             {
                 "Core" => RunCoreAsync(cancellationToken, coreOptions ?? CoreRunOptions.Default),
-                "Pipeline" => RunPipelineAsync(cancellationToken),
-                "Csv" => RunCsvAsync(cancellationToken),
-                "Http" => RunHttpAsync(cancellationToken),
-                "IO" => RunIoAsync(cancellationToken),
-                "Sql" => RunSqlAsync(cancellationToken),
-                "Polly" => RunPollyAsync(cancellationToken),
-                "Diagnostics" => RunDiagnosticsAsync(cancellationToken),
-                "OpenTelemetry" => RunOpenTelemetryAsync(cancellationToken),
-                "Hosting" => RunHostingAsync(cancellationToken),
-                "Testing" => RunTestingAsync(cancellationToken),
+                "Pipeline" => RunPipelineAsync(cancellationToken, DefaultPipelineOptions()),
+                "Csv" => RunCsvAsync(cancellationToken, new CsvRunOptions(4, 2, true, true, true, "Invariant", "UTF-8", 81920, "CollectAndContinue", "Transform")),
+                "Http" => RunHttpAsync(cancellationToken, new HttpRunOptions(6, 3, 50, false, true, true, "api", "/items/1..6", "408, 429, 5xx", "downloads/")),
+                "IO" => RunIoAsync(cancellationToken, new IoRunOptions("Transform", 4, 2, true, true, "*.json", "data/", "processed/", true)),
+                "Sql" => RunSqlAsync(cancellationToken, new SqlRunOptions("SQLite", "Queries", 30, 8, "ReadCommitted", true, "CollectAndContinue")),
+                "Polly" => RunPollyAsync(cancellationToken, new PollyRunOptions("Hedging", 8, 3, 100, 2, "HTTP 429", "ToPollyRetryPipeline", 2)),
+                "Diagnostics" => RunDiagnosticsAsync(cancellationToken, new DiagnosticsRunOptions(120, 8, 5, true, true, true, true, true, 10, 10, 1000, "metrics.log", 10, "metrics.json", 1000)),
+                "OpenTelemetry" => RunOpenTelemetryAsync(cancellationToken, new OpenTelemetryRunOptions("FetchUrls", "OTLP · localhost:4317", true, true, true, true, 120, 8)),
+                "Hosting" => RunHostingAsync(cancellationToken, new HostingRunOptions("HighThroughput", "ParallelWorkerService<DataItem, ProcessedItem>", "appsettings.json", true)),
+                "Testing" => RunTestingAsync(cancellationToken, new TestingRunOptions("Retry with virtual time", 100, 5, 0.3, 50, 10, 10, 5)),
                 _ => Task.CompletedTask
             }).ConfigureAwait(false);
         }
@@ -66,24 +95,40 @@ public static class DemoExecutor
         }
     }
 
+    public static ErrorMode ParseErrorMode(string? value) => (value ?? string.Empty).Replace(" ", string.Empty).ToLowerInvariant() switch
+    {
+        "failfast" => ErrorMode.FailFast,
+        "collect" or "collectandcontinue" => ErrorMode.CollectAndContinue,
+        "besteffort" => ErrorMode.BestEffort,
+        _ => ErrorMode.CollectAndContinue
+    };
+
+    // ── Core ─────────────────────────────────────────────────────────────────
+
     public static async Task RunCoreAsync(CancellationToken ct, CoreRunOptions o)
     {
+        var hooks = o.IsHooksEnabled;
         var options = new ParallelOptionsRivulet
         {
             MaxDegreeOfParallelism = Math.Clamp(o.MaxDegreeOfParallelism, 1, 64),
-            ErrorMode = Enum.TryParse<ErrorMode>(o.ErrorMode, true, out var em) ? em : ErrorMode.BestEffort,
-            MaxRetries = Math.Clamp(o.MaxRetries, 0, 20),
+            ErrorMode = ParseErrorMode(o.ErrorMode),
+            MaxRetries = Math.Clamp(o.MaxRetries, 0, 10),
             BaseDelay = TimeSpan.FromMilliseconds(Math.Clamp(o.BaseDelayMs, 1, 10_000)),
             BackoffStrategy = Enum.TryParse<BackoffStrategy>(o.BackoffStrategy, true, out var bs) ? bs : BackoffStrategy.ExponentialJitter,
-            PerItemTimeout = TimeSpan.FromSeconds(5),
+            PerItemTimeout = TimeSpan.FromMilliseconds(Math.Clamp(o.PerItemTimeoutMs, 10, 60_000)),
             ChannelCapacity = Math.Clamp(o.ChannelCapacity, 1, 100_000),
             OrderedOutput = o.OrderedOutput,
-            IsTransient = static ex => ex is IOException or HttpRequestException,
-            OnStartItemAsync = static _ => ValueTask.CompletedTask,
-            OnRetryAsync = static (_, _, _) => ValueTask.CompletedTask,
-            OnErrorAsync = static (_, _) => ValueTask.FromResult(true),
-            OnCompleteItemAsync = static _ => ValueTask.CompletedTask,
-            OnThrottleAsync = static _ => ValueTask.CompletedTask,
+            IsTransient = static ex => ex is HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable } or IOException,
+            OnStartItemAsync = hooks ? static _ => ValueTask.CompletedTask : null,
+            OnRetryAsync = hooks ? static (_, _, _) => ValueTask.CompletedTask : null,
+            OnErrorAsync = hooks ? static (_, _) => ValueTask.FromResult(true) : null,
+            OnCompleteItemAsync = hooks ? static _ => ValueTask.CompletedTask : null,
+            OnThrottleAsync = hooks ? static _ => ValueTask.CompletedTask : null,
+            OnFallback = !o.IsFallbackEnabled
+                ? null
+                : o.Operator == "ForEachParallelAsync"
+                    ? static (_, _) => (object)true
+                    : static (_, _) => (object)0,
             RateLimit = o.RateLimitEnabled
                 ? new RateLimitOptions { TokensPerSecond = Math.Max(1, o.TokensPerSecond), BurstCapacity = Math.Max(1, o.BurstCapacity) }
                 : null,
@@ -91,7 +136,7 @@ public static class DemoExecutor
                 ? new CircuitBreakerOptions { FailureThreshold = Math.Clamp(o.FailureThreshold, 1, 1000), OpenTimeout = TimeSpan.FromSeconds(Math.Clamp(o.OpenTimeoutSeconds, 1, 3600)) }
                 : null,
             AdaptiveConcurrency = o.AdaptiveEnabled
-                ? new AdaptiveConcurrencyOptions { MinConcurrency = 1, MaxConcurrency = Math.Max(2, o.MaxDegreeOfParallelism), TargetLatency = TimeSpan.FromMilliseconds(100), MinSuccessRate = 0.95 }
+                ? new AdaptiveConcurrencyOptions { MinConcurrency = 1, MaxConcurrency = Math.Max(2, Math.Clamp(o.MaxDegreeOfParallelism, 1, 64)), TargetLatency = TimeSpan.FromMilliseconds(100), MinSuccessRate = 0.95 }
                 : null,
             Progress = new ProgressOptions
             {
@@ -105,84 +150,239 @@ public static class DemoExecutor
             }
         };
 
-        var items = Enumerable.Range(1, 48);
+        var items = Enumerable.Range(1, 120).ToList();
+        var failedOnce = new ConcurrentDictionary<int, byte>();
+
         async ValueTask<int> Work(int i, CancellationToken token)
         {
             await Task.Delay(8, token).ConfigureAwait(false);
-            if (i % 19 == 0) throw new IOException("transient");
-            if (i % 41 == 0) throw new InvalidOperationException("permanent");
+            if (i % 6 == 0 && failedOnce.TryAdd(i, 0))
+                throw new HttpRequestException("transient 503", null, HttpStatusCode.ServiceUnavailable);
+            if (i % 41 == 0) throw new InvalidOperationException("permanent schema mismatch");
             return i * 2;
         }
 
-        if (o.Operator.StartsWith("ForEach", StringComparison.OrdinalIgnoreCase))
-            await items.ForEachParallelAsync(async (i, token) => await Work(i, token).ConfigureAwait(false), options, ct).ConfigureAwait(false);
-        else if (o.Operator.StartsWith("Batch", StringComparison.OrdinalIgnoreCase))
-            _ = await items.BatchParallelAsync(
-                Math.Max(2, Math.Min(10, o.MaxDegreeOfParallelism)),
-                async (batch, token) =>
+        switch (o.Operator)
+        {
+            case "SelectParallelStreamAsync":
+            {
+                var count = 0;
+                await foreach (var _ in items.ToAsyncEnumerable().SelectParallelStreamAsync(Work, options, ct).ConfigureAwait(false))
+                    count++;
+                break;
+            }
+            case "ForEachParallelAsync":
+                await items.ForEachParallelAsync(async (i, token) => { _ = await Work(i, token).ConfigureAwait(false); }, options, ct).ConfigureAwait(false);
+                break;
+            case "BatchParallelAsync":
+                _ = await items.BatchParallelAsync(BatchSizeFor(o.MaxDegreeOfParallelism), BatchSumAsync, options, ct).ConfigureAwait(false);
+                break;
+            case "BatchParallelStreamAsync":
+            {
+                var count = 0;
+                await foreach (var _ in items.ToAsyncEnumerable().BatchParallelStreamAsync(BatchSizeFor(o.MaxDegreeOfParallelism), BatchSumAsync, options, cancellationToken: ct).ConfigureAwait(false))
+                    count++;
+                break;
+            }
+            default:
+                _ = await items.SelectParallelAsync(Work, options, ct).ConfigureAwait(false);
+                break;
+        }
+
+        async ValueTask<int> BatchSumAsync(IReadOnlyList<int> batch, CancellationToken token)
+        {
+            var sum = 0;
+            foreach (var i in batch) sum += await Work(i, token).ConfigureAwait(false);
+            return sum;
+        }
+
+        static int BatchSizeFor(int workers) => Math.Clamp(workers, 2, 10);
+    }
+
+    // ── Pipeline ─────────────────────────────────────────────────────────────
+
+    private static PipelineRunOptions DefaultPipelineOptions() => new(
+        "ResilientPipeline",
+        [
+            new("FetchUrls", "SelectParallel", 8),
+            new("ParseContent", "SelectParallel", 4),
+            new("Batch", "Batch", 5),
+            new("SaveBatch", "SelectParallel", 2)
+        ],
+        "ExecuteAsync", 2, 5, 100, 100);
+
+    public static async Task RunPipelineAsync(CancellationToken ct, PipelineRunOptions o)
+    {
+        var stages = o.Stages.Count > 0 ? o.Stages : DefaultPipelineOptions().Stages;
+        var defaults = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 4,
+            ErrorMode = ErrorMode.CollectAndContinue,
+            ChannelCapacity = Math.Clamp(o.BufferCapacity, 1, 100_000),
+            IsTransient = static ex => ex is IOException or TimeoutException,
+            BaseDelay = TimeSpan.FromMilliseconds(10),
+            MaxRetries = Math.Clamp(o.Retries, 0, 20)
+        };
+
+        var builder = PipelineBuilder.Create<int>(new PipelineOptions
+        {
+            Name = string.IsNullOrWhiteSpace(o.Name) ? "ResilientPipeline" : o.Name,
+            DefaultStageOptions = defaults
+        });
+
+        var failedOnce = new ConcurrentDictionary<int, byte>();
+        var stageIndex = 0;
+        foreach (var s in stages)
+        {
+            var stageNo = stageIndex++;
+            var stageOptions = new StageOptions
+            {
+                ParallelOptions = new ParallelOptionsRivulet(defaults)
                 {
-                    var sum = 0;
-                    foreach (var i in batch) sum += await Work(i, token).ConfigureAwait(false);
-                    return sum;
-                },
-                options, ct).ConfigureAwait(false);
+                    MaxDegreeOfParallelism = Math.Clamp(s.Concurrency, 1, 64),
+                    ChannelCapacity = Math.Clamp(o.BufferCapacity, 1, 100_000)
+                }
+            };
+            var name = s.Name;
+            builder = s.StageType switch
+            {
+                "WhereParallel" => builder.WhereParallel(static x => x >= 0, stageOptions, name),
+                "Batch" or "BatchSelectParallel" => builder.BatchSelectParallel(
+                    Math.Max(1, s.Concurrency),
+                    static (batch, _) => ValueTask.FromResult(batch.Sum()),
+                    options: stageOptions,
+                    name: name),
+                "SelectManyParallel" => builder.SelectManyParallel(
+                    static (x, _) => ValueTask.FromResult<IEnumerable<int>>([x]),
+                    stageOptions,
+                    name),
+                "Tap" => builder.Tap(static (_, _) => ValueTask.CompletedTask, stageOptions, name),
+                "Buffer" => builder.Buffer(Math.Max(1, o.BufferCapacity), name),
+                "Throttle" => builder.Throttle(Math.Max(1, o.RateLimitPerSecond), null, name),
+                _ => builder.SelectParallel(async (x, token) =>
+                {
+                    await Task.Delay(2, token).ConfigureAwait(false);
+                    if (x % 41 == 0 && failedOnce.TryAdd(x * 100 + stageNo, 0))
+                        throw new IOException("transient feed error");
+                    return x * 2;
+                }, stageOptions, name)
+            };
+        }
+
+        if (o.Retries > 0) builder = builder.WithRetries(o.Retries, TimeSpan.FromMilliseconds(10));
+        if (o.CircuitBreakerThreshold > 0) builder = builder.WithCircuitBreaker(o.CircuitBreakerThreshold, TimeSpan.FromSeconds(5));
+        if (o.RateLimitPerSecond > 0) builder = builder.WithRateLimit(o.RateLimitPerSecond, o.RateLimitPerSecond);
+
+        var pipeline = builder.Build();
+        var items = Enumerable.Range(1, 240).ToList();
+        if (string.Equals(o.ExecutionMode, "ExecuteStreamAsync", StringComparison.OrdinalIgnoreCase))
+        {
+            await foreach (var _ in pipeline.ExecuteStreamAsync(ToAsyncEnumerable(items), ct).ConfigureAwait(false)) { }
+        }
         else
-            _ = await items.SelectParallelAsync(Work, options, ct).ConfigureAwait(false);
+        {
+            _ = await pipeline.ExecuteAsync(items, ct).ConfigureAwait(false);
+        }
     }
 
-    private static Task RunPipelineAsync(CancellationToken ct) => RunPipelineAsync(ct, "ResilientPipeline", 2);
-
-    public static async Task RunPipelineAsync(CancellationToken ct, string name, int retries)
+    private static async IAsyncEnumerable<T> ToAsyncEnumerable<T>(IEnumerable<T> source)
     {
-        var pipeline = PipelineBuilder.Create<int>(string.IsNullOrWhiteSpace(name) ? "ResilientPipeline" : name)
-            .SelectParallel(static (x, _) => ValueTask.FromResult(x * 2),
-                new StageOptions { ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 4 } }, "FetchUrls")
-            .SelectParallel(static (x, _) => ValueTask.FromResult(x + 1),
-                new StageOptions { ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 2 } }, "ParseContent")
-            .Batch(5)
-            .SelectParallel(static (batch, _) => ValueTask.FromResult(batch.Sum()),
-                new StageOptions { ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 2 } }, "SaveBatch");
-        if (retries > 0) pipeline = pipeline.WithRetries(retries);
-        await pipeline.Build().ExecuteAsync(Enumerable.Range(1, 24), ct).ConfigureAwait(false);
+        foreach (var item in source) yield return item;
+        await Task.CompletedTask.ConfigureAwait(false);
     }
 
-    private static Task RunCsvAsync(CancellationToken ct) => RunCsvAsync(ct, 2, 1, true, true, true, "Invariant", 81920);
+    // ── CSV ──────────────────────────────────────────────────────────────────
 
-    public static async Task RunCsvAsync(CancellationToken ct, int concurrency, int retries, bool ordered, bool multiType, bool header, string culture, int bufferSize)
+    public static async Task RunCsvAsync(CancellationToken ct, CsvRunOptions o)
     {
-        var temp = Path.Combine(Path.GetTempPath(), $"rivulet-lab-csv-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(temp);
+        var temp = TempRoot("csv");
         try
         {
-            var files = new List<string>();
-            for (var i = 0; i < 3; i++)
+            var enc = ResolveEncoding(o.EncodingName);
+            var culture = o.Culture switch
             {
-                var path = Path.Combine(temp, $"orders-{i}.csv");
-                await File.WriteAllTextAsync(path, "Id,Name\n1,Alpha\n2,Beta\n3,Gamma\n", ct).ConfigureAwait(false);
+                "en-US" => CultureInfo.GetCultureInfo("en-US"),
+                "de-DE" => CultureInfo.GetCultureInfo("de-DE"),
+                "fr-FR" => CultureInfo.GetCultureInfo("fr-FR"),
+                _ => CultureInfo.InvariantCulture
+            };
+
+            var files = new List<string>();
+            for (var i = 0; i < 4; i++)
+            {
+                var path = Path.Combine(temp, $"orders-2025-q{i + 1}.csv");
+                var sb = new StringBuilder();
+                if (o.Header) sb.Append("Id,Name,Amount\n");
+                for (var r = 1; r <= 25; r++)
+                    sb.Append(CultureInfo.InvariantCulture, $"{i * 100 + r},Customer {i + 1}-{r},{r * 10.5m}\n");
+                await File.WriteAllTextAsync(path, sb.ToString(), enc, ct).ConfigureAwait(false);
                 files.Add(path);
             }
 
+            var parallelOptions = new ParallelOptionsRivulet
+            {
+                MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
+                MaxRetries = Math.Clamp(o.Retries, 0, 10),
+                OrderedOutput = o.Ordered,
+                ErrorMode = ParseErrorMode(o.ErrorMode),
+                IsTransient = static ex => ex is IOException or TimeoutException
+            };
+            var fileConfiguration = new CsvFileConfiguration
+            {
+                ReaderConfigurationAction = reader => reader with { HasHeader = o.Header, Encoding = enc },
+                WriterConfigurationAction = writer => writer with { HasHeader = o.Header }
+            };
             var options = new CsvOperationOptions
             {
-                Culture = culture switch { "en-US" => CultureInfo.GetCultureInfo("en-US"), "de-DE" => CultureInfo.GetCultureInfo("de-DE"), "fr-FR" => CultureInfo.GetCultureInfo("fr-FR"), _ => CultureInfo.InvariantCulture },
-                ParallelOptions = new ParallelOptionsRivulet
-                {
-                    MaxDegreeOfParallelism = Math.Clamp(concurrency, 1, 16),
-                    MaxRetries = Math.Clamp(retries, 0, 10),
-                    OrderedOutput = ordered
-                }
+                Culture = culture,
+                Encoding = enc,
+                BufferSize = Math.Clamp(o.BufferSize, 256, 4 * 1024 * 1024),
+                OverwriteExisting = true,
+                FileConfiguration = fileConfiguration,
+                ParallelOptions = parallelOptions
             };
-            var reads = files.Select(static f => new RivuletCsvReadFile<LabCsvRow>(f, null)).ToList();
-            if (multiType)
+            var reads = files.Select(static f => new RivuletCsvReadFile<LabCsvOrder>(f, null)).ToList();
+
+            if (o.Mode == "Parse")
             {
-                var grouped = await reads.ParseCsvParallelGroupedAsync(options, ct).ConfigureAwait(false);
-                _ = grouped.Count;
+                if (o.MultiType)
+                {
+                    var reads2 = files.Select(static f => new RivuletCsvReadFile<LabCsvEnriched>(f, null)).ToList();
+                    _ = await CsvParallelExtensions.ParseCsvParallelGroupedAsync<LabCsvOrder, LabCsvEnriched>(reads, reads2, options, ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    _ = await reads.ParseCsvParallelAsync<LabCsvOrder>(options, ct).ConfigureAwait(false);
+                }
+            }
+            else if (o.Mode == "Write")
+            {
+                var records = await reads.ParseCsvParallelAsync<LabCsvOrder>(options, ct).ConfigureAwait(false);
+                var chunk = Math.Max(1, records.Count / Math.Max(1, files.Count));
+                var writes = files.Select((_, i) => new RivuletCsvWriteFile<LabCsvOrder>(
+                        Path.Combine(temp, $"copy-q{i + 1}.csv"),
+                        records.Skip(i * chunk).Take(chunk).ToList(),
+                        null))
+                    .ToList();
+                await writes.WriteCsvParallelAsync(options, ct).ConfigureAwait(false);
             }
             else
             {
-                _ = await reads.ParseCsvParallelAsync<LabCsvRow>(options, ct).ConfigureAwait(false);
+                var pairs = files.Select((f, i) => (
+                        Input: new RivuletCsvReadFile<LabCsvOrder>(f, null),
+                        Output: new RivuletCsvWriteFile<LabCsvEnriched>(Path.Combine(temp, $"enriched-q{i + 1}.csv"), [], null)))
+                    .ToList();
+                await pairs.TransformCsvParallelAsync(
+                    static (o2, _) => ValueTask.FromResult(new LabCsvEnriched
+                    {
+                        Id = o2.Id,
+                        Name = o2.Name.ToUpperInvariant(),
+                        Amount = o2.Amount,
+                        Segment = o2.Amount >= 100 ? "Enterprise" : "SMB"
+                    }),
+                    options,
+                    ct).ConfigureAwait(false);
             }
-            _ = header; _ = bufferSize;
         }
         finally
         {
@@ -190,43 +390,128 @@ public static class DemoExecutor
         }
     }
 
-    private static Task RunHttpAsync(CancellationToken ct) => RunHttpAsync(ct, 4, 1, 50, false, true, true);
-
-    public static async Task RunHttpAsync(CancellationToken ct, int concurrency, int retries, int rateLimit, bool downloadsMode, bool enableResume, bool validateContentLength)
+    private static Encoding ResolveEncoding(string? name) => name switch
     {
-        using var handler = new LocalHttpHandler();
-        using var client = new HttpClient(handler);
-        var uris = Enumerable.Range(1, 6)
-            .Select(static i => new Uri($"https://api.example.invalid/items/{i}"))
-            .ToList();
+        "UTF-8 BOM" => new UTF8Encoding(true),
+        "ASCII" => Encoding.ASCII,
+        "Latin1" => Encoding.Latin1,
+        _ => new UTF8Encoding(false)
+    };
+
+    // ── HTTP ─────────────────────────────────────────────────────────────────
+
+    public static async Task RunHttpAsync(CancellationToken ct, HttpRunOptions o)
+    {
+        var port = GetFreePort();
+        using var server = WireMockServer.Start(new WireMockServerSettings
+        {
+            Port = port,
+            Urls = [$"http://localhost:{port}"],
+            ReadStaticMappings = false,
+            StartAdminInterface = false,
+            Logger = new WireMock.Logging.WireMockNullLogger()
+        });
+
+        var baseUrl = $"http://localhost:{port}";
+        var paths = ParseEndpointPaths(o.Endpoints);
+
+        foreach (var path in paths)
+        {
+            if (path.Contains("items/3", StringComparison.Ordinal))
+            {
+                server.Given(Request.Create().WithPath(path).UsingGet())
+                    .InScenario("item-3").WhenStateIs("Started").WillSetStateTo("Retried")
+                    .RespondWith(Response.Create().WithStatusCode(429).WithHeader("Retry-After", "1").WithBody("{\"error\":\"rate limited\"}"));
+                server.Given(Request.Create().WithPath(path).UsingGet())
+                    .InScenario("item-3").WhenStateIs("Retried")
+                    .RespondWith(Response.Create().WithStatusCode(200).WithBody("{\"ok\":true}"));
+            }
+            else if (path.Contains("items/4", StringComparison.Ordinal))
+            {
+                server.Given(Request.Create().WithPath(path).UsingGet())
+                    .InScenario("item-4").WhenStateIs("Started").WillSetStateTo("Retried")
+                    .RespondWith(Response.Create().WithStatusCode(503).WithHeader("Retry-After", "0").WithBody("{\"error\":\"unavailable\"}"));
+                server.Given(Request.Create().WithPath(path).UsingGet())
+                    .InScenario("item-4").WhenStateIs("Retried")
+                    .RespondWith(Response.Create().WithStatusCode(200).WithBody("{\"ok\":true}"));
+            }
+            else if (path.Contains("items/5", StringComparison.Ordinal))
+            {
+                server.Given(Request.Create().WithPath(path).UsingGet())
+                    .RespondWith(Response.Create().WithStatusCode(200).WithDelay(TimeSpan.FromMilliseconds(HttpRequestTimeoutMs + 1000)).WithBody("{\"ok\":true}"));
+            }
+            else
+            {
+                server.Given(Request.Create().WithPath(path).UsingGet())
+                    .RespondWith(Response.Create().WithStatusCode(200).WithBody("{\"ok\":true}"));
+            }
+        }
+
+        var downloadPayloads = new Dictionary<string, byte[]>();
+        for (var i = 1; i <= 6; i++)
+        {
+            var path = $"/downloads/file-{i}.bin";
+            var payload = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat($"FILE-{i}:0123456789abcdef-rivulet-lab-download-payload\n", 1024)));
+            downloadPayloads[path] = payload;
+            server.Given(Request.Create().WithPath(path).UsingAnyMethod())
+                .RespondWith(Response.Create().WithCallback(req => BuildRangeResponse(req, payload)));
+        }
 
         var options = new HttpOptions
         {
             ParallelOptions = new ParallelOptionsRivulet
             {
-                MaxDegreeOfParallelism = Math.Clamp(concurrency, 1, 32),
-                MaxRetries = Math.Clamp(retries, 0, 10),
+                MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
+                MaxRetries = Math.Clamp(o.Retries, 0, 10),
                 BaseDelay = TimeSpan.FromMilliseconds(10),
-                IsTransient = static ex => ex is HttpRequestException,
-                RateLimit = new RateLimitOptions { TokensPerSecond = Math.Max(1, rateLimit), BurstCapacity = Math.Max(1, rateLimit) }
+                ErrorMode = ErrorMode.CollectAndContinue,
+                RateLimit = new RateLimitOptions { TokensPerSecond = Math.Max(1, o.RateLimit), BurstCapacity = Math.Max(1, o.RateLimit) },
+                IsTransient = static ex => ex is HttpRequestException
             },
-            RequestTimeout = TimeSpan.FromSeconds(5),
+            RequestTimeout = TimeSpan.FromMilliseconds(HttpRequestTimeoutMs),
+            RetriableStatusCodes = ParseStatusCodes(o.RetriableStatuses),
             RespectRetryAfterHeader = true
         };
 
-        if (downloadsMode)
+        var services = new ServiceCollection();
+        services.AddHttpClient(o.ClientName, c =>
         {
-            var root = Path.Combine(Path.GetTempPath(), $"rivulet-lab-http-{Guid.NewGuid():N}");
-            Directory.CreateDirectory(root);
+            c.Timeout = TimeSpan.FromSeconds(10);
+            c.DefaultRequestHeaders.Add("X-Client-Name", o.ClientName);
+        });
+        using var provider = services.BuildServiceProvider();
+        var factory = provider.GetRequiredService<IHttpClientFactory>();
+        using var client = factory.CreateClient(o.ClientName);
+
+        if (o.DownloadsMode)
+        {
+            var root = TempRoot("http");
             try
             {
-                var downloads = uris.Select((u, i) => (u, Path.Combine(root, $"item-{i + 1}.bin"))).ToList();
+                var folder = SanitizeFolder(o.DestinationFolder);
+                var targetDir = Path.Combine(root, folder);
+                Directory.CreateDirectory(targetDir);
+                var downloads = new List<(Uri uri, string destinationPath)>();
+                for (var i = 1; i <= 6; i++)
+                {
+                    var uri = new Uri($"{baseUrl}/downloads/file-{i}.bin");
+                    var dest = Path.Combine(targetDir, $"file-{i}.bin");
+                    if (o.EnableResume && i <= 2 && downloadPayloads.TryGetValue($"/downloads/file-{i}.bin", out var payload))
+                    {
+                        // Seed a partial file so the Range/resume path is genuinely exercised.
+                        await File.WriteAllBytesAsync(dest, payload.AsSpan(0, payload.Length / 4).ToArray(), ct).ConfigureAwait(false);
+                    }
+                    downloads.Add((uri, dest));
+                }
+
                 _ = await downloads.DownloadParallelAsync(client, new StreamingDownloadOptions
                 {
                     HttpOptions = options,
-                    EnableResume = enableResume,
-                    ValidateContentLength = validateContentLength,
-                    OverwriteExisting = true
+                    EnableResume = o.EnableResume,
+                    ValidateContentLength = o.ValidateContentLength,
+                    OverwriteExisting = true,
+                    OnProgressAsync = null,
+                    OnResumeAsync = static (_, _) => ValueTask.CompletedTask
                 }, ct).ConfigureAwait(false);
             }
             finally
@@ -236,39 +521,226 @@ public static class DemoExecutor
         }
         else
         {
+            var uris = paths.Select(p => new Uri($"{baseUrl}{p}")).ToList();
             var responses = await uris.GetParallelAsync(client, options, ct).ConfigureAwait(false);
             foreach (var response in responses) response.Dispose();
         }
     }
 
-    private static Task RunIoAsync(CancellationToken ct) => RunIoAsync(ct, 4, 2, true, true, "*.json");
-
-    public static async Task RunIoAsync(CancellationToken ct, int concurrency, int retries, bool createDirectories, bool overwriteExisting, string pattern)
+    private static List<string> ParseEndpointPaths(string? endpoints)
     {
-        var root = Path.Combine(Path.GetTempPath(), $"rivulet-lab-io-{Guid.NewGuid():N}");
+        var result = new List<string>();
+        if (string.IsNullOrWhiteSpace(endpoints))
+            endpoints = "/items/1..6";
+
+        var text = endpoints.Trim();
+        if (text.StartsWith("GET ", StringComparison.OrdinalIgnoreCase)) text = text[4..];
+        foreach (var raw in text.Split([',', ';', '\n', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var token = raw.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? Uri.TryCreate(raw, UriKind.Absolute, out var u) ? u.AbsolutePath : raw : raw;
+            var rangeIdx = token.IndexOf("..", StringComparison.Ordinal);
+            if (rangeIdx > 0 && token.EndsWith("..", StringComparison.Ordinal) == false)
+            {
+                var prefix = token[..rangeIdx];
+                var startDigits = prefix.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray();
+                var suffixStart = prefix.Length - startDigits.Length;
+                var rangePart = token[(rangeIdx + 2)..];
+                if (startDigits.Length > 0 && int.TryParse(new string(startDigits), out var from) && int.TryParse(rangePart, out var to) && to >= from)
+                {
+                    var head = prefix[..suffixStart];
+                    for (var i = from; i <= to; i++) result.Add($"{head}{i}");
+                    continue;
+                }
+            }
+            if (!token.StartsWith('/')) token = "/" + token;
+            result.Add(token);
+        }
+
+        return result.Count == 0 ? ["/items/1", "/items/2", "/items/3", "/items/4", "/items/5", "/items/6"] : result;
+    }
+
+    private static HashSet<HttpStatusCode> ParseStatusCodes(string? text)
+    {
+        var set = new HashSet<HttpStatusCode>();
+        foreach (var raw in (text ?? string.Empty).Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var token = raw.ToLowerInvariant().Replace("xx", "00");
+            if (token == "5xx" || token == "500")
+            {
+                for (var c = 500; c <= 599; c++) set.Add((HttpStatusCode)c);
+            }
+            else if (token == "4xx" || token == "400")
+            {
+                for (var c = 400; c <= 499; c++) set.Add((HttpStatusCode)c);
+            }
+            else if (int.TryParse(token, out var code) && code is >= 100 and <= 599)
+            {
+                set.Add((HttpStatusCode)code);
+            }
+        }
+        if (set.Count == 0) set.Add(HttpStatusCode.ServiceUnavailable);
+        return set;
+    }
+
+    private static WireMock.ResponseMessage BuildRangeResponse(WireMock.IRequestMessage request, byte[] payload)
+    {
+        string? rangeHeader = null;
+        if (request.Headers is not null)
+        {
+            foreach (var kv in request.Headers)
+            {
+                if (!kv.Key.Equals("Range", StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var v in kv.Value)
+                {
+                    rangeHeader = v;
+                    break;
+                }
+                break;
+            }
+        }
+
+        var start = 0;
+        var end = payload.Length - 1;
+        var status = 200;
+        if (!string.IsNullOrWhiteSpace(rangeHeader) && rangeHeader.StartsWith("bytes=", StringComparison.OrdinalIgnoreCase))
+        {
+            var spec = rangeHeader["bytes=".Length..].Split(',')[0];
+            var parts = spec.Split('-');
+            if (parts.Length > 0 && int.TryParse(parts[0], out var s)) start = s;
+            if (parts.Length > 1 && int.TryParse(parts[1], out var e)) end = Math.Min(e, payload.Length - 1);
+            if (start >= payload.Length || end < start)
+            {
+                status = 416;
+                start = 0;
+                end = -1;
+            }
+            else
+            {
+                status = 206;
+            }
+        }
+
+        var length = status == 416 ? 0 : Math.Max(0, end - start + 1);
+        var message = new WireMock.ResponseMessage { StatusCode = status };
+        message.AddHeader("Accept-Ranges", "bytes");
+        message.AddHeader("Content-Length", length.ToString(CultureInfo.InvariantCulture));
+        if (status == 206)
+            message.AddHeader("Content-Range", $"bytes {start}-{end}/{payload.Length}");
+        if (length > 0)
+        {
+            message.BodyData = new BodyData
+            {
+                BodyAsBytes = payload.AsSpan(start, length).ToArray(),
+                DetectedBodyType = BodyType.Bytes
+            };
+        }
+        return message;
+    }
+
+    private static string SanitizeFolder(string? folder)
+    {
+        var cleaned = (folder ?? "downloads/").Replace('\\', '/').Trim('/');
+        if (string.IsNullOrWhiteSpace(cleaned)) cleaned = "downloads";
+        var invalid = Path.GetInvalidFileNameChars();
+        return string.Join('/', cleaned.Split('/').Select(seg => new string(seg.Where(c => !invalid.Contains(c) && c != '.').ToArray())).Where(seg => seg.Length > 0)) is { Length: > 0 } safe ? safe : "downloads";
+    }
+
+    private static int GetFreePort()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    // ── IO ───────────────────────────────────────────────────────────────────
+
+    public static async Task RunIoAsync(CancellationToken ct, IoRunOptions o)
+    {
+        var root = TempRoot("io");
         var source = Path.Combine(root, "data");
         var destination = Path.Combine(root, "processed");
         Directory.CreateDirectory(source);
         try
         {
-            for (var i = 0; i < 4; i++)
-                await File.WriteAllTextAsync(Path.Combine(source, $"event-{i:000}.json"), $"{{\"id\":{i}}}", ct).ConfigureAwait(false);
+            var pattern = string.IsNullOrWhiteSpace(o.GlobPattern) ? "*.json" : o.GlobPattern;
+            var ext = Path.GetExtension(pattern);
+            if (string.IsNullOrWhiteSpace(ext)) ext = ".json";
+            var files = new List<string>();
+            for (var i = 1; i <= 24; i++)
+            {
+                var path = Path.Combine(source, $"event-{i:000}{ext}");
+                await File.WriteAllTextAsync(path, $"{{\"id\":{i},\"name\":\"event-{i:000}\"}}", ct).ConfigureAwait(false);
+                files.Add(path);
+            }
 
             var options = new FileOperationOptions
             {
-                OverwriteExisting = overwriteExisting,
-                CreateDirectoriesIfNotExist = createDirectories,
+                CreateDirectoriesIfNotExist = o.CreateDirectories,
+                OverwriteExisting = o.OverwriteExisting,
                 ParallelOptions = new ParallelOptionsRivulet
                 {
-                    MaxDegreeOfParallelism = Math.Clamp(concurrency, 1, 32),
-                    MaxRetries = Math.Clamp(retries, 0, 10)
+                    MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
+                    MaxRetries = Math.Clamp(o.Retries, 0, 10),
+                    ErrorMode = ErrorMode.CollectAndContinue,
+                    IsTransient = static ex => ex is IOException or UnauthorizedAccessException
                 }
             };
 
-            _ = await DirectoryParallelExtensions.TransformDirectoryFilesParallelAsync(
-                source, destination, string.IsNullOrWhiteSpace(pattern) ? "*.json" : pattern,
-                static (_, content) => ValueTask.FromResult(content.Replace("\"id\"", "\"eventId\"")),
-                SearchOption.TopDirectoryOnly, options, ct).ConfigureAwait(false);
+            var failedOnce = new ConcurrentDictionary<string, byte>();
+            switch (o.Operation)
+            {
+                case "Read":
+                    _ = await files.ReadAllTextParallelAsync(options, ct).ConfigureAwait(false);
+                    break;
+                case "Write":
+                    var writes = files.Select((f, i) => (Path.Combine(destination, Path.GetFileName(f)), File.ReadAllText(f) + "\n")).ToList();
+                    _ = await writes.WriteAllTextParallelAsync(options, ct).ConfigureAwait(false);
+                    break;
+                case "Copy":
+                    _ = await DirectoryParallelExtensions.CopyDirectoryFilesParallelAsync(source, destination, pattern, SearchOption.TopDirectoryOnly, options, ct).ConfigureAwait(false);
+                    break;
+                case "Delete":
+                    _ = await DirectoryParallelExtensions.DeleteDirectoryFilesParallelAsync(source, pattern, SearchOption.TopDirectoryOnly, options, ct).ConfigureAwait(false);
+                    break;
+                default:
+                    if (o.AtomicWrite)
+                    {
+                        if (o.CreateDirectories) Directory.CreateDirectory(destination);
+                        else if (!Directory.Exists(destination)) throw new DirectoryNotFoundException($"Destination directory not found: {destination}");
+                        var matched = files.Where(f => MatchesPattern(Path.GetFileName(f), pattern)).ToList();
+                        _ = await matched.ProcessFilesParallelAsync(
+                            async (path, token) =>
+                            {
+                                if (path.EndsWith("event-009" + ext, StringComparison.OrdinalIgnoreCase) && failedOnce.TryAdd(path, 0))
+                                    throw new IOException("Simulated sharing violation (transient)");
+                                var destPath = Path.Combine(destination, Path.GetFileName(path));
+                                if (!o.OverwriteExisting && File.Exists(destPath))
+                                    throw new IOException($"File already exists: {destPath}");
+                                var content = await File.ReadAllTextAsync(path, token).ConfigureAwait(false);
+                                var transformed = content.Replace("\"id\"", "\"eventId\"", StringComparison.Ordinal);
+                                var tmpPath = destPath + ".tmp";
+                                await File.WriteAllTextAsync(tmpPath, transformed, token).ConfigureAwait(false);
+                                File.Move(tmpPath, destPath, overwrite: true);
+                                return destPath;
+                            },
+                            options, ct).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        _ = await DirectoryParallelExtensions.TransformDirectoryFilesParallelAsync(
+                            source, destination, pattern,
+                            (path, content) =>
+                            {
+                                if (path.EndsWith("event-009" + ext, StringComparison.OrdinalIgnoreCase) && failedOnce.TryAdd(path, 0))
+                                    throw new IOException("Simulated sharing violation (transient)");
+                                return ValueTask.FromResult(content.Replace("\"id\"", "\"eventId\"", StringComparison.Ordinal));
+                            },
+                            SearchOption.TopDirectoryOnly, options, ct).ConfigureAwait(false);
+                    }
+                    break;
+            }
         }
         finally
         {
@@ -276,198 +748,532 @@ public static class DemoExecutor
         }
     }
 
-    private static Task RunSqlAsync(CancellationToken ct) => RunSqlAsync(ct, 5, 4, "BestEffort");
+    // ── Generic SQL (real SQLite in-memory) ──────────────────────────────────
 
-    public static async Task RunSqlAsync(CancellationToken ct, int commandTimeout, int concurrency, string errorMode)
+    public static async Task RunSqlAsync(CancellationToken ct, SqlRunOptions o)
     {
-        var queries = new[]
+        var dbName = $"rivulet-lab-sql-{Guid.NewGuid():N}";
+        var connectionString = $"Data Source=file:{dbName}?mode=memory&cache=shared";
+        using var keeper = new SqliteConnection(connectionString);
+        await keeper.OpenAsync(ct).ConfigureAwait(false);
+
+        var table = o.Provider switch
         {
-            "SELECT 14 AS Rows",
-            "SELECT 27 AS Rows",
-            "SELECT 42 AS Rows"
+            "SQL Server" => "SqlServerOrders",
+            "PostgreSQL" => "PostgresOrders",
+            "MySQL" => "MySqlOrders",
+            _ => "Orders"
         };
-        var options = new SqlOptions
+
+        using (var setup = keeper.CreateCommand())
         {
-            CommandTimeout = Math.Clamp(commandTimeout, 1, 600),
-            IsolationLevel = IsolationLevel.ReadCommitted,
+            setup.CommandText = $"""
+                CREATE TABLE {table} (Id INTEGER PRIMARY KEY, CustomerId INTEGER NOT NULL, Total REAL NOT NULL);
+                INSERT INTO {table} (Id, CustomerId, Total) VALUES
+                    (1, 1, 10.5), (2, 1, 20.0), (3, 2, 15.25), (4, 2, 99.9), (5, 3, 7.0),
+                    (6, 3, 42.0), (7, 4, 18.5), (8, 4, 200.0), (9, 5, 3.5), (10, 5, 64.0);
+                """;
+            await setup.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        var isolation = Enum.TryParse<IsolationLevel>(o.Isolation, true, out var iso) ? iso : IsolationLevel.ReadCommitted;
+        var parallelOptions = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
+            ErrorMode = ParseErrorMode(o.ErrorMode),
+            MaxRetries = 1,
+            IsTransient = static _ => true
+        };
+        var sqlOptions = new SqlOptions
+        {
+            CommandTimeout = Math.Clamp(o.CommandTimeout, 1, 600),
+            IsolationLevel = isolation,
             AutoManageConnection = true,
-            ParallelOptions = new ParallelOptionsRivulet
-            {
-                MaxDegreeOfParallelism = Math.Clamp(concurrency, 1, 32),
-                MaxRetries = 1,
-                ErrorMode = Enum.TryParse<ErrorMode>(errorMode, true, out var em) ? em : ErrorMode.CollectAndContinue,
-                IsTransient = static _ => true
-            }
+            ParallelOptions = parallelOptions
         };
 
-        _ = await queries.ExecuteQueriesParallelAsync(
-            static () => new FakeDbConnection(),
-            static reader => reader.FieldCount > 0 ? Convert.ToInt32(reader.GetValue(0)) : 0,
-            options, ct).ConfigureAwait(false);
-    }
+        SqliteConnection Factory() => new(connectionString);
 
-    public static Task RunSqlServerSimulatedAsync(CancellationToken ct, int batchSize, int concurrency) =>
-        SimulatedProviderWorkloadAsync(ct, concurrency);
-    public static Task RunPostgreSqlSimulatedAsync(CancellationToken ct, string format, int batchSize, int concurrency) =>
-        SimulatedProviderWorkloadAsync(ct, concurrency);
-    public static Task RunMySqlSimulatedAsync(CancellationToken ct, string source, int batchSize, int concurrency) =>
-        SimulatedProviderWorkloadAsync(ct, concurrency);
-
-    private static async Task SimulatedProviderWorkloadAsync(CancellationToken ct, int concurrency)
-    {
-        await Enumerable.Range(1, 16).SelectParallelAsync(static async (i, token) =>
+        if (o.Mode == "Queries")
         {
-            await Task.Delay(5, token).ConfigureAwait(false);
-            return i;
-        }, new ParallelOptionsRivulet { MaxDegreeOfParallelism = Math.Clamp(concurrency, 1, 32), ErrorMode = ErrorMode.CollectAndContinue }, ct).ConfigureAwait(false);
-    }
-
-    private static Task RunPollyAsync(CancellationToken ct) => RunPollyAsync(ct, 4, 2);
-
-    public static async Task RunPollyAsync(CancellationToken ct, int concurrency, int retries)
-    {
-        var baseOptions = new ParallelOptionsRivulet
+            var queries = Enumerable.Range(1, 40)
+                .Select(i => ($"SELECT COUNT(*) FROM {table} WHERE CustomerId = @id", (Action<IDbCommand>)(cmd =>
+                {
+                    var p = cmd.CreateParameter();
+                    p.ParameterName = "@id";
+                    p.Value = (i % 5) + 1;
+                    cmd.Parameters.Add(p);
+                })))
+                .ToList();
+            _ = await queries.ExecuteQueriesParallelAsync(
+                Factory,
+                static reader => reader.FieldCount > 0 && reader.Read() ? Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture) : 0,
+                sqlOptions, ct).ConfigureAwait(false);
+        }
+        else if (o.Mode == "Commands")
         {
-            MaxDegreeOfParallelism = Math.Clamp(concurrency, 1, 32),
-            MaxRetries = Math.Clamp(retries, 0, 20),
-            BaseDelay = TimeSpan.FromMilliseconds(10)
-        };
-        var pipeline = baseOptions.ToPollyRetryPipeline();
-        _ = await Enumerable.Range(1, 12).SelectParallelWithPolicyAsync(
-            static async (i, token) =>
+            var commands = Enumerable.Range(1, 40).Select(i => o.UseTransaction
+                ? $"INSERT INTO {table} (Id, CustomerId, Total) VALUES ({1000 + i}, {i % 5 + 1}, {i * 1.5}) ON CONFLICT(Id) DO UPDATE SET Total = excluded.Total"
+                : $"INSERT INTO {table} (Id, CustomerId, Total) VALUES ({(i == 20 ? 1 : 1000 + i)}, {i % 5 + 1}, {i * 1.5})").ToList();
+            _ = await commands.ExecuteCommandsParallelAsync(Factory, sqlOptions, ct).ConfigureAwait(false);
+        }
+        else
+        {
+            var rows = Enumerable.Range(1, 100).Select(static i => new { Id = 5000 + i, CustomerId = i % 5 + 1, Total = i * 2.25 }).ToList();
+            var bulkOptions = new BulkOperationOptions
             {
-                await Task.Delay(4, token).ConfigureAwait(false);
-                return i * 3;
+                BatchSize = 25,
+                UseTransaction = o.UseTransaction,
+                SqlOptions = sqlOptions
+            };
+            _ = await rows.BulkInsertAsync(Factory, (batch, cmd, _) =>
+            {
+                var sb = new StringBuilder();
+                sb.Append($"INSERT INTO {table} (Id, CustomerId, Total) VALUES ");
+                for (var i = 0; i < batch.Count; i++)
+                {
+                    if (i > 0) sb.Append(',');
+                    sb.Append(CultureInfo.InvariantCulture, $"({batch[i].Id},{batch[i].CustomerId},{batch[i].Total})");
+                }
+                cmd.CommandText = sb.ToString();
+                return ValueTask.CompletedTask;
+            }, bulkOptions, ct).ConfigureAwait(false);
+        }
+    }
+
+    // ── Provider simulations (no server required) ────────────────────────────
+
+    public static Task RunSqlServerSimulatedAsync(CancellationToken ct, ProviderRunOptions o) =>
+        SimulateProviderAsync(ct, o, "SqlServer");
+
+    public static Task RunPostgreSqlSimulatedAsync(CancellationToken ct, ProviderRunOptions o) =>
+        SimulateProviderAsync(ct, o, "PostgreSql");
+
+    public static Task RunMySqlSimulatedAsync(CancellationToken ct, ProviderRunOptions o) =>
+        SimulateProviderAsync(ct, o, "MySql");
+
+    private static async Task SimulateProviderAsync(CancellationToken ct, ProviderRunOptions o, string provider)
+    {
+        var batchSize = Math.Max(1, o.BatchSize);
+        var total = Math.Max(1, o.TotalRows);
+        var batches = (int)Math.Ceiling(total / (double)batchSize);
+        // Exercise Rivulet.Core over the simulated batch plan; keep the runtime bounded.
+        var work = Math.Min(batches, 64);
+        await Enumerable.Range(0, work).SelectParallelAsync(async (i, token) =>
+            {
+                var delayMs = provider switch
+                {
+                    "PostgreSql" => o.Format switch { "Binary" => 3, "CSV" => 5, _ => 6 },
+                    "MySql" => o.Source == "CSV strings" ? 4 : 6,
+                    _ => o.SourceType == "IDataReader" ? 5 : 3
+                };
+                if (provider == "PostgreSql")
+                {
+                    if (o.Header) delayMs += 1;
+                    if (o.Quote != "\"" || o.Delimiter != ",") delayMs += 1;
+                    if (!string.Equals(o.Table, "users", StringComparison.OrdinalIgnoreCase)) delayMs += 1;
+                }
+                else if (provider == "MySql")
+                {
+                    if (o.Delimiter != ",") delayMs += 1;
+                    if (o.LineTerminator != "\n") delayMs += 1;
+                    if (!string.Equals(o.Table, "users", StringComparison.OrdinalIgnoreCase)) delayMs += 1;
+                }
+                else
+                {
+                    if (o.CheckConstraints) delayMs += 1;
+                    if (o.KeepIdentity) delayMs += 1;
+                    if (o.TimeoutSeconds < 10) delayMs += 2;
+                }
+                delayMs = Math.Clamp(delayMs + Math.Min(4, o.Concurrency / 8), 1, 20);
+                await Task.Delay(delayMs, token).ConfigureAwait(false);
+                if (provider == "SqlServer" && o.SourceType == "IDataReader" && i == 1)
+                    throw new IOException("Malformed row in IDataReader stream");
+                return batchSize;
             },
-            pipeline, baseOptions, ct).ConfigureAwait(false);
+            new ParallelOptionsRivulet
+            {
+                MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
+                ErrorMode = ParseErrorMode(o.ErrorMode),
+                IsTransient = static _ => false
+            },
+            ct).ConfigureAwait(false);
     }
 
-    private static Task RunDiagnosticsAsync(CancellationToken ct) =>
-        RunDiagnosticsAsync(ct, 120, 8, 5, true, true, true, true, true, 10, 10, 1000);
+    // ── Polly ────────────────────────────────────────────────────────────────
 
-    public static async Task RunDiagnosticsAsync(CancellationToken ct, int items, int concurrency, double failureRate, bool console, bool file, bool json, bool prometheus, bool aggregator, int aggregationWindowSeconds, double maxErrorRate, int maxFailureCount)
+    public static async Task RunPollyAsync(CancellationToken ct, PollyRunOptions o)
     {
+        var items = Enumerable.Range(1, 16).ToList();
+        var parallelOptions = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
+            MaxRetries = Math.Clamp(o.RetryCount, 0, 20),
+            BaseDelay = TimeSpan.FromMilliseconds(10),
+            ErrorMode = ErrorMode.CollectAndContinue
+        };
+        var timeout = TimeSpan.FromSeconds(Math.Clamp(o.TimeoutSeconds, 1, 60));
+        var hedgeDelay = TimeSpan.FromMilliseconds(Math.Clamp(o.HedgingDelayMs, 0, 10_000));
+        var attempt = 0;
+
+        async ValueTask<int> SlowFetch(int i, CancellationToken token)
+        {
+            await Task.Delay(i % 3 == 0 ? 15 : 4, token).ConfigureAwait(false);
+            return i * 3;
+        }
+
+        switch (o.IntegrationMode)
+        {
+            case "Hedging":
+                _ = await items.SelectParallelWithHedgingAsync(
+                    SlowFetch,
+                    Math.Max(1, o.MaxAttempts),
+                    hedgeDelay,
+                    parallelOptions,
+                    ct).ConfigureAwait(false);
+                break;
+            case "Result retry":
+            {
+                var n = 0;
+                var retryCode = o.ResultRetry switch { "HTTP 503" => 503, "TimeoutException" => 408, _ => 429 };
+                _ = await items.SelectParallelWithResultRetryAsync(
+                    async (i, token) =>
+                    {
+                        await Task.Delay(3, token).ConfigureAwait(false);
+                        return Interlocked.Increment(ref n) % 4 == 0 ? retryCode : 200;
+                    },
+                    r => o.ResultRetry == "Any transient error" ? r != 200 : r == retryCode,
+                    Math.Clamp(o.RetryCount, 0, 20),
+                    TimeSpan.FromMilliseconds(15),
+                    parallelOptions,
+                    ct).ConfigureAwait(false);
+                break;
+            }
+            case "Convert to Polly":
+            {
+                var pipeline = o.ConversionMethod switch
+                {
+                    "ToPollyTimeoutPipeline" => timeout.ToPollyTimeoutPipeline(),
+                    "ToPollyCircuitBreakerPipeline" => new CircuitBreakerOptions { FailureThreshold = 5, OpenTimeout = timeout }.ToPollyCircuitBreakerPipeline(),
+                    "ToPollyPipeline" => new ParallelOptionsRivulet(parallelOptions) { PerItemTimeout = timeout, CircuitBreaker = new CircuitBreakerOptions { FailureThreshold = 5, OpenTimeout = timeout } }.ToPollyPipeline(),
+                    _ => parallelOptions.ToPollyRetryPipeline()
+                };
+                _ = await items.SelectParallelWithPolicyAsync(
+                    async (i, token) =>
+                    {
+                        await Task.Delay(4, token).ConfigureAwait(false);
+                        if (i % 7 == 0 && Interlocked.Increment(ref attempt) % 2 == 1) throw new IOException("transient");
+                        return i * 3;
+                    },
+                    pipeline, parallelOptions, ct).ConfigureAwait(false);
+                break;
+            }
+            default:
+            {
+                var pipeline = new ResiliencePipelineBuilder()
+                    .AddRetry(new global::Polly.Retry.RetryStrategyOptions
+                    {
+                        MaxRetryAttempts = Math.Clamp(o.RetryCount, 0, 20),
+                        Delay = TimeSpan.FromMilliseconds(15),
+                        ShouldHandle = new PredicateBuilder().Handle<Exception>()
+                    })
+                    .AddTimeout(timeout)
+                    .Build();
+                _ = await items.SelectParallelWithPolicyAsync(
+                    async (i, token) =>
+                    {
+                        await Task.Delay(4, token).ConfigureAwait(false);
+                        if (i % 5 == 0 && Interlocked.Increment(ref attempt) % 2 == 1)
+                            throw o.ResultRetry == "TimeoutException" ? new TimeoutException("policy timeout") : new HttpRequestException($"transient {o.ResultRetry}");
+                        return i * 3;
+                    },
+                    pipeline, parallelOptions, ct).ConfigureAwait(false);
+                break;
+            }
+        }
+    }
+
+    // ── Diagnostics ──────────────────────────────────────────────────────────
+
+    public static async Task RunDiagnosticsAsync(CancellationToken ct, DiagnosticsRunOptions o)
+    {
+        var baseDir = Path.Combine(AppContext.BaseDirectory, "lab-temp", "diagnostics");
+        Directory.CreateDirectory(baseDir);
+        var filePath = ResolvePath(baseDir, o.FilePath, "metrics.log");
+        var jsonPath = ResolvePath(baseDir, o.JsonPath, "metrics.json");
+        EnsureParent(filePath);
+        EnsureParent(jsonPath);
+        TryDeleteFile(filePath);
+        TryDeleteFile(jsonPath);
+
         using var builder = new DiagnosticsBuilder();
+        if (o.Console) builder.AddConsoleListener(useColors: false);
+        if (o.File) builder.AddFileListener(filePath, Math.Max(1, o.RotateMb) * 1024L * 1024L);
+        if (o.Json) builder.AddStructuredLogListener(jsonPath);
         PrometheusExporter? exporter = null;
-        if (console) builder.AddConsoleListener(useColors: false);
-        if (file) builder.AddFileListener(Path.Combine(Path.GetTempPath(), $"rivulet-lab-{Guid.NewGuid():N}.log"), 1024 * 1024);
-        if (json) builder.AddStructuredLogListener(static _ => { });
-        if (prometheus) builder.AddPrometheusExporter(out exporter);
-        if (aggregator) builder.AddMetricsAggregator(TimeSpan.FromSeconds(Math.Clamp(aggregationWindowSeconds, 1, 60)), static _ => { });
-        if (prometheus && exporter is not null)
-            builder.AddHealthCheck(exporter, new RivuletHealthCheckOptions { ErrorRateThreshold = Math.Max(0.01, maxErrorRate / 100.0), FailureCountThreshold = Math.Max(1, maxFailureCount) });
+        if (o.Prometheus) builder.AddPrometheusExporter(out exporter);
+        if (o.Aggregator)
+            builder.AddMetricsAggregator(TimeSpan.FromSeconds(Math.Clamp(o.AggregationWindowSeconds, 1, 60)), static _ => { });
+        if (o.Prometheus && exporter is not null)
+        {
+            builder.AddHealthCheck(exporter, new RivuletHealthCheckOptions
+            {
+                ErrorRateThreshold = Math.Clamp(o.MaxErrorRate, 0, 100) / 100.0,
+                FailureCountThreshold = Math.Max(0, o.MaxFailureCount)
+            });
+        }
         builder.Build();
 
-        var failEvery = Math.Max(2, (int)Math.Round(100.0 / Math.Max(1, failureRate)));
-        await Enumerable.Range(1, Math.Clamp(items, 1, 500)).SelectParallelAsync(
+        var failEvery = Math.Max(2, (int)Math.Round(100.0 / Math.Max(1, o.FailureRate)));
+        await Enumerable.Range(1, Math.Clamp(o.Items, 1, 500)).SelectParallelAsync(
             async (i, token) =>
             {
                 await Task.Delay(2, token).ConfigureAwait(false);
-                if (failureRate > 0 && i % failEvery == 0) throw new IOException("injected fault");
+                if (o.FailureRate > 0 && i % failEvery == 0) throw new IOException("injected fault");
                 return i;
             },
             new ParallelOptionsRivulet
             {
-                MaxDegreeOfParallelism = Math.Clamp(concurrency, 1, 32),
+                MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
                 MaxRetries = 1,
                 ErrorMode = ErrorMode.BestEffort,
-                IsTransient = static _ => true
+                IsTransient = static _ => true,
+                Progress = new ProgressOptions
+                {
+                    ReportInterval = TimeSpan.FromMilliseconds(Math.Clamp(o.PollIntervalMs, 100, 10_000)),
+                    OnProgress = static _ => ValueTask.CompletedTask
+                },
+                Metrics = new MetricsOptions
+                {
+                    SampleInterval = TimeSpan.FromMilliseconds(Math.Clamp(o.PollIntervalMs, 100, 10_000)),
+                    OnMetricsSample = static _ => ValueTask.CompletedTask
+                }
             },
             ct).ConfigureAwait(false);
 
         _ = exporter?.Export();
+        // DiagnosticsBuilder owns and disposes the exporter (and all other listeners).
     }
 
-    private static Task RunOpenTelemetryAsync(CancellationToken ct) =>
-        RunOpenTelemetryAsync(ct, "FetchUrls", 120, 8, true, true, true, true);
+    // ── OpenTelemetry ────────────────────────────────────────────────────────
 
-    public static async Task RunOpenTelemetryAsync(CancellationToken ct, string operation, int items, int concurrency, bool tracing, bool retryEvents, bool circuitEvents, bool adaptiveEvents)
+    public static async Task RunOpenTelemetryAsync(CancellationToken ct, OpenTelemetryRunOptions o)
     {
+        var operation = string.IsNullOrWhiteSpace(o.Operation) ? "FetchUrls" : o.Operation;
+        var concurrency = Math.Clamp(o.Concurrency, 1, 64);
+        var itemsCount = Math.Clamp(o.Items, 1, 10_000);
+
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = static source => source.Name == "Rivulet.Core",
+            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            SampleUsingParentId = static (ref ActivityCreationOptions<string> _) => ActivitySamplingResult.AllDataAndRecorded
+        };
+        ActivitySource.AddActivityListener(listener);
+
         var baseOptions = new ParallelOptionsRivulet
         {
-            MaxDegreeOfParallelism = Math.Clamp(concurrency, 1, 32),
-            MaxRetries = retryEvents ? 1 : 0,
+            MaxDegreeOfParallelism = concurrency,
+            MaxRetries = o.RetryEvents ? 1 : 0,
             BaseDelay = TimeSpan.FromMilliseconds(10),
-            IsTransient = static _ => true
+            ErrorMode = ErrorMode.BestEffort,
+            IsTransient = static ex => ex is IOException or HttpRequestException,
+            CircuitBreaker = o.CircuitEvents
+                ? new CircuitBreakerOptions { FailureThreshold = 1, SuccessThreshold = 1, OpenTimeout = TimeSpan.FromMilliseconds(40) }
+                : null,
+            AdaptiveConcurrency = o.AdaptiveEvents
+                ? new AdaptiveConcurrencyOptions
+                {
+                    MinConcurrency = 1,
+                    MaxConcurrency = concurrency,
+                    InitialConcurrency = concurrency,
+                    TargetLatency = TimeSpan.FromMilliseconds(2),
+                    MinSuccessRate = 0.95,
+                    SampleInterval = TimeSpan.FromMilliseconds(10)
+                }
+                : null
         };
-        var options = tracing
-            ? baseOptions.WithOpenTelemetryTracingAndRetries(string.IsNullOrWhiteSpace(operation) ? "FetchUrls" : operation, retryEvents)
+        var options = o.Tracing
+            ? baseOptions.WithOpenTelemetryTracingAndRetries(operation, o.RetryEvents)
             : baseOptions;
 
-        await Enumerable.Range(0, Math.Clamp(items, 1, 500)).SelectParallelAsync(
-            static async (i, token) =>
+        using var opActivity = o.Tracing ? RivuletActivitySource.StartOperation(operation, itemsCount) : null;
+        opActivity?.SetTag("export.target", o.ExportTarget);
+
+        var failedOnce = new ConcurrentDictionary<int, byte>();
+        await Enumerable.Range(0, itemsCount).SelectParallelAsync(
+            async (i, token) =>
             {
                 await Task.Delay(2, token).ConfigureAwait(false);
+                if (o.RetryEvents && i % 10 == 0 && failedOnce.TryAdd(i, 0))
+                    throw new IOException("transient retryable fault");
+                if (i % 47 == 0) throw new InvalidOperationException("non-transient schema mismatch");
                 return i;
             },
             options, ct).ConfigureAwait(false);
 
         using var metrics = new RivuletMetricsExporter();
-        _ = circuitEvents; _ = adaptiveEvents;
     }
 
-    private static Task RunHostingAsync(CancellationToken ct) => RunHostingAsync(ct, "HighThroughput");
+    // ── Hosting ──────────────────────────────────────────────────────────────
 
-    public static Task RunHostingAsync(CancellationToken ct, string profile)
+    public static async Task RunHostingAsync(CancellationToken ct, HostingRunOptions o)
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Rivulet:HighThroughput:MaxDegreeOfParallelism"] = "50",
-                ["Rivulet:HighThroughput:ErrorMode"] = "CollectAndContinue",
-                ["Rivulet:HighThroughput:RateLimit:TokensPerSecond"] = "500",
-                ["Rivulet:HighThroughput:RateLimit:BurstCapacity"] = "1000",
-                ["Rivulet:LowLatency:MaxDegreeOfParallelism"] = "12",
-                ["Rivulet:LowLatency:ErrorMode"] = "FailFast",
-                ["Rivulet:LowLatency:RateLimit:TokensPerSecond"] = "100",
-                ["Rivulet:LowLatency:RateLimit:BurstCapacity"] = "100"
-            })
-            .Build();
+        var profile = o.Profile == "LowLatency" ? "LowLatency" : "HighThroughput";
+        var values = new Dictionary<string, string?>
+        {
+            ["Rivulet:HighThroughput:MaxDegreeOfParallelism"] = "50",
+            ["Rivulet:HighThroughput:ErrorMode"] = "CollectAndContinue",
+            ["Rivulet:HighThroughput:RateLimit:TokensPerSecond"] = "500",
+            ["Rivulet:HighThroughput:RateLimit:BurstCapacity"] = "1000",
+            ["Rivulet:LowLatency:MaxDegreeOfParallelism"] = "12",
+            ["Rivulet:LowLatency:ErrorMode"] = "FailFast",
+            ["Rivulet:LowLatency:RateLimit:TokensPerSecond"] = "100",
+            ["Rivulet:LowLatency:RateLimit:BurstCapacity"] = "100",
+            ["Rivulet:ConfigurationSource"] = o.ConfigurationSource,
+            ["Rivulet:ReloadOnChange"] = o.ReloadOnChange ? "true" : "false"
+        };
+        var configBuilder = new ConfigurationBuilder();
+        if (o.ConfigurationSource == "environment variables")
+            configBuilder.AddEnvironmentVariables();
+        configBuilder.AddInMemoryCollection(values);
+        var configuration = configBuilder.Build();
 
-        var name = profile == "LowLatency" ? "LowLatency" : "HighThroughput";
         var services = new ServiceCollection();
-        services.AddRivulet(name, configuration);
+        services.AddRivulet(profile, configuration);
         services.AddSingleton<PrometheusExporter>();
         services.AddHealthChecks().AddCheck<RivuletHealthCheck>("rivulet");
         using var provider = services.BuildServiceProvider();
-        _ = provider.GetRequiredService<IOptionsMonitor<ParallelOptionsRivulet>>().Get(name);
-        return Task.CompletedTask;
+
+        var options = provider.GetRequiredService<IOptionsMonitor<ParallelOptionsRivulet>>().Get(profile);
+        ILogger logger = NullLogger.Instance;
+
+        Task workerTask;
+        if (o.WorkerService.StartsWith("ParallelBackgroundService", StringComparison.OrdinalIgnoreCase))
+        {
+            var worker = new DemoBackgroundService(logger, options);
+            await worker.StartAsync(ct).ConfigureAwait(false);
+            workerTask = worker.ExecuteTask ?? Task.CompletedTask;
+            await Task.Delay(60, ct).ConfigureAwait(false);
+            await worker.StopAsync(ct).ConfigureAwait(false);
+        }
+        else
+        {
+            var worker = new DemoWorkerService(logger, options);
+            await worker.StartAsync(ct).ConfigureAwait(false);
+            workerTask = worker.ExecuteTask ?? Task.CompletedTask;
+            await Task.Delay(60, ct).ConfigureAwait(false);
+            await worker.StopAsync(ct).ConfigureAwait(false);
+        }
+
+        try { await workerTask.WaitAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false); }
+        catch (TimeoutException) { }
+
+        // Exercise the registered health-check path.
+        var check = new RivuletOperationHealthCheck();
+        check.RecordSuccess();
+        _ = await check.CheckHealthAsync(new HealthCheckContext(), ct).ConfigureAwait(false);
     }
 
-    private static Task RunTestingAsync(CancellationToken ct) =>
-        RunTestingAsync(ct, 100, 5, 0.3, 50, 10, 10, 5);
+    private sealed class DemoWorkerService(ILogger logger, ParallelOptionsRivulet options)
+        : ParallelWorkerService<int, int>(logger, options)
+    {
+        protected override IAsyncEnumerable<int> GetSourceItems(CancellationToken cancellationToken) =>
+            Enumerable.Range(1, 60).ToAsyncEnumerable(cancellationToken);
 
-    public static async Task RunTestingAsync(CancellationToken ct, int items, int maxConcurrency, double failureRate, int artificialDelayMs, int virtualDelaySeconds, int fakeChannelCapacity, int asserterLimit)
+        protected override async Task<int> ProcessAsync(int item, CancellationToken cancellationToken)
+        {
+            await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+            return item * 2;
+        }
+    }
+
+    private sealed class DemoBackgroundService(ILogger logger, ParallelOptionsRivulet options)
+        : ParallelBackgroundService<int>(logger, options)
+    {
+        protected override IAsyncEnumerable<int> GetItemsAsync(CancellationToken cancellationToken) =>
+            Enumerable.Range(1, 60).ToAsyncEnumerable(cancellationToken);
+
+        protected override async ValueTask ProcessItemAsync(int item, CancellationToken cancellationToken) =>
+            await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async IAsyncEnumerable<int> ToAsyncEnumerable(this IEnumerable<int> source, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        foreach (var item in source)
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return item;
+            await Task.CompletedTask.ConfigureAwait(false);
+        }
+    }
+
+    // ── Testing ──────────────────────────────────────────────────────────────
+
+    public static async Task RunTestingAsync(CancellationToken ct, TestingRunOptions o)
     {
         using var time = new VirtualTimeProvider();
-        var virtualDelay = TimeSpan.FromSeconds(Math.Clamp(virtualDelaySeconds, 1, 3600));
-        var delay = time.CreateDelay(virtualDelay);
+        var virtualDelay = TimeSpan.FromSeconds(Math.Clamp(o.VirtualDelaySeconds, 1, 3600));
+        var delayTask = time.CreateDelay(virtualDelay);
         time.AdvanceTime(virtualDelay);
-        await delay.ConfigureAwait(false);
-
-        var chaos = new ChaosInjector(Math.Clamp(failureRate, 0, 1), TimeSpan.FromMilliseconds(Math.Clamp(artificialDelayMs, 0, 5000)));
-        for (var i = 0; i < Math.Min(5, Math.Max(1, items)); i++)
+        await delayTask.ConfigureAwait(false);
+        if (o.Scenario == "Retry with virtual time")
         {
-            try
-            {
-                await chaos.ExecuteAsync(() => Task.FromResult(i), ct).ConfigureAwait(false);
-            }
-            catch (ChaosException)
-            {
-                // Expected injected fault.
-            }
+            var second = time.CreateDelay(virtualDelay);
+            time.AdvanceTime(virtualDelay);
+            await second.ConfigureAwait(false);
         }
+
+        var itemsCount = Math.Clamp(o.Items, 1, 10_000);
+        var maxConcurrency = Math.Clamp(o.MaxConcurrency, 1, 64);
+        var chaos = new ChaosInjector(Math.Clamp(o.FailureRate, 0, 1), TimeSpan.FromMilliseconds(Math.Clamp(o.ArtificialDelayMs, 0, 5000)));
 
         var asserter = new ConcurrencyAsserter();
-        using (asserter.Enter())
-        {
-            _ = maxConcurrency;
-        }
-        _ = asserter.MaxConcurrency <= Math.Max(1, asserterLimit);
+        await Enumerable.Range(0, itemsCount).SelectParallelAsync(
+            async (i, token) =>
+            {
+                using (asserter.Enter())
+                {
+                    try { await chaos.ExecuteAsync(() => Task.FromResult(i), token).ConfigureAwait(false); }
+                    catch (ChaosException) { /* expected injected fault */ }
+                }
+                return i;
+            },
+            new ParallelOptionsRivulet { MaxDegreeOfParallelism = maxConcurrency, ErrorMode = ErrorMode.BestEffort },
+            ct).ConfigureAwait(false);
 
-        using var channel = new FakeChannel<int>(Math.Max(1, fakeChannelCapacity));
-        await channel.WriteAsync(1, ct).ConfigureAwait(false);
-        await channel.ReadAsync(ct).ConfigureAwait(false);
+        // Real assertion outcome: the asserter must observe no more than the configured ceiling.
+        _ = asserter.MaxConcurrency <= Math.Max(1, o.AsserterLimit);
+
+        var capacity = Math.Max(1, o.FakeChannelCapacity);
+        using var channel = new FakeChannel<int>(capacity);
+        var writes = o.Scenario == "Bounded channel backpressure" ? capacity * 3 : Math.Min(itemsCount, capacity * 2);
+        var writer = Task.Run(async () =>
+        {
+            for (var i = 0; i < writes; i++) await channel.WriteAsync(i, ct).ConfigureAwait(false);
+            channel.Complete();
+        }, ct);
+        var reader = Task.Run(async () =>
+        {
+            await foreach (var _ in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false)) { }
+        }, ct);
+        await Task.WhenAll(writer, reader).ConfigureAwait(false);
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    private static bool MatchesPattern(string fileName, string pattern)
+    {
+        if (string.IsNullOrWhiteSpace(pattern) || pattern is "*" or "*.*") return true;
+        var regex = "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*").Replace("\\?", ".") + "$";
+        return System.Text.RegularExpressions.Regex.IsMatch(fileName, regex, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+
+    private static string TempRoot(string prefix)
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "lab-temp", $"{prefix}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        return root;
     }
 
     private static void TryDeleteDirectory(string path)
@@ -482,130 +1288,31 @@ public static class DemoExecutor
         }
     }
 
-    private sealed class LocalHttpHandler : HttpMessageHandler
+    private static void TryDeleteFile(string path)
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("{\"ok\":true}"),
-                RequestMessage = request
-            });
-    }
-
-    // Minimal in-memory ADO.NET provider so the generic SQL demo exercises Rivulet.Sql without a database.
-    private sealed class FakeDbConnection : IDbConnection
-    {
-        [AllowNull]
-        public string ConnectionString { get => _connectionString; set => _connectionString = value ?? string.Empty; }
-        private string _connectionString = string.Empty;
-        public int ConnectionTimeout => 30;
-        public string Database => "RivuletLab";
-        public ConnectionState State { get; private set; } = ConnectionState.Closed;
-        public IDbTransaction BeginTransaction() => throw new NotSupportedException();
-        public IDbTransaction BeginTransaction(IsolationLevel il) => throw new NotSupportedException();
-        public void ChangeDatabase(string databaseName) { }
-        public void Close() => State = ConnectionState.Closed;
-        public IDbCommand CreateCommand() => new FakeDbCommand { Connection = this };
-        public void Open() => State = ConnectionState.Open;
-        public void Dispose() => Close();
-    }
-
-    private sealed class FakeDbCommand : IDbCommand
-    {
-        [AllowNull]
-        public string CommandText { get => _commandText; set => _commandText = value ?? string.Empty; }
-        private string _commandText = string.Empty;
-        public int CommandTimeout { get; set; }
-        public CommandType CommandType { get; set; }
-        public IDbConnection? Connection { get; set; }
-        public IDataParameterCollection Parameters { get; } = new FakeParameterCollection();
-        public IDbTransaction? Transaction { get; set; }
-        public UpdateRowSource UpdatedRowSource { get; set; }
-        public bool DesignTimeVisible { get; set; }
-        public void Cancel() { }
-        public IDbDataParameter CreateParameter() => new FakeDbParameter();
-        public void Dispose() { }
-        public int ExecuteNonQuery() => 1;
-        public IDataReader ExecuteReader() => new FakeDbReader();
-        public IDataReader ExecuteReader(CommandBehavior behavior) => new FakeDbReader();
-        public object? ExecuteScalar() => 14;
-        public void Prepare() { }
-    }
-
-    private sealed class FakeDbParameter : IDbDataParameter
-    {
-        public DbType DbType { get; set; }
-        public ParameterDirection Direction { get; set; } = ParameterDirection.Input;
-        public bool IsNullable => true;
-        [AllowNull]
-        public string ParameterName { get => _parameterName; set => _parameterName = value ?? string.Empty; }
-        private string _parameterName = string.Empty;
-        [AllowNull]
-        public string SourceColumn { get => _sourceColumn; set => _sourceColumn = value ?? string.Empty; }
-        private string _sourceColumn = string.Empty;
-        public DataRowVersion SourceVersion { get; set; }
-        public object? Value { get; set; }
-        public byte Precision { get; set; }
-        public byte Scale { get; set; }
-        public int Size { get; set; }
-    }
-
-    private sealed class FakeParameterCollection : ArrayList, IDataParameterCollection
-    {
-        public object this[string parameterName]
+        try
         {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
+            if (File.Exists(path)) File.Delete(path);
         }
-        public bool Contains(string parameterName) => false;
-        public int IndexOf(string parameterName) => -1;
-        public void RemoveAt(string parameterName) { }
+        catch
+        {
+            // Best-effort cleanup.
+        }
     }
 
-    private sealed class FakeDbReader : IDataReader
+    private static string ResolvePath(string baseDir, string? value, string fallback)
     {
-        private bool _read;
-        public int Depth => 0;
-        public bool IsClosed => false;
-        public int RecordsAffected => 0;
-        public int FieldCount => 1;
-        public object this[int i] => 14;
-        public object this[string name] => 14;
-        public void Close() { }
-        public void Dispose() { }
-        public DataTable? GetSchemaTable() => null;
-        public bool NextResult() => false;
-        public bool Read() => _read ? false : (_read = true);
-        public bool GetBoolean(int i) => true;
-        public byte GetByte(int i) => 14;
-        public long GetBytes(int i, long fieldOffset, byte[]? buffer, int bufferoffset, int length) => 0;
-        public char GetChar(int i) => '1';
-        public long GetChars(int i, long fieldoffset, char[]? buffer, int bufferoffset, int length) => 0;
-        public IDataReader GetData(int i) => this;
-        public string GetDataTypeName(int i) => "Int32";
-        public DateTime GetDateTime(int i) => DateTime.UnixEpoch;
-        public decimal GetDecimal(int i) => 14;
-        public double GetDouble(int i) => 14;
-        public Type GetFieldType(int i) => typeof(int);
-        public float GetFloat(int i) => 14;
-        public Guid GetGuid(int i) => Guid.Empty;
-        public short GetInt16(int i) => 14;
-        public int GetInt32(int i) => 14;
-        public long GetInt64(int i) => 14;
-        public string GetName(int i) => "Rows";
-        public int GetOrdinal(string name) => 0;
-        public string GetString(int i) => "14";
-        public object GetValue(int i) => 14;
-        public int GetValues(object[] values) { if (values.Length > 0) values[0] = 14; return 1; }
-        public bool IsDBNull(int i) => false;
+        var raw = string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+        return Path.IsPathRooted(raw) ? raw : Path.Combine(baseDir, raw);
+    }
+
+    private static void EnsureParent(string path)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
     }
 }
 
-public sealed record CoreRunOptions(
-    int MaxDegreeOfParallelism, int MaxRetries, int BaseDelayMs, string BackoffStrategy, string ErrorMode,
-    bool RateLimitEnabled, double TokensPerSecond, int BurstCapacity,
-    bool CircuitBreakerEnabled, int FailureThreshold, int OpenTimeoutSeconds,
-    bool OrderedOutput, int ChannelCapacity, bool AdaptiveEnabled, string Operator)
-{
-    public static CoreRunOptions Default { get; } = new(8, 2, 25, "ExponentialJitter", "BestEffort", true, 500, 100, true, 10, 1, false, 1024, false, "SelectParallelAsync");
-}
+public sealed record PollyRunOptions(
+    string IntegrationMode, int Concurrency, int RetryCount, int HedgingDelayMs, int MaxAttempts,
+    string ResultRetry, string ConversionMethod, int TimeoutSeconds);

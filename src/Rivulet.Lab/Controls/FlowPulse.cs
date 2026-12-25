@@ -21,11 +21,25 @@ public sealed class FlowPulse : Control
 
     private readonly DispatcherTimer _timer;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private bool _attached;
 
     public FlowPulse()
     {
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(40), DispatcherPriority.Background, (_, _) => Tick());
-        _timer.Start();
+        _timer.Stop();
+        AttachedToVisualTree += (_, _) =>
+        {
+            _attached = true;
+            AppearanceService.Instance.Changed += OnAppearanceChanged;
+            UpdateTimer();
+            InvalidateVisual();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _attached = false;
+            AppearanceService.Instance.Changed -= OnAppearanceChanged;
+            _timer.Stop();
+        };
     }
 
     public bool Active
@@ -51,9 +65,43 @@ public sealed class FlowPulse : Control
         AffectsRender<FlowPulse>(ActiveProperty, SpeedProperty, StrokeProperty);
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != ActiveProperty) return;
+        UpdateTimer();
+        InvalidateVisual();
+    }
+
+    private void OnAppearanceChanged()
+    {
+        UpdateTimer();
+        InvalidateVisual();
+    }
+
+    private void UpdateTimer()
+    {
+        if (_attached && Active && MotionService.Enabled)
+        {
+            if (_timer.IsEnabled) return;
+            _clock.Restart();
+            _timer.Start();
+        }
+        else
+        {
+            _timer.Stop();
+        }
+    }
+
     private void Tick()
     {
-        if (Active && MotionService.Enabled) InvalidateVisual();
+        if (!_attached || !Active || !MotionService.Enabled)
+        {
+            _timer.Stop();
+            return;
+        }
+
+        InvalidateVisual();
     }
 
     public override void Render(DrawingContext context)

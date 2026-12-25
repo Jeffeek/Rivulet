@@ -5,6 +5,10 @@
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
              x:Class="Rivulet.Lab.Views.DiagnosticsView"
              x:DataType="vm:DiagnosticsViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.pill-warn"><Setter Property="Background" Value="{DynamicResource WarningTintBrush}" /></Style>
+    <Style Selector="TextBlock.warn-text"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+  </UserControl.Styles>
   <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
     <views:WorkbenchHeader />
 
@@ -82,6 +86,7 @@
             <TextBlock Text="Health thresholds" Classes="section" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Max error rate · %" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding MaxErrorRate, Mode=TwoWay}" Minimum="0" Maximum="100" Increment="1" FormatString="0" /></Grid>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Max failure count" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding MaxFailureCount, Mode=TwoWay}" Minimum="1" Maximum="1000000" Increment="10" FormatString="0" /></Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Poll interval · ms" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding PollIntervalMs, Mode=TwoWay}" Minimum="100" Maximum="10000" Increment="100" FormatString="0" /></Grid>
           </StackPanel>
         </ScrollViewer>
       </Border>
@@ -93,7 +98,7 @@
             <Grid RowDefinitions="Auto,*,Auto,*" RowSpacing="6">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="RivuletEventSource → Listeners" Classes="section" />
-                <TextBlock Grid.Column="1" Text="1,000 ms poll" Classes="mono-xs cyan" />
+                <TextBlock Grid.Column="1" Text="{Binding PollIntervalText}" Classes="mono-xs cyan" />
               </Grid>
               <WrapPanel Grid.Row="1" Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Border Classes="inset" Padding="8,4"><TextBlock Classes="mono-xs" Text="{Binding Started, StringFormat='items-started: {0}'}" controls:Motion.FlashOnChange="True" /></Border>
@@ -110,20 +115,24 @@
                   <TextBlock Grid.Column="2" Text="{Binding SinksText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                 </Grid>
               </Border>
-              <Grid Grid.Row="3" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="10" VerticalAlignment="Center">
-                <Border Classes="inset" Padding="10,7">
-                  <Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="Console" Classes="semibold" FontSize="12" /><TextBlock Text="stdout · 10 s" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel><Ellipse Grid.Column="1" Classes="dot" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center" /></Grid>
-                </Border>
-                <Border Grid.Column="1" Classes="inset" Padding="10,7">
-                  <Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="File" Classes="semibold" FontSize="12" /><TextBlock Text="metrics.log · 142 KB" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel><Ellipse Grid.Column="1" Classes="dot" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center" /></Grid>
-                </Border>
-                <Border Grid.Row="1" Classes="inset" Padding="10,7">
-                  <Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="Structured JSON" Classes="semibold" FontSize="12" /><TextBlock Text="metrics.json · NDJSON" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel><Ellipse Grid.Column="1" Classes="dot" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center" /></Grid>
-                </Border>
-                <Border Grid.Row="1" Grid.Column="1" Classes="inset" Padding="10,7">
-                  <Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="Prometheus" Classes="semibold" FontSize="12" /><TextBlock Text=":9090/metrics" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel><Ellipse Grid.Column="1" Classes="dot" Fill="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" /></Grid>
-                </Border>
-              </Grid>
+              <ItemsControl Grid.Row="3" ItemsSource="{Binding ListenerCards}" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="2" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ListenerCardRow">
+                    <Border Classes="inset" Padding="10,7" Margin="3">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel><TextBlock Text="{Binding Name}" Classes="semibold" FontSize="12" /><TextBlock Text="{Binding Caption}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel>
+                        <Ellipse Grid.Column="1" Classes="dot" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsOn}" VerticalAlignment="Center" />
+                        <Ellipse Grid.Column="1" Classes="dot" Fill="{DynamicResource NeutralBrush}" IsVisible="{Binding IsOff}" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </Grid>
           </Border>
 
@@ -132,22 +141,18 @@
             <Grid RowDefinitions="Auto,*,Auto,Auto">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="RivuletHealthCheck" Classes="section" />
-                <Border Grid.Column="1" Classes="pill health-pill" Classes.pill-error="{Binding IsUnhealthy}" Padding="8,3">
-                  <StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconCheckCircle}" Classes="success-icon" Classes.error-icon="{Binding IsUnhealthy}" Width="11" Height="11" /><TextBlock Text="{Binding HealthText}" FontSize="11" Classes="success-icon" Classes.error-text="{Binding IsUnhealthy}" FontWeight="Medium" /></StackPanel>
+                <Border Grid.Column="1" Classes="pill health-pill" Classes.pill-error="{Binding IsUnhealthy}" Classes.pill-warn="{Binding IsDegraded}" Padding="8,3">
+                  <StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconCheckCircle}" Classes="success-icon" Classes.error-icon="{Binding IsUnhealthy}" Width="11" Height="11" /><TextBlock Text="{Binding HealthText}" FontSize="11" Classes="success-icon" Classes.warn-text="{Binding IsDegraded}" Classes.error-text="{Binding IsUnhealthy}" FontWeight="Medium" /></StackPanel>
                 </Border>
               </Grid>
               <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="10">
                 <StackPanel Spacing="4">
                   <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Error rate" Classes="muted" /><TextBlock Grid.Column="1" Text="{Binding ErrorRateGaugeText}" Classes="mono-xs semibold" /></Grid>
-                  <Border Height="5" CornerRadius="3" Background="{DynamicResource NeutralTintBrush}">
-                    <Border Width="70" Height="5" CornerRadius="3" Background="{DynamicResource SuccessBrush}" HorizontalAlignment="Left" />
-                  </Border>
+                  <ProgressBar Classes="thin" Value="{Binding ErrorRateGaugeValue}" Maximum="{Binding ErrorRateGaugeMax}" />
                 </StackPanel>
                 <StackPanel Spacing="4">
                   <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Failures" Classes="muted" /><TextBlock Grid.Column="1" Text="{Binding FailureGaugeText}" Classes="mono-xs semibold" /></Grid>
-                  <Border Height="5" CornerRadius="3" Background="{DynamicResource NeutralTintBrush}">
-                    <Border Width="8" Height="5" CornerRadius="3" Background="{DynamicResource SuccessBrush}" HorizontalAlignment="Left" />
-                  </Border>
+                  <ProgressBar Classes="thin" Value="{Binding FailureGaugeValue}" Maximum="{Binding FailureGaugeMax}" />
                 </StackPanel>
               </StackPanel>
               <Border Grid.Row="2" Classes="hsep" Margin="0,4,0,10" />
@@ -194,16 +199,7 @@
             <TabItem Header="Code">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
-                  <StackPanel Spacing="1">
-                    <TextBlock Classes="mono-sm"><Run Text="using var builder = new " Foreground="{DynamicResource TextSecondaryBrush}" /><Run Text="DiagnosticsBuilder" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="()" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text=".AddConsoleListener()" Foreground="{DynamicResource SecondaryBrush}" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text=".AddFileListener" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(logPath, maxFileSizeBytes: 10 * 1024 * 1024)" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text=".AddStructuredLogListener" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(&quot;metrics.json&quot;)" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text=".AddPrometheusExporter" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(out var exporter)" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text=".AddMetricsAggregator" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(TimeSpan.FromSeconds(10))" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text=".AddHealthCheck" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(exporter, new RivuletHealthCheckOptions { ErrorRateThreshold = 0.1, FailureCountThreshold = 1000 })" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text=".Build();" /></TextBlock>
-                  </StackPanel>
+                  <TextBlock Classes="mono-sm" Text="{Binding CodeSnippet}" TextWrapping="NoWrap" />
                 </Border>
               </ScrollViewer>
             </TabItem>

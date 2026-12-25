@@ -75,7 +75,7 @@
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <TextBlock Text="COPY stream" Classes="section" VerticalAlignment="Center" />
                 <controls:FlowPulse Width="70" Height="6" Active="{Binding IsFlowing}" Speed="60" Stroke="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
-                <Border Classes="inset" Padding="8,3"><TextBlock Text="Binary &gt; CSV &gt; Text" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Border>
+                <Border Classes="inset" Padding="8,3"><TextBlock Text="{Binding FormatBadge}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Border>
               </StackPanel>
               <TextBlock Grid.Column="2" Text="{Binding ThroughputText}" Classes="value cyan" FontSize="22" />
             </Grid>
@@ -83,19 +83,24 @@
               <Border Classes="inset" Padding="10,8">
                 <Grid RowDefinitions="Auto,*,Auto">
                   <TextBlock Text="Source row stream" Classes="mono-xs semibold" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  <StackPanel Grid.Row="2" Spacing="5">
-                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Chunk #08" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="5,000 rows" Classes="mono-xs cyan" /></Grid></Border>
-                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Chunk #09" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="5,000 rows" Classes="mono-xs cyan" /></Grid></Border>
-                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Chunk #10" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="5,000 rows" Classes="mono-xs cyan" /></Grid></Border>
-                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="Chunk #11" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="1 error" Classes="mono-xs warning" /></Grid></Border>
-                  </StackPanel>
+                  <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding ChunkRows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ProviderBatchRow">
+                          <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5" Margin="0,0,0,5" Classes.worker-fail="{Binding IsFail}">
+                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Label}" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="{Binding StateText}" Classes="mono-xs" Classes.cyan="{Binding IsRun}" Classes.warning="{Binding IsFail}" Classes.success="{Binding IsOk}" Classes.neutral="{Binding IsQueued}" /></Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
                 </Grid>
               </Border>
               <Border Grid.Column="1" Classes="inset cyan-box" Padding="10,8">
                 <Grid RowDefinitions="Auto,*,Auto">
                   <TextBlock Text="{Binding Format, StringFormat='COPY · {0}'}" Classes="mono-xs cyan semibold" />
                   <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="4">
-                    <TextBlock Text="NpgsqlBinaryImporter" Classes="mono-sm semibold" />
+                    <TextBlock Text="{Binding ImporterName}" Classes="mono-sm semibold" />
                     <TextBlock Text="{Binding CopyCommandText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
                   </StackPanel>
                   <Border Grid.Row="2" Background="{DynamicResource SecondaryTintBrush}" CornerRadius="4" Padding="8,5"><TextBlock Text="{Binding ImportersCaption}" Classes="mono-xs cyan" /></Border>
@@ -103,10 +108,10 @@
               </Border>
               <Border Grid.Column="2" Classes="inset" Padding="10,8">
                 <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="public.users" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="{Binding PercentText}" Classes="mono-xs cyan" /></Grid>
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding TargetTable}" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="{Binding PercentText}" Classes="mono-xs cyan" /></Grid>
                   <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="4">
                     <TextBlock Text="{Binding CommittedRows}" Classes="value" FontSize="26" />
-                    <TextBlock Text="of 100,000 rows loaded" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding TotalRowsText, StringFormat='of {0} rows loaded'}" Classes="muted" TextWrapping="Wrap" />
                   </StackPanel>
                   <ProgressBar Grid.Row="2" Value="{Binding Percent}" Maximum="100" />
                 </Grid>
@@ -132,31 +137,40 @@
               </Grid>
             </TabItem>
             <TabItem Header="Batches">
-              <StackPanel Margin="14,8" Spacing="4">
-                <Grid ColumnDefinitions="120,130,130,150,130"><TextBlock Text="Chunk" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Rows" Classes="muted" FontSize="11" /><TextBlock Grid.Column="3" Text="Elapsed" Classes="muted" FontSize="11" /><TextBlock Grid.Column="4" Text="State" Classes="muted" FontSize="11" /></Grid>
-                <Grid ColumnDefinitions="120,130,130,150,130"><TextBlock Text="#08" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="COPY" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="5,000" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="97 ms" Classes="mono-sm" /><TextBlock Grid.Column="4" Text="Committed" Classes="mono-sm success" /></Grid>
-                <Grid ColumnDefinitions="120,130,130,150,130"><TextBlock Text="#09" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="COPY" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="5,000" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="running" Classes="mono-sm" /><TextBlock Grid.Column="4" Text="Streaming" Classes="mono-sm cyan" /></Grid>
-                <Grid ColumnDefinitions="120,130,130,150,130"><TextBlock Text="#11" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="COPY" Classes="mono-sm" /><TextBlock Grid.Column="2" Text="5,000" Classes="mono-sm" /><TextBlock Grid.Column="3" Text="84 ms" Classes="mono-sm" /><TextBlock Grid.Column="4" Text="Failed" Classes="mono-sm error" /></Grid>
-              </StackPanel>
+              <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="120,130,130,150,130" Margin="14,8,14,4"><TextBlock Text="Chunk" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Mode" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Rows" Classes="muted" FontSize="11" /><TextBlock Grid.Column="3" Text="Elapsed" Classes="muted" FontSize="11" /><TextBlock Grid.Column="4" Text="State" Classes="muted" FontSize="11" /></Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding BatchRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ProviderBatchRow">
+                        <Grid ColumnDefinitions="120,130,130,150,130" Margin="14,2">
+                          <TextBlock Text="{Binding Label}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="1" Text="{Binding TypeText}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="2" Text="{Binding RowsText}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="3" Text="{Binding ElapsedText}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="4" Text="{Binding StateText}" Classes="mono-sm" Classes.success="{Binding IsOk}" Classes.cyan="{Binding IsRun}" Classes.error="{Binding IsFail}" Classes.neutral="{Binding IsQueued}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
             </TabItem>
             <TabItem Header="Format">
-              <StackPanel Margin="14,8" Spacing="6">
-                <Grid ColumnDefinitions="120,180,*"><TextBlock Text="Binary" Classes="mono-sm cyan semibold" /><TextBlock Grid.Column="1" Text="NpgsqlBeginBinaryImport" Classes="mono-xs" /><TextBlock Grid.Column="2" Text="Fastest · lowest memory" Classes="mono-xs success" /></Grid>
-                <Grid ColumnDefinitions="120,180,*"><TextBlock Text="CSV" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="NpgsqlBeginTextImport" Classes="mono-xs" /><TextBlock Grid.Column="2" Text="Supports header + delimiter" Classes="mono-xs" /></Grid>
-                <Grid ColumnDefinitions="120,180,*"><TextBlock Text="Text" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="COPY FROM STDIN" Classes="mono-xs" /><TextBlock Grid.Column="2" Text="Simple tab-delimited stream" Classes="mono-xs" /></Grid>
-              </StackPanel>
+              <ItemsControl ItemsSource="{Binding FormatRows}" Margin="14,8">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FormatOptionRow">
+                    <Border Classes="inset" Classes.stage-selected="{Binding IsCurrent}" Padding="10,6" Margin="0,0,0,5">
+                      <Grid ColumnDefinitions="120,200,*"><TextBlock Text="{Binding Name}" Classes="mono-sm cyan semibold" /><TextBlock Grid.Column="1" Text="{Binding Api}" Classes="mono-xs" /><TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </TabItem>
             <TabItem Header="Code">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
-                  <StackPanel Spacing="1">
-                    <TextBlock Classes="mono-sm"><Run Text="var options = new PostgreSqlCopyOptions" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text="{}{" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text="Format" Foreground="{DynamicResource SecondaryBrush}" /><Run Text=" = CopyFormat.Binary, BatchSize = 5000, Columns = [&quot;id&quot;, &quot;name&quot;, &quot;email&quot;]," /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text="ParallelOptions" Foreground="{DynamicResource SecondaryBrush}" /><Run Text=" = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 4, ErrorMode = ErrorMode.CollectAndContinue }" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="8,0,0,0"><Run Text="};" /></TextBlock>
-                    <TextBlock Classes="mono-sm"><Run Text="await batches.BulkInsertUsingCopyAsync" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(connection, &quot;users&quot;, options, ct);" /></TextBlock>
-                  </StackPanel>
+                  <TextBlock Classes="mono-sm" Text="{Binding CodeSnippet}" TextWrapping="NoWrap" />
                 </Border>
               </ScrollViewer>
             </TabItem>

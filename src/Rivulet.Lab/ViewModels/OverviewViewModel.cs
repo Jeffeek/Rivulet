@@ -1,21 +1,20 @@
+using System.Globalization;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using Rivulet.Core;
 using Rivulet.Lab.Models;
 
 namespace Rivulet.Lab.ViewModels;
 
 public sealed class OverviewRow
 {
-    public OverviewRow(PackageInfo info, string rightText, Action<string> navigate)
+    public OverviewRow(PackageInfo info, Action<string> navigate)
     {
         Info = info;
-        RightText = rightText;
         Command = new RelayCommand(() => navigate(info.Key));
     }
 
     public PackageInfo Info { get; }
-    public string RightText { get; }
-    public bool HasRightText => !string.IsNullOrEmpty(RightText);
     public ICommand Command { get; }
 }
 
@@ -31,34 +30,46 @@ public sealed class OverviewViewModel
     public OverviewViewModel(Action<string> navigate)
     {
         OpenCoreCommand = new RelayCommand(() => navigate("Core"));
-        DataIo = new OverviewGroup("DATA & I/O", "3 packages",
-        [
-            new OverviewRow(PackageCatalog.Find("Csv")!, "3 presets", navigate),
-            new OverviewRow(PackageCatalog.Find("Http")!, "4 presets", navigate),
-            new OverviewRow(PackageCatalog.Find("IO")!, "3 presets", navigate)
-        ]);
-        Databases = new OverviewGroup("DATABASES", "4 packages",
-        [
-            new OverviewRow(PackageCatalog.Find("Sql")!, "", navigate),
-            new OverviewRow(PackageCatalog.Find("SqlServer")!, "", navigate),
-            new OverviewRow(PackageCatalog.Find("PostgreSql")!, "", navigate),
-            new OverviewRow(PackageCatalog.Find("MySql")!, "", navigate)
-        ]);
-        Composition = new OverviewGroup("COMPOSITION, OBSERVABILITY & RUNTIME", "6 packages",
-        [
-            new OverviewRow(PackageCatalog.Find("Pipeline")!, "", navigate),
-            new OverviewRow(PackageCatalog.Find("Polly")!, "", navigate),
-            new OverviewRow(PackageCatalog.Find("Diagnostics")!, "", navigate),
-            new OverviewRow(PackageCatalog.Find("OpenTelemetry")!, "", navigate),
-            new OverviewRow(PackageCatalog.Find("Hosting")!, "", navigate),
-            new OverviewRow(PackageCatalog.Find("Testing")!, "", navigate)
-        ]);
+        DataIo = CreateGroup("Data & I/O", navigate);
+        Databases = CreateGroup("Databases", navigate);
+        Composition = CreateGroup("Composition", navigate);
+        Observability = CreateGroup("Observability", navigate);
+        Runtime = CreateGroup("Runtime", navigate);
+
+        var defaults = new ParallelOptionsRivulet();
+        DefaultMaxDegreeText = defaults.MaxDegreeOfParallelism.ToString(CultureInfo.InvariantCulture);
+        DefaultChannelCapacityText = defaults.ChannelCapacity.ToString(CultureInfo.InvariantCulture);
+        DefaultErrorModeText = defaults.ErrorMode.ToString();
     }
 
     public ICommand OpenCoreCommand { get; }
     public OverviewGroup DataIo { get; }
     public OverviewGroup Databases { get; }
     public OverviewGroup Composition { get; }
-    public IReadOnlyList<string> CorePresets { get; } = ["Retry storm (120 items)", "AIMD (1-16 workers)", "Circuit breaker"];
-    public IReadOnlyList<string> CoreScenarioChips { get; } = ["Retry storm (120 items)", "AIMD (1-16 workers)", "Circuit breaker"];
+    public OverviewGroup Observability { get; }
+    public OverviewGroup Runtime { get; }
+
+    public PackageInfo Core => PackageCatalog.Core;
+    public IReadOnlyList<string> CoreScenarioChips => PackageCatalog.CoreScenarios;
+
+    public string PackageCountText => CountText(PackageCatalog.All.Count, "package");
+    public string ScenarioCountText => CountText(PackageCatalog.CoreScenarios.Count, "scenario");
+    public string FrameworksText => PackageCatalog.SupportedFrameworksText;
+    public string IntroText => string.Create(
+        CultureInfo.InvariantCulture,
+        $"Inspect bounded concurrency, retry backoff, circuit breaking, and backpressure across Rivulet {PackageCatalog.VersionLabel}.");
+
+    public string DefaultMaxDegreeText { get; }
+    public string DefaultChannelCapacityText { get; }
+    public string DefaultErrorModeText { get; }
+
+    private static OverviewGroup CreateGroup(string name, Action<string> navigate)
+    {
+        var group = PackageCatalog.Groups.FirstOrDefault(g => string.Equals(g.Name, name, StringComparison.Ordinal));
+        var rows = group?.Packages.Select(p => new OverviewRow(p, navigate)).ToList() ?? [];
+        return new OverviewGroup(name.ToUpperInvariant(), CountText(rows.Count, "package"), rows);
+    }
+
+    private static string CountText(int count, string noun) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count} {noun}{(count == 1 ? "" : "s")}");
 }

@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Reflection;
+using Rivulet.Core;
+
 namespace Rivulet.Lab.Models;
 
 public sealed record PackageInfo(
@@ -7,6 +11,8 @@ public sealed record PackageInfo(
     string PackageName,
     string Description,
     string Group);
+
+public sealed record PackageGroup(string Name, IReadOnlyList<PackageInfo> Packages);
 
 public static class PackageCatalog
 {
@@ -59,6 +65,50 @@ public static class PackageCatalog
             "Runtime")
     ];
 
+    /// <summary>Non-featured packages grouped in catalog order (Core is presented separately).</summary>
+    public static readonly IReadOnlyList<PackageGroup> Groups =
+        All.Where(p => !string.Equals(p.Key, Core.Key, StringComparison.Ordinal))
+            .GroupBy(p => p.Group)
+            .Select(g => new PackageGroup(g.Key, g.ToList()))
+            .ToList();
+
+    public static readonly IReadOnlyList<string> SupportedFrameworks = ["net10.0", "net11.0"];
+
+    public static string SupportedFrameworksText => string.Join(" / ", SupportedFrameworks);
+
+    /// <summary>Scenario names exercised by the featured Core workbench.</summary>
+    public static readonly IReadOnlyList<string> CoreScenarios =
+    [
+        "Retry storm",
+        "Basic parallel map",
+        "Rate limit (token bucket)",
+        "Circuit breaker",
+        "Adaptive concurrency (AIMD)",
+        "Streaming backpressure",
+        "Ordered output",
+        "Error modes & fallback"
+    ];
+
+    public static string Version { get; } = ReadVersion();
+
+    public static string VersionLabel => "v" + Version;
+
     public static PackageInfo? Find(string key) =>
         All.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase));
+
+    private static string ReadVersion()
+    {
+        var assembly = typeof(ParallelOptionsRivulet).Assembly;
+        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(informational))
+        {
+            var metadata = informational.IndexOf('+');
+            return metadata >= 0 ? informational[..metadata] : informational;
+        }
+
+        var version = assembly.GetName().Version;
+        return version is null
+            ? "0.0.0"
+            : string.Create(CultureInfo.InvariantCulture, $"{version.Major}.{version.Minor}.{version.Build}");
+    }
 }

@@ -15,12 +15,8 @@ public partial class App : Application
         AppearanceService.Instance.Apply();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-        {
-            var window = new Views.MainWindow();
-            AppearanceService.Instance.Changed += window.ApplyAppearance;
-            desktop.MainWindow = window;
-            desktop.ShutdownRequested += (_, _) => window.Deactivate();
-        }
+            desktop.MainWindow = new Views.MainWindow();
+
         base.OnFrameworkInitializationCompleted();
     }
 }

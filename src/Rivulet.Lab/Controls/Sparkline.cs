@@ -21,11 +21,19 @@ public sealed class Sparkline : Control
     private readonly DispatcherTimer _timer;
     private double _reveal = 1;
     private long _startMs;
+    private bool _attached;
 
     public Sparkline()
     {
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) => OnFrame());
         _timer.Stop();
+        AttachedToVisualTree += (_, _) => _attached = true;
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _attached = false;
+            _reveal = 1;
+            _timer.Stop();
+        };
     }
 
     public IReadOnlyList<double>? Values
@@ -55,7 +63,7 @@ public sealed class Sparkline : Control
     {
         base.OnPropertyChanged(change);
         if (change.Property != ValuesProperty) return;
-        if (!MotionService.Enabled)
+        if (!MotionService.Enabled || !_attached)
         {
             _reveal = 1;
             _timer.Stop();
@@ -87,8 +95,15 @@ public sealed class Sparkline : Control
         if (Baseline is not null)
             context.DrawLine(new Pen(Baseline, 1), new Point(0, h - 0.5), new Point(w, h - 0.5));
 
-        var min = values.Min();
-        var max = values.Max();
+        var min = values[0];
+        var max = min;
+        for (var i = 1; i < values.Count; i++)
+        {
+            var v = values[i];
+            if (v < min) min = v;
+            else if (v > max) max = v;
+        }
+
         var range = max - min;
         if (range < 1e-6) range = 1;
         var pad = 3.0;

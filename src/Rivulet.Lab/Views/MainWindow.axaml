@@ -9,6 +9,10 @@
         MinWidth="1220" MinHeight="760"
         WindowStartupLocation="CenterScreen">
   <Window.Resources>
+    <DataTemplate x:Key="NavHeaderTemplate" x:DataType="vm:NavHeaderViewModel">
+      <TextBlock Text="{Binding Title}" Classes="eyebrow" Margin="12,14,0,6" FontSize="10" />
+    </DataTemplate>
+
     <DataTemplate x:Key="NavItemTemplate" x:DataType="vm:NavItemViewModel">
       <Button Classes="nav" Classes.selected="{Binding IsSelected}" Command="{Binding Command}" Margin="0,1" Padding="0">
         <Grid ColumnDefinitions="3,26,*">
@@ -26,6 +30,20 @@
         </Grid>
       </Button>
     </DataTemplate>
+
+    <DataTemplate x:Key="JumpItemTemplate" x:DataType="vm:NavItemViewModel">
+      <Grid ColumnDefinitions="22,*,Auto" ColumnSpacing="8">
+        <Grid Width="18" Height="18" VerticalAlignment="Center" HorizontalAlignment="Left">
+          <controls:VectorIcon Package="{Binding PackageKey}" Size="16" Width="18" Height="18"
+                               IsVisible="{Binding HasPackage}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <PathIcon Data="{Binding FallbackIcon}" Width="14" Height="14"
+                    IsVisible="{Binding HasFallback}" Foreground="{DynamicResource TextSecondaryBrush}"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Grid>
+        <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding Key}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+      </Grid>
+    </DataTemplate>
   </Window.Resources>
 
   <Grid ColumnDefinitions="220,*">
@@ -42,30 +60,7 @@
         </Grid>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <ItemsControl ItemsSource="{Binding NavEntries}" Margin="10,0,10,8">
-            <ItemsControl.DataTemplates>
-              <DataTemplate DataType="vm:NavHeaderViewModel">
-                <TextBlock Text="{Binding Title}" Classes="eyebrow" Margin="12,14,0,6" FontSize="10" />
-              </DataTemplate>
-              <DataTemplate DataType="vm:NavItemViewModel" x:DataType="vm:NavItemViewModel">
-                <Button Classes="nav" Classes.selected="{Binding IsSelected}" Command="{Binding Command}" Margin="0,1" Padding="0">
-                  <Grid ColumnDefinitions="3,26,*">
-                    <Border Width="3" Height="18" CornerRadius="2" Background="{DynamicResource SecondaryBrush}" Classes="nav-indicator"
-                            IsVisible="{Binding IsSelected}" HorizontalAlignment="Left" VerticalAlignment="Center" />
-                    <Grid Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center" HorizontalAlignment="Left">
-                      <controls:VectorIcon Package="{Binding PackageKey}" Size="18" Width="20" Height="20"
-                                           IsVisible="{Binding HasPackage}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                      <PathIcon Data="{Binding FallbackIcon}" Width="16" Height="16"
-                                IsVisible="{Binding HasFallback}" Foreground="{DynamicResource TextSecondaryBrush}"
-                                HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Grid>
-                    <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="13" Margin="8,0,0,0"
-                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                  </Grid>
-                </Button>
-              </DataTemplate>
-            </ItemsControl.DataTemplates>
-          </ItemsControl>
+          <ItemsControl x:Name="NavItems" ItemsSource="{Binding NavEntries}" Margin="10,0,10,8" />
         </ScrollViewer>
 
         <Border Grid.Row="2" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="10,10">
@@ -76,5 +71,19 @@
 
     <!-- Page content -->
     <ContentControl x:Name="PageHost" Grid.Column="1" Content="{Binding CurrentPage}" />
+
+    <!-- Ctrl+P jump palette -->
+    <Border x:Name="JumpOverlay" Grid.ColumnSpan="2" IsVisible="False" Background="{DynamicResource OverlayBrush}">
+      <Border Classes="card" Width="460" MaxHeight="470" Margin="0,110,0,0" Padding="14"
+              HorizontalAlignment="Center" VerticalAlignment="Top">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
+          <TextBox x:Name="JumpFilter" PlaceholderText="Jump to a screen…" />
+          <TextBlock Grid.Row="1" Text="Type to filter · Up/Down select · Enter open · Esc close"
+                     Classes="muted" FontSize="11" />
+          <ListBox Grid.Row="2" x:Name="JumpList" Classes="jump" Background="Transparent" BorderThickness="0"
+                   MaxHeight="340" ItemTemplate="{StaticResource JumpItemTemplate}" />
+        </Grid>
+      </Border>
+    </Border>
   </Grid>
 </Window>

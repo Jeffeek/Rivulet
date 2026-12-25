@@ -23,7 +23,7 @@
         <StackPanel Grid.Column="1" Margin="14,10" Spacing="3">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="Throughput" Classes="muted" />
-            <TextBlock Grid.Column="1" Text="ParseContent cap" Classes="mono-xs warning" />
+            <TextBlock Grid.Column="1" Text="{Binding BottleneckCaption}" Classes="mono-xs warning" />
           </Grid>
           <TextBlock Text="{Binding ThroughputText}" Classes="value" FontSize="20" VerticalAlignment="Bottom" />
         </StackPanel>
@@ -35,14 +35,14 @@
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
             <TextBlock Text="{Binding BatchesText}" Classes="value" FontSize="20" />
-            <TextBlock Text="row batches · size 5" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+            <TextBlock Text="{Binding BatchDetailText}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
           </StackPanel>
         </StackPanel>
         <Border Grid.Column="3" Classes="vsep" Margin="0,12" />
         <StackPanel Grid.Column="3" Margin="14,10" Spacing="3">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="Errors" Classes="muted" />
-            <TextBlock Grid.Column="1" Text="Stage 1, 2" Classes="mono-xs warning" />
+            <TextBlock Grid.Column="1" Text="{Binding ErrorStagesText}" Classes="mono-xs warning" />
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
             <TextBlock Text="{Binding Errors}" Classes="value error" />
@@ -97,7 +97,7 @@
                           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" />
                           <StackPanel Orientation="Horizontal" Spacing="4">
                             <TextBlock Text="{Binding TypeLabel}" Classes="mono-xs cyan" />
-                            <TextBlock Text="· size 5" Classes="mono-xs warning" IsVisible="{Binding IsBatch}" />
+                            <TextBlock Text="{Binding Extra}" Classes="mono-xs warning" IsVisible="{Binding IsBatch}" />
                             <TextBlock Text="· Bottleneck" Classes="mono-xs warning" IsVisible="{Binding IsBottleneck}" />
                           </StackPanel>
                         </StackPanel>
@@ -111,7 +111,7 @@
             <Border Classes="hsep" />
             <Button Classes="configRow" Command="{Binding ToggleResilienceCommand}">
               <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                <TextBlock Text="Pipeline-wide resilience" FontWeight="SemiBold" FontSize="12" />
+                <TextBlock Text="Resilience" FontWeight="SemiBold" FontSize="12" />
                 <TextBlock Grid.Column="1" Text="{Binding ResilienceSummary}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
                 <PathIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}" />
               </Grid>
@@ -134,7 +134,7 @@
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <TextBlock Text="Stage flow" Classes="section" />
-                <TextBlock Text="ResilientPipeline · 240 items" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding StageFlowCaption}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
                 <StackPanel Orientation="Horizontal" Spacing="4"><Ellipse Classes="dot" Fill="{DynamicResource SecondaryBrush}" /><TextBlock Text="Active" Classes="tiny" /></StackPanel>
@@ -143,95 +143,41 @@
               </StackPanel>
             </Grid>
 
-            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
-              <!-- FetchUrls -->
-              <Border Classes="inset" Width="128" Padding="10,8" VerticalAlignment="Center">
-                <StackPanel Spacing="5">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="SelectParallel" Classes="mono-xs cyan" />
-                    <TextBlock Grid.Column="1" Text="8" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  </Grid>
-                  <TextBlock Text="FetchUrls" FontWeight="SemiBold" FontSize="13" />
-                  <TextBlock Text="workers" Classes="muted" FontSize="11" Margin="0,-4,0,0" />
-                  <StackPanel Orientation="Horizontal" Spacing="3">
-                    <Ellipse Classes="dot" Fill="{DynamicResource SecondaryBrush}" /><Ellipse Classes="dot" Fill="{DynamicResource SecondaryBrush}" /><Ellipse Classes="dot" Fill="{DynamicResource SecondaryBrush}" /><Ellipse Classes="dot" Fill="{DynamicResource SecondaryBrush}" /><Ellipse Classes="dot" Fill="{DynamicResource SecondaryBrush}" /><Ellipse Classes="dot" Stroke="{DynamicResource NeutralBrush}" StrokeThickness="1" /><Ellipse Classes="dot" Stroke="{DynamicResource NeutralBrush}" StrokeThickness="1" />
+            <ScrollViewer Grid.Row="1" x:Name="StageFlowScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="StageFlowItems" ItemsSource="{Binding Stages}" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="2" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="models:StageItem">
+                  <StackPanel Orientation="Horizontal" Spacing="2">
+                    <Border Classes="inset" Classes.stage-selected="{Binding IsSelected}" Classes.stage-bottleneck="{Binding IsBottleneck}" Width="172" Padding="10,8" VerticalAlignment="Center">
+                      <StackPanel Spacing="5">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding TypeLabel}" Classes="mono-xs cyan" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Text="{Binding ConcurrencyText}" Classes="mono-xs warning" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                        <ProgressBar Classes="thin" Value="{Binding Utilization}" Maximum="100" />
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding ThroughputText}" Classes="mono-sm semibold cyan" />
+                          <TextBlock Grid.Column="1" Text="{Binding InOutText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Grid>
+                        <TextBlock Text="{Binding BatchFormingText}" Classes="mono-xs cyan" IsVisible="{Binding ShowBatchForming}" />
+                      </StackPanel>
+                    </Border>
+                    <StackPanel Width="34" VerticalAlignment="Center" Spacing="2" IsVisible="{Binding IsNotLast}">
+                      <TextBlock Text="{Binding BufferAfterText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                      <PathIcon Data="{StaticResource IconArrowRight}" Width="16" Height="16" Foreground="{DynamicResource SecondaryBrush}" HorizontalAlignment="Center" />
+                      <controls:FlowPulse Width="34" Height="6" Active="{Binding IsActive}" Speed="{Binding Throughput}" Stroke="{DynamicResource SecondaryBrush}" />
+                    </StackPanel>
                   </StackPanel>
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="72/s" Classes="mono-sm semibold cyan" />
-                    <TextBlock Grid.Column="1" Text="In 240 · Out 198" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  </Grid>
-                </StackPanel>
-              </Border>
-              <StackPanel Width="32" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="2">
-                <TextBlock Text="8 / 100" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
-                <PathIcon Data="{StaticResource IconArrowRight}" Width="16" Height="16" Foreground="{DynamicResource SecondaryBrush}" HorizontalAlignment="Center" />
-                <controls:FlowPulse Width="28" Height="6" Active="{Binding IsFlowing}" Speed="{Binding Throughput}" Stroke="{DynamicResource SecondaryBrush}" />
-              </StackPanel>
-              <!-- ParseContent selected -->
-              <Border Classes="inset stage-selected stage-bottleneck" Width="182" Padding="10,8" VerticalAlignment="Center">
-                <StackPanel Spacing="5">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="SelectParallel" Classes="mono-xs cyan" />
-                    <TextBlock Grid.Column="1" Text="Bottleneck" Classes="mono-xs warning" />
-                  </Grid>
-                  <TextBlock Text="ParseContent" FontWeight="SemiBold" FontSize="13" />
-                  <TextBlock Text="4 workers" Classes="muted" FontSize="11" Margin="0,-4,0,0" />
-                  <StackPanel Orientation="Horizontal" Spacing="3">
-                    <Ellipse Classes="dot" Fill="{DynamicResource WarningBrush}" /><Ellipse Classes="dot" Fill="{DynamicResource WarningBrush}" /><Ellipse Classes="dot" Fill="{DynamicResource WarningBrush}" /><Ellipse Classes="dot" Fill="{DynamicResource WarningBrush}" />
-                  </StackPanel>
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="64/s" Classes="mono-sm semibold warning" />
-                    <TextBlock Grid.Column="1" Text="In 190 · Out 168" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  </Grid>
-                </StackPanel>
-              </Border>
-              <!-- Buffer -->
-              <StackPanel Width="112" VerticalAlignment="Center" Spacing="4" Margin="2,0">
-                <Border Classes="amber-box" Padding="6,5">
-                  <TextBlock Text="{Binding BufferText}" Classes="mono-xs warning" HorizontalAlignment="Center" TextAlignment="Center" />
-                </Border>
-                <PathIcon Data="{StaticResource IconArrowRight}" Width="16" Height="16" Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" />
-                <controls:FlowPulse Width="100" Height="6" Active="{Binding IsFlowing}" Speed="{Binding Throughput}" Stroke="{DynamicResource WarningBrush}" />
-              </StackPanel>
-              <!-- Batch -->
-              <Border Classes="inset" Width="102" Padding="9,8" VerticalAlignment="Center">
-                <StackPanel Spacing="4">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="Batch" Classes="mono-xs cyan" />
-                    <TextBlock Grid.Column="1" Text="5" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  </Grid>
-                  <TextBlock Text="Batch" FontWeight="SemiBold" FontSize="13" />
-                  <TextBlock Text="size 5 · forming" Classes="muted" FontSize="11" />
-                  <TextBlock Text="#32 (3/5)" Classes="mono-xs cyan" />
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="In" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="168" Classes="mono-xs" /></Grid>
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Out" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="31" Classes="mono-xs" /></Grid>
-                  <TextBlock Text="12.8/s" Classes="mono-sm semibold cyan" />
-                </StackPanel>
-              </Border>
-              <StackPanel Width="32" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="2">
-                <TextBlock Text="4 / 50" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
-                <PathIcon Data="{StaticResource IconArrowRight}" Width="16" Height="16" Foreground="{DynamicResource SecondaryBrush}" HorizontalAlignment="Center" />
-                <controls:FlowPulse Width="28" Height="6" Active="{Binding IsFlowing}" Speed="{Binding Throughput}" Stroke="{DynamicResource SecondaryBrush}" />
-              </StackPanel>
-              <!-- SaveBatch -->
-              <Border Classes="inset" Width="132" Padding="10,8" VerticalAlignment="Center">
-                <StackPanel Spacing="5">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="SelectParallel" Classes="mono-xs cyan" />
-                    <TextBlock Grid.Column="1" Text="2" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  </Grid>
-                  <TextBlock Text="SaveBatch" FontWeight="SemiBold" FontSize="13" />
-                  <TextBlock Text="workers" Classes="muted" FontSize="11" Margin="0,-4,0,0" />
-                  <StackPanel Orientation="Horizontal" Spacing="3">
-                    <Ellipse Classes="dot" Fill="{DynamicResource SecondaryBrush}" /><Ellipse Classes="dot" Fill="{DynamicResource SecondaryBrush}" />
-                  </StackPanel>
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="12.4/s" Classes="mono-sm semibold cyan" />
-                    <TextBlock Grid.Column="1" Text="In 31 · Out 156" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
-                  </Grid>
-                </StackPanel>
-              </Border>
-            </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            </ScrollViewer>
 
             <!-- Selected stage strip -->
             <Border Grid.Row="2" Classes="inset indigo-box" Padding="10,8">
@@ -248,8 +194,8 @@
                   <TextBlock Text="{Binding SelectedStageP95}" Classes="mono-xs warning" />
                 </StackPanel>
                 <StackPanel Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right">
-                  <TextBlock Text="ChannelBoundedCapacity: 100 ·" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" />
-                  <TextBlock Text="Backpressure active" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                  <TextBlock Text="{Binding SelectedStageBufferCapacityText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                  <TextBlock Text="{Binding SelectedStageBackpressureText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" />
                 </StackPanel>
               </Grid>
             </Border>
@@ -310,37 +256,22 @@
               </ItemsControl>
             </TabItem>
             <TabItem Header="Buffers">
-              <StackPanel Margin="14,10" Spacing="8">
-                <Grid ColumnDefinitions="160,*,80" ColumnSpacing="10">
-                  <TextBlock Text="FetchUrls → ParseContent" Classes="mono-sm" />
-                  <ProgressBar Grid.Column="1" Value="8" Maximum="100" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="2" Text="8 / 100" Classes="mono-xs" />
-                </Grid>
-                <Grid ColumnDefinitions="160,*,80" ColumnSpacing="10">
-                  <TextBlock Text="ParseContent → Batch" Classes="mono-sm warning" />
-                  <ProgressBar Grid.Column="1" Value="22" Maximum="100" Classes="amber" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="2" Text="22 / 100" Classes="mono-xs warning" />
-                </Grid>
-                <Grid ColumnDefinitions="160,*,80" ColumnSpacing="10">
-                  <TextBlock Text="Batch → SaveBatch" Classes="mono-sm" />
-                  <ProgressBar Grid.Column="1" Value="4" Maximum="50" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="2" Text="4 / 50" Classes="mono-xs" />
-                </Grid>
-              </StackPanel>
+              <ItemsControl ItemsSource="{Binding BufferRows}" Margin="14,10">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:PipelineBufferRow">
+                    <Grid ColumnDefinitions="180,*,80" ColumnSpacing="10" Margin="0,3">
+                      <TextBlock Text="{Binding Edge}" Classes="mono-sm" />
+                      <ProgressBar Grid.Column="1" Value="{Binding Buffered}" Maximum="{Binding Capacity}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding Text}" Classes="mono-xs" HorizontalAlignment="Right" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </TabItem>
             <TabItem Header="Code">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
-                  <StackPanel Spacing="1">
-                    <TextBlock Classes="mono-sm"><Run Text="var pipeline = PipelineBuilder.Create&lt;string&gt;(new PipelineOptions { Name = " Foreground="{DynamicResource TextSecondaryBrush}" /><Run Text="&quot;ResilientPipeline&quot;" Foreground="{DynamicResource SuccessBrush}" /><Run Text=" })" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text=".SelectParallel" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(FetchUrlAsync, new StageOptions { ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 8 } })" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text=".SelectParallel" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(ParseContentAsync, new StageOptions { ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 4 } })" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text=".Batch" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(5)" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text=".SelectParallel" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(SaveBatchAsync, new StageOptions { ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 2 } })" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text=".WithRetries" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(2)" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="16,0,0,0"><Run Text=".Build();" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="0,2,0,0"><Run Text="await pipeline.ExecuteAsync(items, ct);" /></TextBlock>
-                  </StackPanel>
+                  <TextBlock Classes="mono-sm" Text="{Binding CodeSnippet}" TextWrapping="NoWrap" />
                 </Border>
               </ScrollViewer>
             </TabItem>

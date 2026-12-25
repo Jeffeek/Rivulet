@@ -9,7 +9,6 @@
         <BrushTransition Property="Background" Duration="0:0:0.14" Easing="CubicEaseOut" />
         <BrushTransition Property="BorderBrush" Duration="0:0:0.14" Easing="CubicEaseOut" />
         <BrushTransition Property="Foreground" Duration="0:0:0.14" Easing="CubicEaseOut" />
-        <DoubleTransition Property="Opacity" Duration="0:0:0.14" Easing="CubicEaseOut" />
         <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" Easing="CubicEaseOut" />
       </Transitions>
     </Setter>
@@ -34,7 +33,6 @@
       <Transitions>
         <BrushTransition Property="Background" Duration="0:0:0.16" Easing="CubicEaseOut" />
         <BrushTransition Property="BorderBrush" Duration="0:0:0.16" Easing="CubicEaseOut" />
-        <DoubleTransition Property="Opacity" Duration="0:0:0.16" Easing="CubicEaseOut" />
         <CornerRadiusTransition Property="CornerRadius" Duration="0:0:0.16" Easing="CubicEaseOut" />
       </Transitions>
     </Setter>
@@ -44,7 +42,6 @@
     <Setter Property="Transitions">
       <Transitions>
         <BrushTransition Property="Foreground" Duration="0:0:0.16" Easing="CubicEaseOut" />
-        <DoubleTransition Property="Opacity" Duration="0:0:0.16" Easing="CubicEaseOut" />
       </Transitions>
     </Setter>
   </Style>
@@ -86,15 +83,7 @@
     </Style.Animations>
   </Style>
 
-  <Style Selector="Window.motion Border.worker-warn">
-    <Style.Animations>
-      <Animation Duration="0:0:0.32" Easing="CubicEaseOut" FillMode="Forward">
-        <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.55" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
-      </Animation>
-    </Style.Animations>
-  </Style>
-  <Style Selector="Window.motion Border.worker-fail">
+  <Style Selector="Window.motion Border.worker-warn, Window.motion Border.worker-fail">
     <Style.Animations>
       <Animation Duration="0:0:0.32" Easing="CubicEaseOut" FillMode="Forward">
         <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.55" /></KeyFrame>

@@ -5,6 +5,10 @@
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
              x:Class="Rivulet.Lab.Views.HostingView"
              x:DataType="vm:HostingViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.h-degraded"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+    <Style Selector="Border.pill-warn"><Setter Property="Background" Value="{DynamicResource WarningTintBrush}" /></Style>
+  </UserControl.Styles>
   <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
     <views:WorkbenchHeader />
 
@@ -27,7 +31,7 @@
         <Border Grid.Column="3" Classes="vsep" Margin="0,12" />
         <StackPanel Grid.Column="3" Margin="14,10" Spacing="3">
           <TextBlock Text="Health (/health)" Classes="muted" />
-          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom"><TextBlock Text="{Binding HealthText}" Classes="value success" FontSize="20" /><TextBlock Text="{Binding HealthErrorRateText}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" /></StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom"><TextBlock Text="{Binding HealthText}" Classes="value success" Classes.warning="{Binding IsDegraded}" Classes.error="{Binding IsUnhealthy}" FontSize="20" /><TextBlock Text="{Binding HealthErrorRateText}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" /></StackPanel>
         </StackPanel>
       </Grid>
     </Border>
@@ -62,21 +66,20 @@
       <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="14">
         <Border Classes="card" Padding="16,12">
           <Grid RowDefinitions="Auto,*" RowSpacing="10">
-            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Host &amp; configuration" Classes="section" /><TextBlock Grid.Column="1" Text="IHostApplicationLifetime · GracefulShutdownTimeout 30 s" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Host &amp; configuration" Classes="section" /><TextBlock Grid.Column="1" Text="{Binding HeaderLifecycleCaption}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
             <Grid Grid.Row="1" ColumnDefinitions="1*,1.15*,*" ColumnSpacing="10">
               <!-- Lifecycle -->
               <Border Classes="inset" Padding="10,8">
                 <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
                   <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Lifecycle" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="{Binding UptimeText}" Classes="mono-xs cyan" /></Grid>
                   <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" Margin="0,6,0,0">
-                    <Border Classes="badge" Background="{DynamicResource SurfaceBrush}" Padding="8,4"><TextBlock Text="Starting" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Border>
-                    <Border Classes="badge" Classes.cyan-box="{Binding IsHostRunning}" BorderThickness="1" Padding="8,4"><TextBlock Text="Running" Classes="mono-xs" FontWeight="SemiBold" /></Border>
-                    <Border Classes="badge" Background="{DynamicResource SurfaceBrush}" Padding="8,4"><TextBlock Text="Stopping" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Border>
+                    <Border Classes="badge" Background="{DynamicResource SurfaceBrush}" Padding="8,4" Classes.cyan-box="{Binding IsHostStopped}" BorderThickness="1"><TextBlock Text="Stopped" Classes="mono-xs" FontWeight="SemiBold" /></Border>
+                    <Border Classes="badge" Background="{DynamicResource SurfaceBrush}" Padding="8,4" Classes.cyan-box="{Binding IsHostRunning}" BorderThickness="1"><TextBlock Text="Running" Classes="mono-xs" FontWeight="SemiBold" /></Border>
                   </StackPanel>
                   <StackPanel Grid.Row="2" VerticalAlignment="Center" Spacing="5">
                     <TextBlock Text="DI registrations" Classes="muted" FontSize="11" />
                     <Border Classes="inset" Padding="7,5" Background="{DynamicResource SurfaceBrush}"><TextBlock Text="{Binding AddRivuletLine}" Classes="mono-xs" /></Border>
-                    <Border Classes="inset" Padding="7,5" Background="{DynamicResource SurfaceBrush}"><TextBlock Text="AddHostedService&lt;DataProcessorWorker&gt;()" Classes="mono-xs" TextTrimming="CharacterEllipsis" /></Border>
+                    <Border Classes="inset" Padding="7,5" Background="{DynamicResource SurfaceBrush}"><TextBlock Text="{Binding HostedServiceLine}" Classes="mono-xs" TextTrimming="CharacterEllipsis" /></Border>
                     <Border Classes="inset" Padding="7,5" Background="{DynamicResource SurfaceBrush}"><TextBlock Text="AddHealthChecks().AddCheck&lt;RivuletHealthCheck&gt;()" Classes="mono-xs" TextTrimming="CharacterEllipsis" /></Border>
                   </StackPanel>
                   <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="5"><Ellipse Classes="dot pulse-dot" IsVisible="{Binding IsHostRunning}" Fill="{DynamicResource SuccessBrush}" /><TextBlock Text="{Binding DrainText}" Classes="mono-xs success" /><controls:FlowPulse Width="50" Height="6" Active="{Binding IsFlowing}" Speed="50" Stroke="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" /></StackPanel>
@@ -85,7 +88,7 @@
               <!-- Config binding -->
               <Border Grid.Column="1" Classes="inset cyan-box" Padding="10,8">
                 <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
-                  <TextBlock Text="{Binding ConfigurationSource, StringFormat='{}{0} → ParallelOptionsRivulet Bound'}" Classes="mono-xs cyan semibold" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding ConfigBindingCaption}" Classes="mono-xs cyan semibold" TextWrapping="Wrap" />
                   <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="8">
                     <Grid ColumnDefinitions="*,Auto"><TextBlock Text="MaxDegreeOfParallelism" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBlock Grid.Column="1" Text="{Binding MaxDopText}" Classes="mono-xs semibold" /></Grid>
                     <Grid ColumnDefinitions="*,Auto"><TextBlock Text="RateLimit" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBlock Grid.Column="1" Text="{Binding RateLimitText}" Classes="mono-xs semibold" /></Grid>
@@ -101,10 +104,10 @@
               <!-- Health -->
               <Border Grid.Column="2" Classes="inset" Padding="10,8">
                 <Grid RowDefinitions="Auto,*,Auto,Auto">
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="/health" Classes="mono-xs semibold" /><Border Grid.Column="1" Classes="pill" Background="{DynamicResource SuccessTintBrush}" Padding="7,2"><TextBlock Text="Healthy" Classes="mono-xs success" /></Border></Grid>
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="/health" Classes="mono-xs semibold" /><Border Grid.Column="1" Classes="pill" Background="{DynamicResource SuccessTintBrush}" Classes.pill-error="{Binding IsUnhealthy}" Classes.pill-warn="{Binding IsDegraded}" Padding="7,2"><TextBlock Text="{Binding HealthText}" Classes="mono-xs success" Classes.error-text="{Binding IsUnhealthy}" Classes.warning="{Binding IsDegraded}" /></Border></Grid>
                   <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="4">
                     <TextBlock Text="Error rate" Classes="muted" FontSize="11" />
-                    <TextBlock Text="{Binding HealthErrorRateValue}" Classes="value success" FontSize="24" controls:Motion.FlashOnChange="True" />
+                    <TextBlock Text="{Binding HealthErrorRateValue}" Classes="value success" Classes.warning="{Binding IsDegraded}" Classes.error="{Binding IsUnhealthy}" FontSize="24" controls:Motion.FlashOnChange="True" />
                     <TextBlock Text="Processed" Classes="muted" FontSize="11" Margin="0,8,0,0" />
                     <TextBlock Text="{Binding ProcessedText}" Classes="value" FontSize="20" />
                   </StackPanel>
@@ -137,20 +140,15 @@
             </TabItem>
             <TabItem Header="Health">
               <StackPanel Margin="14,8" Spacing="6">
-                <TextBlock Text="RivuletHealthCheck · status Healthy" Classes="mono-sm success" />
-                <TextBlock Text="Error rate 0.6% below threshold 10%" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" />
-                <TextBlock Text="ConsecutiveFailures 0 · TimeSinceLastSuccess 00:00:02" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="{Binding HealthThresholdText}" Classes="mono-sm success" Classes.warning="{Binding IsDegraded}" Classes.error="{Binding IsUnhealthy}" />
+                <TextBlock Text="{Binding HealthDetailText}" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="{Binding ConsecutiveFailuresText}" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" />
               </StackPanel>
             </TabItem>
             <TabItem Header="Code">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                 <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
-                  <StackPanel Spacing="1">
-                    <TextBlock Classes="mono-sm"><Run Text="builder.Services.AddRivulet" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="(builder.Configuration);" /></TextBlock>
-                    <TextBlock Classes="mono-sm"><Run Text="builder.Services.AddHostedService" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="&lt;DataProcessorWorker&gt;();" /></TextBlock>
-                    <TextBlock Classes="mono-sm"><Run Text="builder.Services.AddHealthChecks" Foreground="{DynamicResource SecondaryBrush}" /><Run Text="().AddCheck&lt;RivuletHealthCheck&gt;(&quot;rivulet&quot;);" /></TextBlock>
-                    <TextBlock Classes="mono-sm" Margin="0,3,0,0"><Run Text="public sealed class DataProcessorWorker(IOptionsMonitor&lt;ParallelOptionsRivulet&gt; options) : ParallelWorkerService&lt;DataItem, ProcessedItem&gt;(options)" Foreground="{DynamicResource TextSecondaryBrush}" /></TextBlock>
-                  </StackPanel>
+                  <TextBlock Classes="mono-sm" Text="{Binding CodeSnippet}" TextWrapping="NoWrap" />
                 </Border>
               </ScrollViewer>
             </TabItem>

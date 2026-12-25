@@ -15,7 +15,6 @@ public abstract partial class DemoViewModelBase : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StateText))]
     [NotifyPropertyChangedFor(nameof(PrimaryActionLabel))]
-    [NotifyPropertyChangedFor(nameof(PrimaryIconKey))]
     [NotifyPropertyChangedFor(nameof(IsPaused))]
     [NotifyPropertyChangedFor(nameof(PrimaryIconGeometry))]
     [NotifyPropertyChangedFor(nameof(IsStopped))]
@@ -47,7 +46,6 @@ public abstract partial class DemoViewModelBase : ObservableObject
 
     public string StateText => IsPaused ? "Paused" : IsRunning ? "Running" : "Idle";
     public string PrimaryActionLabel => IsRunning ? "Stop" : "Run";
-    public string PrimaryIconKey => IsRunning ? "IconStop" : "IconPlay";
     public string PauseActionLabel => IsPaused ? "Resume" : "Pause";
     private static readonly Geometry PlayGeometry = Geometry.Parse("M8 5v14l11-7z");
     private static readonly Geometry StopGeometry = Geometry.Parse("M6 6h12v12H6z");
