@@ -7,7 +7,12 @@ using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.ViewModels;
 
-public sealed record TestEventRow(string VirtualTime, string Component, string Item, string Event);
+public sealed record TestEventRow(
+    string VirtualTime,
+    string Component,
+    string Item,
+    string Event
+);
 
 public sealed record TestAssertionRow(string Text, bool Passed)
 {
@@ -16,9 +21,9 @@ public sealed record TestAssertionRow(string Text, bool Passed)
 
 public sealed class TestTimelineRow
 {
-    public string Time { get; init; } = string.Empty;
-    public string Label { get; init; } = string.Empty;
-    public string Kind { get; init; } = "neutral";
+    internal string Time { get; init; } = string.Empty;
+    internal string Label { get; init; } = string.Empty;
+    internal string Kind { get; init; } = "neutral";
     public string Text => $"{Time} · {Label}";
     public bool IsNeutral => Kind == "neutral";
     public bool IsWarn => Kind == "warn";
@@ -26,7 +31,8 @@ public sealed class TestTimelineRow
     public bool IsSuccess => Kind == "success";
 }
 
-public partial class TestingViewModel : DemoViewModelBase
+// ReSharper disable once MemberCanBeInternal
+public sealed partial class TestingViewModel : DemoViewModelBase
 {
     private int _tick;
     private TimeSpan _clock;
@@ -39,28 +45,47 @@ public partial class TestingViewModel : DemoViewModelBase
     public override string PackageLabel => "Rivulet.Testing";
     public override string ScreenTitle => "Deterministic virtual-time test bench";
     public override string ScreenSubtitle => "Zero-flake test harness with VirtualTimeProvider, ChaosInjector, ConcurrencyAsserter, and FakeChannel.";
-    public override string InfoText => "Rivulet.Testing provides deterministic building blocks: VirtualTimeProvider advances time instantly, ChaosInjector injects failures and delays, ConcurrencyAsserter verifies parallelism ceilings, and FakeChannel tracks bounded channel capacity.";
 
-    [ObservableProperty] private string _clockText = "00:00:00.000";
-    [ObservableProperty] private string _shortClock = "00:00:00";
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private string _scenario = "Retry with virtual time";
-    [ObservableProperty] private int _items = 100;
-    [ObservableProperty] private int _maxConcurrency = 5;
-    [ObservableProperty] private int _virtualDelaySeconds = 10;
-    [ObservableProperty] private int _artificialDelayMs = 50;
-    [ObservableProperty] private bool _chaosEnabled = true;
-    [ObservableProperty] private double _failureRatePercent = 30;
-    [ObservableProperty] private int _fakeChannelCapacity = 10;
-    [ObservableProperty] private int _asserterLimit = 5;
-    [ObservableProperty] private int _itemsProcessed;
-    [ObservableProperty] private int _injectedFaults;
-    [ObservableProperty] private int _recovered;
-    [ObservableProperty] private int _currentConcurrency;
-    [ObservableProperty] private int _maxObservedConcurrency;
-    [ObservableProperty] private int _violations;
-    [ObservableProperty] private int _channelWritten;
-    [ObservableProperty] private int _channelRead;
+    [ObservableProperty]
+    private string _clockText = "00:00:00.000";
+    [ObservableProperty]
+    private string _shortClock = "00:00:00";
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private string _scenario = "Retry with virtual time";
+    [ObservableProperty]
+    private int _items = 100;
+    [ObservableProperty]
+    private int _maxConcurrency = 5;
+    [ObservableProperty]
+    private int _virtualDelaySeconds = 10;
+    [ObservableProperty]
+    private int _artificialDelayMs = 50;
+    [ObservableProperty]
+    private bool _chaosEnabled = true;
+    [ObservableProperty]
+    private double _failureRatePercent = 30;
+    [ObservableProperty]
+    private int _fakeChannelCapacity = 10;
+    [ObservableProperty]
+    private int _asserterLimit = 5;
+    [ObservableProperty]
+    private int _itemsProcessed;
+    [ObservableProperty]
+    private int _injectedFaults;
+    [ObservableProperty]
+    private int _recovered;
+    [ObservableProperty]
+    private int _currentConcurrency;
+    [ObservableProperty]
+    private int _maxObservedConcurrency;
+    [ObservableProperty]
+    private int _violations;
+    [ObservableProperty]
+    private int _channelWritten;
+    [ObservableProperty]
+    private int _channelRead;
 
     public IReadOnlyList<string> Scenarios { get; } = ["Retry with virtual time", "Chaos failure storm", "Bounded channel backpressure"];
     public string ItemsText => $"{ItemsProcessed} / {Items}";
@@ -79,9 +104,11 @@ public partial class TestingViewModel : DemoViewModelBase
     public int ConcurrencyGaugeMax => Math.Max(1, Math.Max(AsserterLimit, Math.Max(MaxConcurrency, MaxObservedConcurrency)));
     public string VirtualClockPill => !IsRunning ? "Stopped" : IsPaused ? "Paused" : "Running";
     public string BenchCaption => $"{Scenario} · {Items} items · virtual clock";
+
     public string FaultTypeText => ChaosEnabled
         ? string.Format(CultureInfo.InvariantCulture, "ChaosException · {0:0}% · {1} ms", FailureRatePercent, ArtificialDelayMs)
         : "ChaosInjector disabled";
+
     public bool HasNoEvents => EventRows.Count == 0;
     public bool HasEvents => EventRows.Count > 0;
 
@@ -108,7 +135,7 @@ public partial class TestingViewModel : DemoViewModelBase
         $"using var channel = new FakeChannel<int>(boundedCapacity: {FakeChannelCapacity});",
         $"// scenario: {Scenario}");
 
-    public TestingViewModel() => OnReset();
+    internal TestingViewModel() => OnReset();
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -117,73 +144,143 @@ public partial class TestingViewModel : DemoViewModelBase
             OnPropertyChanged(nameof(VirtualClockPill));
     }
 
-    partial void OnItemsChanged(int value) { OnPropertyChanged(nameof(ItemsText)); OnPropertyChanged(nameof(BenchCaption)); OnPropertyChanged(nameof(CodeSnippet)); }
+    // ReSharper disable UnusedParameterInPartialMethod
+    partial void OnItemsChanged(int value)
+    {
+        OnPropertyChanged(nameof(ItemsText));
+        OnPropertyChanged(nameof(BenchCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
     partial void OnItemsProcessedChanged(int value) => OnPropertyChanged(nameof(ItemsText));
     partial void OnInjectedFaultsChanged(int value) => OnPropertyChanged(nameof(ChaosDetail));
-    partial void OnArtificialDelayMsChanged(int value) { OnPropertyChanged(nameof(ChaosDetail)); OnPropertyChanged(nameof(FaultTypeText)); OnPropertyChanged(nameof(CodeSnippet)); }
+
+    partial void OnArtificialDelayMsChanged(int value)
+    {
+        OnPropertyChanged(nameof(ChaosDetail));
+        OnPropertyChanged(nameof(FaultTypeText));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
     partial void OnFailureRatePercentChanged(double value)
     {
-        OnPropertyChanged(nameof(ChaosRateText)); OnPropertyChanged(nameof(FailureRateBadge));
-        OnPropertyChanged(nameof(FaultTypeText)); OnPropertyChanged(nameof(CodeSnippet));
+        OnPropertyChanged(nameof(ChaosRateText));
+        OnPropertyChanged(nameof(FailureRateBadge));
+        OnPropertyChanged(nameof(FaultTypeText));
+        OnPropertyChanged(nameof(CodeSnippet));
     }
+
     partial void OnChaosEnabledChanged(bool value)
     {
-        OnPropertyChanged(nameof(ChaosRateText)); OnPropertyChanged(nameof(FailureRateBadge));
-        OnPropertyChanged(nameof(FaultTypeText)); OnPropertyChanged(nameof(CodeSnippet));
+        OnPropertyChanged(nameof(ChaosRateText));
+        OnPropertyChanged(nameof(FailureRateBadge));
+        OnPropertyChanged(nameof(FaultTypeText));
+        OnPropertyChanged(nameof(CodeSnippet));
     }
+
     partial void OnCurrentConcurrencyChanged(int value) => OnPropertyChanged(nameof(ConcurrencyText));
+
     partial void OnMaxObservedConcurrencyChanged(int value)
     {
-        OnPropertyChanged(nameof(ConcurrencyText)); OnPropertyChanged(nameof(PeakText)); OnPropertyChanged(nameof(ConcurrencyGaugeMax));
-        OnPropertyChanged(nameof(ViolationsText)); OnPropertyChanged(nameof(AssertionHeld));
-        OnPropertyChanged(nameof(AssertionStateText)); OnPropertyChanged(nameof(ConcurrencyInvariantText));
+        OnPropertyChanged(nameof(ConcurrencyText));
+        OnPropertyChanged(nameof(PeakText));
+        OnPropertyChanged(nameof(ConcurrencyGaugeMax));
+        OnPropertyChanged(nameof(ViolationsText));
+        OnPropertyChanged(nameof(AssertionHeld));
+        OnPropertyChanged(nameof(AssertionStateText));
+        OnPropertyChanged(nameof(ConcurrencyInvariantText));
     }
+
     partial void OnViolationsChanged(int value)
     {
-        OnPropertyChanged(nameof(ViolationsText)); OnPropertyChanged(nameof(AssertionHeld));
-        OnPropertyChanged(nameof(AssertionStateText)); OnPropertyChanged(nameof(ConcurrencyInvariantText));
+        OnPropertyChanged(nameof(ViolationsText));
+        OnPropertyChanged(nameof(AssertionHeld));
+        OnPropertyChanged(nameof(AssertionStateText));
+        OnPropertyChanged(nameof(ConcurrencyInvariantText));
         OnPropertyChanged(nameof(ConcurrencyText));
     }
+
     partial void OnFakeChannelCapacityChanged(int value)
     {
         OnPropertyChanged(nameof(ChannelCapacityText));
         OnPropertyChanged(nameof(CodeSnippet));
         UpdateAssertions();
     }
-    partial void OnChannelWrittenChanged(int value) { OnPropertyChanged(nameof(ChannelText)); OnPropertyChanged(nameof(ChannelBuffered)); UpdateAssertions(); }
-    partial void OnChannelReadChanged(int value) { OnPropertyChanged(nameof(ChannelText)); OnPropertyChanged(nameof(ChannelBuffered)); UpdateAssertions(); }
+
+    partial void OnChannelWrittenChanged(int value)
+    {
+        OnPropertyChanged(nameof(ChannelText));
+        OnPropertyChanged(nameof(ChannelBuffered));
+        UpdateAssertions();
+    }
+
+    partial void OnChannelReadChanged(int value)
+    {
+        OnPropertyChanged(nameof(ChannelText));
+        OnPropertyChanged(nameof(ChannelBuffered));
+        UpdateAssertions();
+    }
+
     partial void OnAsserterLimitChanged(int value)
     {
         OnPropertyChanged(nameof(ConcurrencyInvariantText));
         OnPropertyChanged(nameof(CodeSnippet));
         OnPropertyChanged(nameof(ConcurrencyGaugeMax));
-        if (MaxObservedConcurrency > 0) Violations = MaxObservedConcurrency > AsserterLimit ? 1 : 0;
+        if (MaxObservedConcurrency > 0)
+            Violations = MaxObservedConcurrency > AsserterLimit ? 1 : 0;
         UpdateAssertions();
     }
-    partial void OnMaxConcurrencyChanged(int value) { OnPropertyChanged(nameof(CodeSnippet)); OnPropertyChanged(nameof(ConcurrencyGaugeMax)); }
+
+    partial void OnMaxConcurrencyChanged(int value)
+    {
+        OnPropertyChanged(nameof(CodeSnippet));
+        OnPropertyChanged(nameof(ConcurrencyGaugeMax));
+    }
+
     partial void OnVirtualDelaySecondsChanged(int value) => OnPropertyChanged(nameof(CodeSnippet));
+
     partial void OnScenarioChanged(string value)
     {
         OnPropertyChanged(nameof(BenchCaption));
         OnPropertyChanged(nameof(CodeSnippet));
         if (!IsStopped) return;
+
+        Items = 100;
         switch (value)
         {
             case "Chaos failure storm":
-                Items = 100; MaxConcurrency = 8; VirtualDelaySeconds = 10; ArtificialDelayMs = 100;
-                ChaosEnabled = true; FailureRatePercent = 70; FakeChannelCapacity = 10; AsserterLimit = 8;
-                break;
+                MaxConcurrency = 8;
+                VirtualDelaySeconds = 10;
+                ArtificialDelayMs = 100;
+                ChaosEnabled = true;
+                FailureRatePercent = 70;
+                FakeChannelCapacity = 10;
+                AsserterLimit = 8;
+            break;
             case "Bounded channel backpressure":
-                Items = 100; MaxConcurrency = 8; VirtualDelaySeconds = 10; ArtificialDelayMs = 10;
-                ChaosEnabled = true; FailureRatePercent = 10; FakeChannelCapacity = 3; AsserterLimit = 8;
-                break;
+                MaxConcurrency = 8;
+                VirtualDelaySeconds = 10;
+                ArtificialDelayMs = 10;
+                ChaosEnabled = true;
+                FailureRatePercent = 10;
+                FakeChannelCapacity = 3;
+                AsserterLimit = 8;
+            break;
             default:
-                Items = 100; MaxConcurrency = 5; VirtualDelaySeconds = 10; ArtificialDelayMs = 50;
-                ChaosEnabled = true; FailureRatePercent = 30; FakeChannelCapacity = 10; AsserterLimit = 5;
-                break;
+                MaxConcurrency = 5;
+                VirtualDelaySeconds = 10;
+                ArtificialDelayMs = 50;
+                ChaosEnabled = true;
+                FailureRatePercent = 30;
+                FakeChannelCapacity = 10;
+                AsserterLimit = 5;
+            break;
         }
+
         OnReset();
     }
+
+    // ReSharper restore UnusedParameterInPartialMethod
 
     [RelayCommand]
     private void AdvanceClock(string amount)
@@ -191,8 +288,12 @@ public partial class TestingViewModel : DemoViewModelBase
         var seconds = amount switch { "+1" => 1, "+10" => 10, "+60" => 60, _ => Math.Max(1, VirtualDelaySeconds) };
         _clock += TimeSpan.FromSeconds(seconds);
         ApplyVirtualTime();
-        AddEvent("VirtualTimeProvider", "#" + Math.Min(Items, ItemsProcessed + 1),
-            amount == "next" ? $"Advanced to next scheduled event (+{seconds} s)" : $"Advanced +{seconds} s · scheduled timers fired deterministically");
+        AddEvent(
+            "VirtualTimeProvider",
+            "#" + Math.Min(Items, ItemsProcessed + 1),
+            amount == "next"
+                ? $"Advanced to next scheduled event (+{seconds} s)"
+                : $"Advanced +{seconds} s · scheduled timers fired deterministically");
     }
 
     private void ApplyVirtualTime()
@@ -232,36 +333,43 @@ public partial class TestingViewModel : DemoViewModelBase
     private void UpdateAssertions()
     {
         Assertions.Clear();
-        void Add(string text, bool passed) => Assertions.Add(new TestAssertionRow($"{(passed ? "✓" : "✗")} {text}", passed));
         Add($"{ConcurrencyInvariantText}", AssertionHeld);
         Add(ItemsProcessed >= Items ? $"{Items} items completed at virtual time {ShortClock}" : $"{ItemsProcessed}/{Items} items processed at virtual time {ShortClock}", ItemsProcessed >= Items);
         Add($"FakeChannel capacity {FakeChannelCapacity} respected (buffered {ChannelBuffered})", ChannelBuffered <= FakeChannelCapacity);
         Add($"ChaosInjector rate {(ChaosEnabled ? FailureRatePercent : 0):0}% · {InjectedFaults} faults injected · {Recovered} recovered", true);
         Add($"Scenario: {Scenario}", true);
+        return;
+
+        void Add(string text, bool passed) => Assertions.Add(new TestAssertionRow($"{(passed ? "✓" : "✗")} {text}", passed));
     }
 
     private void UpdateTimeline()
     {
         TimelineRows.Clear();
         if (!_startLogged) return;
+
         TimelineRows.Add(new TestTimelineRow { Time = "00:00", Label = $"Start ({Items})", Kind = "neutral" });
         if (InjectedFaults > 0)
         {
             var t = TimeSpan.FromSeconds(Math.Max(1, VirtualDelaySeconds));
             TimelineRows.Add(new TestTimelineRow { Time = t.ToString(@"mm\:ss", CultureInfo.InvariantCulture), Label = $"Chaos fault #{InjectedFaults}", Kind = "warn" });
         }
+
         if (Recovered > 0)
         {
             var t = TimeSpan.FromSeconds(Math.Max(1, VirtualDelaySeconds * 2));
             TimelineRows.Add(new TestTimelineRow { Time = t.ToString(@"mm\:ss", CultureInfo.InvariantCulture), Label = $"Retry +{VirtualDelaySeconds} s", Kind = "cyan" });
         }
+
         if (ItemsProcessed > 0)
+        {
             TimelineRows.Add(new TestTimelineRow
             {
                 Time = TimeSpan.FromSeconds(VirtualDelaySeconds * Math.Min(10, Math.Max(1, ItemsProcessed / Math.Max(1, MaxConcurrency)))).ToString(@"mm\:ss", CultureInfo.InvariantCulture),
                 Label = $"{ItemsProcessed}/{Items} verified",
                 Kind = ItemsProcessed >= Items ? "success" : "neutral"
             });
+        }
     }
 
     private void AddEvent(string component, string item, string detail)
@@ -326,6 +434,7 @@ public partial class TestingViewModel : DemoViewModelBase
     {
         _tick++;
         if (_tick % 2 != 0) return;
+
         _clock += TimeSpan.FromSeconds(Math.Max(1, VirtualDelaySeconds));
         ApplyVirtualTime();
 
@@ -334,6 +443,7 @@ public partial class TestingViewModel : DemoViewModelBase
             _lastFaults = InjectedFaults;
             AddEvent("ChaosInjector", "#" + Math.Min(Items, ItemsProcessed), $"Injected ChaosException ({FailureRatePercent:0}% rate, {ArtificialDelayMs} ms delay) · {InjectedFaults} total");
         }
+
         if (ChannelWritten > _lastWritten + 0)
         {
             var previous = _lastWritten;
@@ -341,26 +451,39 @@ public partial class TestingViewModel : DemoViewModelBase
             if (previous == 0 || ChannelWritten - previous >= Math.Max(1, MaxConcurrency))
                 AddEvent("FakeChannel<int>", "#" + Math.Min(Items, ItemsProcessed), $"Written {ChannelWritten} · Read {ChannelRead} · Buffered {ChannelBuffered} / {FakeChannelCapacity}");
         }
+
         if (!_halfLogged && ItemsProcessed >= Items / 2)
         {
             _halfLogged = true;
             AddEvent("ConcurrencyAsserter", "#" + ItemsProcessed, $"Peak observed concurrency {MaxObservedConcurrency} (limit {AsserterLimit})");
         }
+
         if (MaxObservedConcurrency > _lastPeak)
         {
             _lastPeak = MaxObservedConcurrency;
             if (_halfLogged) AddEvent("ConcurrencyAsserter", "#" + Math.Min(Items, ItemsProcessed), $"Peak observed concurrency {MaxObservedConcurrency}");
         }
+
         UpdateAssertions();
-        if (ItemsProcessed >= Items)
-        {
-            AddEvent("VirtualTimeProvider", $"#{Items}", $"All {Items} items completed at virtual time {ShortClock} · all scheduled timers fired");
-            FinishRun();
-        }
+        if (ItemsProcessed < Items)
+            return;
+
+        AddEvent("VirtualTimeProvider", $"#{Items}", $"All {Items} items completed at virtual time {ShortClock} · all scheduled timers fired");
+        FinishRun();
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunTestingAsync(cancellationToken, new TestingRunOptions(
-            Scenario, Items, MaxConcurrency, ChaosEnabled ? FailureRatePercent / 100.0 : 0,
-            ArtificialDelayMs, VirtualDelaySeconds, FakeChannelCapacity, AsserterLimit));
+        DemoExecutor.RunTestingAsync(
+            cancellationToken,
+            new TestingRunOptions(
+                Scenario,
+                Items,
+                MaxConcurrency,
+                ChaosEnabled ? FailureRatePercent / 100.0 : 0,
+                ArtificialDelayMs,
+                VirtualDelaySeconds,
+                FakeChannelCapacity,
+                AsserterLimit
+            )
+        );
 }

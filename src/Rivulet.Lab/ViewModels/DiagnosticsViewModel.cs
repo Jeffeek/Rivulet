@@ -6,7 +6,13 @@ using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.ViewModels;
 
-public sealed record AggregatorRow(string Metric, string Min, string Avg, string Max, string Cur);
+public sealed record AggregatorRow(
+    string Metric,
+    string Min,
+    string Avg,
+    string Max,
+    string Cur
+);
 
 public sealed class ListenerCardRow(string name, string caption, bool isOn)
 {
@@ -16,43 +22,66 @@ public sealed class ListenerCardRow(string name, string caption, bool isOn)
     public bool IsOff => !IsOn;
 }
 
-public partial class DiagnosticsViewModel : DemoViewModelBase
+public sealed partial class DiagnosticsViewModel : DemoViewModelBase
 {
     private int _tick;
     private readonly Queue<double> _throughputSamples = new();
     private readonly Queue<double> _latencySamples = new();
     private readonly Queue<double> _activeSamples = new();
+
+    [ObservableProperty]
+    private int _items = 120;
+    [ObservableProperty]
+    private int _concurrency = 8;
+    [ObservableProperty]
+    private double _failureRate = 5;
+    [ObservableProperty]
+    private int _started;
+    [ObservableProperty]
+    private int _completed;
+    [ObservableProperty]
+    private int _retries;
+    [ObservableProperty]
+    private int _throttles;
+    [ObservableProperty]
+    private int _drainEvents;
+    [ObservableProperty]
+    private int _failures;
+    [ObservableProperty]
+    private int _activeWorkers;
+    [ObservableProperty]
+    private double _aggregatorItemsPerSec;
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private bool _isConsoleOn = true;
+    [ObservableProperty]
+    private bool _isFileOn = true;
+    [ObservableProperty]
+    private bool _isJsonOn = true;
+    [ObservableProperty]
+    private bool _isPrometheusOn = true;
+    [ObservableProperty]
+    private bool _isAggregatorOn = true;
+    [ObservableProperty]
+    private double _maxErrorRate = 10;
+    [ObservableProperty]
+    private int _maxFailureCount = 1000;
+    [ObservableProperty]
+    private string _filePath = "metrics.log";
+    [ObservableProperty]
+    private int _rotateMb = 10;
+    [ObservableProperty]
+    private string _jsonPath = "metrics.json";
+    [ObservableProperty]
+    private int _aggregationWindowSeconds = 10;
+    [ObservableProperty]
+    private int _pollIntervalMs = 1000;
+
     public override string PackageKey => "Diagnostics";
     public override string PackageLabel => "Rivulet.Diagnostics";
     public override string ScreenTitle => "Metric listeners, aggregation, Prometheus and health";
     public override string ScreenSubtitle => "Live EventCounters streamed through DiagnosticsBuilder to console, rotating file, JSON, Prometheus, and health probes.";
-    public override string InfoText => "Rivulet publishes EventCounters through RivuletEventSource. DiagnosticsBuilder attaches listeners — console, rotating file, structured JSON, Prometheus, and MetricsAggregator — while RivuletHealthCheck evaluates thresholds.";
-
-    [ObservableProperty] private int _items = 120;
-    [ObservableProperty] private int _concurrency = 8;
-    [ObservableProperty] private double _failureRate = 5;
-    [ObservableProperty] private int _started;
-    [ObservableProperty] private int _completed;
-    [ObservableProperty] private int _retries;
-    [ObservableProperty] private int _throttles;
-    [ObservableProperty] private int _drainEvents;
-    [ObservableProperty] private int _failures;
-    [ObservableProperty] private int _activeWorkers;
-    [ObservableProperty] private double _aggregatorItemsPerSec;
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private bool _isConsoleOn = true;
-    [ObservableProperty] private bool _isFileOn = true;
-    [ObservableProperty] private bool _isJsonOn = true;
-    [ObservableProperty] private bool _isPrometheusOn = true;
-    [ObservableProperty] private bool _isAggregatorOn = true;
-    [ObservableProperty] private double _maxErrorRate = 10;
-    [ObservableProperty] private int _maxFailureCount = 1000;
-    [ObservableProperty] private string _filePath = "metrics.log";
-    [ObservableProperty] private int _rotateMb = 10;
-    [ObservableProperty] private string _jsonPath = "metrics.json";
-    [ObservableProperty] private int _aggregationWindowSeconds = 10;
-    [ObservableProperty] private int _pollIntervalMs = 1000;
-
     public string CompletedText => Completed.ToString(CultureInfo.InvariantCulture);
     public string CompletedPercentText => string.Format(CultureInfo.InvariantCulture, "{0:0.0}%", Items > 0 ? Completed * 100.0 / Items : 0);
     public double ErrorRate => HasMetrics ? Failures * 100.0 / Math.Max(1, Started) : 0;
@@ -62,11 +91,13 @@ public partial class DiagnosticsViewModel : DemoViewModelBase
     public bool IsDegraded => HasMetrics && !IsUnhealthy && ErrorRate >= MaxErrorRate;
     public bool IsHealthy => !IsUnhealthy && !IsDegraded;
     public string HealthText => IsUnhealthy ? "Unhealthy" : IsDegraded ? "Degraded" : "Healthy";
+
     public string HealthyThresholdText => IsUnhealthy
         ? $"Unhealthy (≥ {MaxFailureCount} failures)"
         : IsDegraded
             ? string.Format(CultureInfo.InvariantCulture, "Degraded (≥{0:0}% error rate)", MaxErrorRate)
             : string.Format(CultureInfo.InvariantCulture, "Healthy (<{0:0}% error rate)", MaxErrorRate);
+
     public string ErrorRateGaugeText => string.Format(CultureInfo.InvariantCulture, "{0:0.0}% / {1:0}%", ErrorRate, MaxErrorRate);
     public string FailureGaugeText => $"{Failures} / {MaxFailureCount}";
     public double ErrorRateGaugeValue => ErrorRate;
@@ -126,7 +157,7 @@ public partial class DiagnosticsViewModel : DemoViewModelBase
         }
     }
 
-    public DiagnosticsViewModel()
+    internal DiagnosticsViewModel()
     {
         RefreshCards();
         OnReset();
@@ -143,7 +174,8 @@ public partial class DiagnosticsViewModel : DemoViewModelBase
             new ListenerCardRow("MetricsAggregator", IsAggregatorOn ? $"window {AggregationWindowSeconds} s" : "disabled", IsAggregatorOn)
         };
         ListenerCards.Clear();
-        foreach (var c in cards) ListenerCards.Add(c);
+        foreach (var c in cards)
+            ListenerCards.Add(c);
     }
 
     protected override void OnReset()
@@ -180,8 +212,10 @@ public partial class DiagnosticsViewModel : DemoViewModelBase
             FinishRun();
             return;
         }
+
         _tick++;
         if (_tick % 2 != 0) return;
+
         var step = Math.Min(Items - Completed, Math.Max(1, Concurrency / 2));
         Completed += step;
         Started = Math.Min(Items, Completed + (Completed < Items ? Math.Min(Concurrency, Items - Completed) : 0));
@@ -193,25 +227,29 @@ public partial class DiagnosticsViewModel : DemoViewModelBase
             Failures++;
             Retries += 1 + (Completed % 2);
         }
+
         if (FailureRate > 0 && Throttles < Math.Max(1, Concurrency / 2) && Completed % Math.Max(5, faultEvery * 2) == 0 && Completed < Items)
             Throttles++;
         AggregatorItemsPerSec = Completed / Math.Max(0.1, _tick * 0.1);
 
         var window = Math.Max(1, AggregationWindowSeconds * 5);
         Enqueue(_throughputSamples, AggregatorItemsPerSec, window);
-        Enqueue(_latencySamples, 18 + (Completed % 7) * 2.5 + 120.0 / Math.Max(1, Concurrency), window);
+        Enqueue(_latencySamples, 18 + ((Completed % 7) * 2.5) + (120.0 / Math.Max(1, Concurrency)), window);
         Enqueue(_activeSamples, ActiveWorkers, window);
 
         UpdateAggregatorRows();
-        if (Completed >= Items && DrainEvents == 0) DrainEvents = 1;
-        if (Completed >= Items) FinishRun();
+        if (Completed >= Items && DrainEvents == 0)
+            DrainEvents = 1;
+        if (Completed >= Items)
+            FinishRun();
         NotifyComputed();
     }
 
     private static void Enqueue(Queue<double> q, double value, int max)
     {
         q.Enqueue(value);
-        while (q.Count > max) q.Dequeue();
+        while (q.Count > max)
+            q.Dequeue();
     }
 
     private void UpdateAggregatorRows()
@@ -224,7 +262,9 @@ public partial class DiagnosticsViewModel : DemoViewModelBase
 
     private static AggregatorRow Row(string name, Queue<double> samples, string format)
     {
-        if (samples.Count == 0) return new AggregatorRow(name, "—", "—", "—", "—");
+        if (samples.Count == 0)
+            return new AggregatorRow(name, "—", "—", "—", "—");
+
         var arr = samples.ToArray();
         return new AggregatorRow(
             name,
@@ -266,6 +306,7 @@ public partial class DiagnosticsViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
     }
 
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnCompletedChanged(int value) => NotifyComputed();
     partial void OnRetriesChanged(int value) => NotifyComputed();
     partial void OnThrottlesChanged(int value) => NotifyComputed();
@@ -276,19 +317,84 @@ public partial class DiagnosticsViewModel : DemoViewModelBase
     partial void OnFailureRateChanged(double value) => NotifyComputed();
     partial void OnMaxErrorRateChanged(double value) => NotifyComputed();
     partial void OnMaxFailureCountChanged(int value) => NotifyComputed();
-    partial void OnFilePathChanged(string value) { RefreshCards(); NotifyComputed(); }
-    partial void OnRotateMbChanged(int value) { RefreshCards(); NotifyComputed(); }
-    partial void OnJsonPathChanged(string value) { RefreshCards(); NotifyComputed(); }
-    partial void OnAggregationWindowSecondsChanged(int value) { RefreshCards(); NotifyComputed(); }
+
+    partial void OnFilePathChanged(string value)
+    {
+        RefreshCards();
+        NotifyComputed();
+    }
+
+    partial void OnRotateMbChanged(int value)
+    {
+        RefreshCards();
+        NotifyComputed();
+    }
+
+    partial void OnJsonPathChanged(string value)
+    {
+        RefreshCards();
+        NotifyComputed();
+    }
+
+    partial void OnAggregationWindowSecondsChanged(int value)
+    {
+        RefreshCards();
+        NotifyComputed();
+    }
+
     partial void OnPollIntervalMsChanged(int value) => NotifyComputed();
-    partial void OnIsConsoleOnChanged(bool value) { RefreshCards(); NotifyComputed(); }
-    partial void OnIsFileOnChanged(bool value) { RefreshCards(); NotifyComputed(); }
-    partial void OnIsJsonOnChanged(bool value) { RefreshCards(); NotifyComputed(); }
-    partial void OnIsPrometheusOnChanged(bool value) { RefreshCards(); NotifyComputed(); }
-    partial void OnIsAggregatorOnChanged(bool value) { RefreshCards(); NotifyComputed(); }
+
+    partial void OnIsConsoleOnChanged(bool value)
+    {
+        RefreshCards();
+        NotifyComputed();
+    }
+
+    partial void OnIsFileOnChanged(bool value)
+    {
+        RefreshCards();
+        NotifyComputed();
+    }
+
+    partial void OnIsJsonOnChanged(bool value)
+    {
+        RefreshCards();
+        NotifyComputed();
+    }
+
+    partial void OnIsPrometheusOnChanged(bool value)
+    {
+        RefreshCards();
+        NotifyComputed();
+    }
+
+    partial void OnIsAggregatorOnChanged(bool value)
+    {
+        RefreshCards();
+        NotifyComputed();
+    }
+
+    // ReSharper restore UnusedParameterInPartialMethod
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunDiagnosticsAsync(ct, new DiagnosticsRunOptions(
-            Items, Concurrency, FailureRate, IsConsoleOn, IsFileOn, IsJsonOn, IsPrometheusOn, IsAggregatorOn,
-            AggregationWindowSeconds, MaxErrorRate, MaxFailureCount, FilePath, RotateMb, JsonPath, PollIntervalMs));
+        DemoExecutor.RunDiagnosticsAsync(
+            ct,
+            new DiagnosticsRunOptions(
+                Items,
+                Concurrency,
+                FailureRate,
+                IsConsoleOn,
+                IsFileOn,
+                IsJsonOn,
+                IsPrometheusOn,
+                IsAggregatorOn,
+                AggregationWindowSeconds,
+                MaxErrorRate,
+                MaxFailureCount,
+                FilePath,
+                RotateMb,
+                JsonPath,
+                PollIntervalMs
+            )
+        );
 }

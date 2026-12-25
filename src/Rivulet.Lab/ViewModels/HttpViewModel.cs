@@ -7,21 +7,26 @@ using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.ViewModels;
 
-public sealed record HttpErrorRow(string Endpoint, string Exception, string Detail, string Time);
+public sealed record HttpErrorRow(
+    string Endpoint,
+    string Exception,
+    string Detail,
+    string Time
+);
 
-public sealed partial class HttpRequestRow : ObservableObject
+public sealed partial class HttpRequestRow(string path) : ObservableObject
 {
-    public HttpRequestRow(string path)
-    {
-        Path = path;
-    }
+    [ObservableProperty]
+    private string _meta = "—";
+    [ObservableProperty]
+    private string _statusText = "Queued";
+    [ObservableProperty]
+    private string _kind = "pending";
 
+    // ReSharper disable once MemberCanBeMadeStatic.Global
     public string Method => "GET";
-    public string Path { get; }
+    public string Path { get; } = path;
     public string UrlText => $"GET {Path}";
-    [ObservableProperty] private string _meta = "—";
-    [ObservableProperty] private string _statusText = "Queued";
-    [ObservableProperty] private string _kind = "pending";
     public bool IsOk => Kind == "ok";
     public bool IsWarn => Kind == "warn";
     public bool IsFail => Kind == "fail";
@@ -29,7 +34,7 @@ public sealed partial class HttpRequestRow : ObservableObject
     public bool IsPending => Kind == "pending";
     public bool HasKind => Kind != "pending";
 
-    public void NotifyDerived()
+    internal void NotifyDerived()
     {
         OnPropertyChanged(nameof(IsOk));
         OnPropertyChanged(nameof(IsWarn));
@@ -40,36 +45,54 @@ public sealed partial class HttpRequestRow : ObservableObject
     }
 }
 
-public partial class HttpViewModel : DemoViewModelBase
+// ReSharper disable once MemberCanBeInternal
+public sealed partial class HttpViewModel : DemoViewModelBase
 {
     private int _tick;
     private double _elapsedSeconds;
     private const int DownloadTotalMb = 208;
+
+    [ObservableProperty]
+    private string _mode = "Requests";
+    [ObservableProperty]
+    private double _throughput;
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private int _concurrency = 6;
+    [ObservableProperty]
+    private int _retries = 3;
+    [ObservableProperty]
+    private int _rateLimit = 50;
+    [ObservableProperty]
+    private string _clientName = "api";
+    [ObservableProperty]
+    private string _endpoints = "/items/1..6";
+    [ObservableProperty]
+    private string _retriableStatuses = "408, 429, 5xx";
+    [ObservableProperty]
+    private bool _enableResume = true;
+    [ObservableProperty]
+    private bool _validateContentLength = true;
+    [ObservableProperty]
+    private string _destinationFolder = "downloads/";
+    [ObservableProperty]
+    private int _requestsCompleted;
+    [ObservableProperty]
+    private int _activeRequests;
+    [ObservableProperty]
+    private int _retried;
+    [ObservableProperty]
+    private int _errors;
+    [ObservableProperty]
+    private bool _hasErrors;
+    [ObservableProperty]
+    private double _downloadProgress;
+
     public override string PackageKey => "Http";
     public override string PackageLabel => "Rivulet.Http";
     public override string ScreenTitle => "Parallel requests with retries & resumable downloads";
     public override string ScreenSubtitle => "IHttpClientFactory-backed request pool with Retry-After honoring, rate limiting, and Range-resume downloads.";
-    public override string InfoText => "Rivulet.Http wraps HttpClient calls with bounded concurrency, retriable status-code handling, Retry-After respect, and Range-based resumable downloads via EnableResume and ValidateContentLength. The demo starts a local WireMock.Net server that serves 200/429/503 with Retry-After delays and Range-capable downloads.";
-
-    [ObservableProperty] private string _mode = "Requests";
-    [ObservableProperty] private double _throughput;
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private int _concurrency = 6;
-    [ObservableProperty] private int _retries = 3;
-    [ObservableProperty] private int _rateLimit = 50;
-    [ObservableProperty] private string _clientName = "api";
-    [ObservableProperty] private string _endpoints = "/items/1..6";
-    [ObservableProperty] private string _retriableStatuses = "408, 429, 5xx";
-    [ObservableProperty] private bool _enableResume = true;
-    [ObservableProperty] private bool _validateContentLength = true;
-    [ObservableProperty] private string _destinationFolder = "downloads/";
-    [ObservableProperty] private int _requestsCompleted;
-    [ObservableProperty] private int _activeRequests;
-    [ObservableProperty] private int _retried;
-    [ObservableProperty] private int _errors;
-    [ObservableProperty] private bool _hasErrors;
-    [ObservableProperty] private double _downloadProgress;
-
     public int TotalRequests => BoardRows.Count;
     public bool IsRequests => Mode == "Requests";
     public bool IsDownloads => Mode == "Downloads";
@@ -77,9 +100,11 @@ public partial class HttpViewModel : DemoViewModelBase
     public string ThroughputText => string.Format(CultureInfo.InvariantCulture, "{0:0.0} req/s", Throughput);
     public string CompletedText => $"{RequestsCompleted} / {TotalRequests}";
     public string ActiveText => $"{ActiveRequests} active";
+
     public string BoardCaption => IsDownloads
         ? $"Resume={(EnableResume ? "on" : "off")}  ·  ValidateContentLength={(ValidateContentLength ? "on" : "off")}"
         : $"Active: {ActiveRequests} · Rate limit: {RateLimit}/s";
+
     public string RateLimitCaption => $"{RateLimit}/s limit";
     public string CanvasTitle => IsDownloads ? "Download board" : "Request board";
     public string PoolCaption => $"Pool · {Concurrency} connections";
@@ -103,9 +128,12 @@ public partial class HttpViewModel : DemoViewModelBase
     {
         get
         {
-            var statuses = string.Join(", ", ParseStatusTokens(RetriableStatuses).Select(t => t.EndsWith("00", StringComparison.OrdinalIgnoreCase) && t.StartsWith("5", StringComparison.Ordinal)
-                ? "HttpStatusCode.ServiceUnavailable"
-                : int.TryParse(t, out var c) ? $"((HttpStatusCode){c})" : "HttpStatusCode.ServiceUnavailable"));
+            var statuses = string.Join(", ",
+                ParseStatusTokens(RetriableStatuses).Select(static t => t.EndsWith("00", StringComparison.OrdinalIgnoreCase) && t.StartsWith('5')
+                    ? "HttpStatusCode.ServiceUnavailable"
+                    : int.TryParse(t, out var c)
+                        ? $"((HttpStatusCode){c})"
+                        : "HttpStatusCode.ServiceUnavailable"));
             var mode = IsDownloads
                 ? CodeText.Lines(
                     "var downloads = uris.Select((u, i) => (u, Path.Combine(root, $\"file-{i + 1}.bin\")));",
@@ -134,10 +162,12 @@ public partial class HttpViewModel : DemoViewModelBase
         }
     }
 
-    public HttpViewModel() => OnReset();
+    internal HttpViewModel() => OnReset();
 
     [RelayCommand]
     private void SetMode(string mode) => Mode = mode;
+
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnModeChanged(string value)
     {
         OnPropertyChanged(nameof(IsRequests));
@@ -148,12 +178,32 @@ public partial class HttpViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
         RebuildRows();
     }
+
     partial void OnThroughputChanged(double value) => OnPropertyChanged(nameof(ThroughputText));
     partial void OnRequestsCompletedChanged(int value) => OnPropertyChanged(nameof(CompletedText));
-    partial void OnActiveRequestsChanged(int value) { OnPropertyChanged(nameof(ActiveText)); OnPropertyChanged(nameof(BoardCaption)); }
-    partial void OnRateLimitChanged(int value) { OnPropertyChanged(nameof(RateLimitCaption)); OnPropertyChanged(nameof(BoardCaption)); OnPropertyChanged(nameof(CodeSnippet)); }
-    partial void OnConcurrencyChanged(int value) { OnPropertyChanged(nameof(BoardCaption)); OnPropertyChanged(nameof(PoolCaption)); OnPropertyChanged(nameof(CodeSnippet)); }
+
+    partial void OnActiveRequestsChanged(int value)
+    {
+        OnPropertyChanged(nameof(ActiveText));
+        OnPropertyChanged(nameof(BoardCaption));
+    }
+
+    partial void OnRateLimitChanged(int value)
+    {
+        OnPropertyChanged(nameof(RateLimitCaption));
+        OnPropertyChanged(nameof(BoardCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
+    partial void OnConcurrencyChanged(int value)
+    {
+        OnPropertyChanged(nameof(BoardCaption));
+        OnPropertyChanged(nameof(PoolCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
     partial void OnRetriesChanged(int value) => OnPropertyChanged(nameof(CodeSnippet));
+
     partial void OnEnableResumeChanged(bool value)
     {
         OnPropertyChanged(nameof(BoardCaption));
@@ -162,26 +212,53 @@ public partial class HttpViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(ResumeDisabled));
         OnPropertyChanged(nameof(CodeSnippet));
     }
-    partial void OnValidateContentLengthChanged(bool value) { OnPropertyChanged(nameof(BoardCaption)); OnPropertyChanged(nameof(CodeSnippet)); }
+
+    partial void OnValidateContentLengthChanged(bool value)
+    {
+        OnPropertyChanged(nameof(BoardCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
     partial void OnErrorsChanged(int value)
     {
         OnPropertyChanged(nameof(HasErrors));
         OnPropertyChanged(nameof(HasNoErrors));
         OnPropertyChanged(nameof(ErrorHint));
     }
+
     partial void OnRetriedChanged(int value) => OnPropertyChanged(nameof(RetriedHint));
+
     partial void OnDownloadProgressChanged(double value)
     {
         OnPropertyChanged(nameof(DownloadSizeText));
         OnPropertyChanged(nameof(DownloadPercentText));
     }
-    partial void OnEndpointsChanged(string value) { if (IsStopped) RebuildRows(); OnPropertyChanged(nameof(CodeSnippet)); }
-    partial void OnRetriableStatusesChanged(string value) { OnPropertyChanged(nameof(RetriedHint)); OnPropertyChanged(nameof(CodeSnippet)); }
-    partial void OnClientNameChanged(string value) { OnPropertyChanged(nameof(ClientCaption)); OnPropertyChanged(nameof(CodeSnippet)); }
+
+    partial void OnEndpointsChanged(string value)
+    {
+        if (IsStopped)
+            RebuildRows();
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
+    partial void OnRetriableStatusesChanged(string value)
+    {
+        OnPropertyChanged(nameof(RetriedHint));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
+    partial void OnClientNameChanged(string value)
+    {
+        OnPropertyChanged(nameof(ClientCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
     partial void OnDestinationFolderChanged(string value) => OnPropertyChanged(nameof(DownloadFileName));
 
+    // ReSharper restore UnusedParameterInPartialMethod
+
     private List<string> CurrentPaths() => IsDownloads
-        ? Enumerable.Range(1, 6).Select(i => $"/downloads/file-{i}.bin").ToList()
+        ? [.. Enumerable.Range(1, 6).Select(static i => $"/downloads/file-{i}.bin")]
         : ParsePaths(Endpoints);
 
     private void RebuildRows()
@@ -200,7 +277,8 @@ public partial class HttpViewModel : DemoViewModelBase
     {
         var result = new List<string>();
         var text = (endpoints ?? string.Empty).Trim();
-        if (text.StartsWith("GET ", StringComparison.OrdinalIgnoreCase)) text = text[4..];
+        if (text.StartsWith("GET ", StringComparison.OrdinalIgnoreCase))
+            text = text[4..];
         foreach (var raw in text.Split([',', ';', '\n', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var token = raw;
@@ -209,31 +287,42 @@ public partial class HttpViewModel : DemoViewModelBase
             {
                 var prefix = token[..rangeIdx];
                 var digits = prefix.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray();
-                var head = prefix[..(prefix.Length - digits.Length)];
+                var head = prefix[..^digits.Length];
                 if (digits.Length > 0 && int.TryParse(new string(digits), out var from) && int.TryParse(token[(rangeIdx + 2)..], out var to) && to >= from)
                 {
-                    for (var i = from; i <= to; i++) result.Add($"{head}{i}");
+                    for (var i = from; i <= to; i++)
+                        result.Add($"{head}{i}");
                     continue;
                 }
             }
-            if (!token.StartsWith('/')) token = "/" + token;
+
+            if (!token.StartsWith('/'))
+                token = "/" + token;
             result.Add(token);
         }
+
         return result.Count == 0 ? ["/items/1", "/items/2", "/items/3", "/items/4", "/items/5", "/items/6"] : result;
     }
 
     private static IEnumerable<string> ParseStatusTokens(string? text) =>
         (text ?? string.Empty).Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(t => t.ToLowerInvariant().Replace("xx", "00"));
+        .Select(static t => t.ToLowerInvariant().Replace("xx", "00"));
 
     private static bool IsRetriable(IEnumerable<string> tokens, int code)
     {
         foreach (var t in tokens)
         {
-            if (t == "500" && code is >= 500 and <= 599) return true;
-            if (t == "400" && code is >= 400 and <= 499) return true;
-            if (int.TryParse(t, out var c) && c == code) return true;
+            switch (t)
+            {
+                case "500" when code is >= 500 and <= 599:
+                case "400" when code is >= 400 and <= 499:
+                    return true;
+            }
+
+            if (int.TryParse(t, out var c) && c == code)
+                return true;
         }
+
         return false;
     }
 
@@ -268,9 +357,11 @@ public partial class HttpViewModel : DemoViewModelBase
             FinishRun();
             return;
         }
+
         _tick++;
         _elapsedSeconds += 0.1;
-        if (_tick % 3 != 0) return;
+        if (_tick % 3 != 0)
+            return;
 
         var index = RequestsCompleted;
         RequestsCompleted = Math.Min(TotalRequests, RequestsCompleted + 1);
@@ -280,30 +371,25 @@ public partial class HttpViewModel : DemoViewModelBase
         if (index < BoardRows.Count)
             CompleteRow(BoardRows[index]);
 
-        if (IsDownloads)
-            DownloadProgress = Math.Min(100, RequestsCompleted * 100.0 / Math.Max(1, TotalRequests));
-        else
-        {
-            // Keep the download panel preview in sync for when the user switches mode.
-            DownloadProgress = Math.Min(100, RequestsCompleted * 100.0 / Math.Max(1, TotalRequests));
-        }
+        DownloadProgress = Math.Min(100, RequestsCompleted * 100.0 / Math.Max(1, TotalRequests));
 
         // Mark remaining queued rows as running when there is capacity.
         for (var i = RequestsCompleted; i < BoardRows.Count; i++)
         {
             var row = BoardRows[i];
-            if (row.Kind == "pending" && i - RequestsCompleted < ActiveRequests)
-            {
-                row.Kind = "run";
-                row.Meta = "In flight";
-                row.StatusText = "Running";
-                RaiseRow(row);
-            }
+            if (row.Kind != "pending" || i - RequestsCompleted >= ActiveRequests)
+                continue;
+
+            row.Kind = "run";
+            row.Meta = "In flight";
+            row.StatusText = "Running";
+            RaiseRow(row);
         }
 
         OnPropertyChanged(nameof(ActiveText));
         OnPropertyChanged(nameof(BoardCaption));
-        if (RequestsCompleted >= TotalRequests) FinishRun();
+        if (RequestsCompleted >= TotalRequests)
+            FinishRun();
     }
 
     private void CompleteRow(HttpRequestRow row)
@@ -340,11 +426,17 @@ public partial class HttpViewModel : DemoViewModelBase
                 row.Kind = "fail";
                 row.StatusText = code == 429 ? "429 Too Many Requests" : "503 Service Unavailable";
                 row.Meta = retriable ? "Retries exhausted" : "Non-retriable status";
-                ErrorRows.Insert(0, new HttpErrorRow($"GET {row.Path}", "HttpRequestException", retriable
-                    ? $"HTTP {code} after {Retries} retries exhausted → OnHttpErrorAsync"
-                    : $"HTTP {code} is not in RetriableStatusCodes", now));
+                ErrorRows.Insert(0,
+                    new HttpErrorRow(
+                        $"GET {row.Path}",
+                        "HttpRequestException",
+                        retriable
+                            ? $"HTTP {code} after {Retries} retries exhausted → OnHttpErrorAsync"
+                            : $"HTTP {code} is not in RetriableStatusCodes",
+                        now));
                 RetryLog.Insert(0, $"[{now}] {row.Path} · {code} · {row.Meta} → OnHttpErrorAsync");
             }
+
             RaiseRow(row);
             TrimLog();
             return;
@@ -365,17 +457,30 @@ public partial class HttpViewModel : DemoViewModelBase
 
         row.Kind = "ok";
         row.StatusText = "200 OK";
-        row.Meta = string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 42 + (row.Path.Length * 7) % 80);
+        row.Meta = string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 42 + ((row.Path.Length * 7) % 80));
         RaiseRow(row);
     }
 
     private void TrimLog()
     {
-        while (RetryLog.Count > 40) RetryLog.RemoveAt(RetryLog.Count - 1);
+        while (RetryLog.Count > 40)
+            RetryLog.RemoveAt(RetryLog.Count - 1);
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunHttpAsync(cancellationToken, new HttpRunOptions(
-            Concurrency, Retries, RateLimit, IsDownloads, EnableResume, ValidateContentLength,
-            ClientName, Endpoints, RetriableStatuses, DestinationFolder));
+        DemoExecutor.RunHttpAsync(
+            cancellationToken,
+            new HttpRunOptions(
+                Concurrency,
+                Retries,
+                RateLimit,
+                IsDownloads,
+                EnableResume,
+                ValidateContentLength,
+                ClientName,
+                Endpoints,
+                RetriableStatuses,
+                DestinationFolder
+            )
+        );
 }

@@ -51,9 +51,9 @@
               <Border Classes="soft" Padding="3">
                 <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="2" RowSpacing="2">
                   <Button Classes="seg" Classes.selected="{Binding IsRead}" Content="Read" Command="{Binding SetOperationCommand}" CommandParameter="Read" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                  <Button Grid.Column="1" Classes="seg" Classes.selected="{Binding IsWrite}" Content="Write" Command="{Binding SetOperationCommand}" CommandParameter="Write" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                  <Button Grid.Column="2" Classes="seg" Classes.selected="{Binding IsTransform}" Content="Transform" Command="{Binding SetOperationCommand}" CommandParameter="Transform" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                  <Button Grid.Row="1" Classes="seg" Classes.selected="{Binding IsCopy}" Content="Copy" Command="{Binding SetOperationCommand}" CommandParameter="Copy" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Row="0" Grid.Column="1" Classes="seg" Classes.selected="{Binding IsWrite}" Content="Write" Command="{Binding SetOperationCommand}" CommandParameter="Write" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Row="0" Grid.Column="2" Classes="seg" Classes.selected="{Binding IsTransform}" Content="Transform" Command="{Binding SetOperationCommand}" CommandParameter="Transform" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Row="1" Grid.Column="0" Classes="seg" Classes.selected="{Binding IsCopy}" Content="Copy" Command="{Binding SetOperationCommand}" CommandParameter="Copy" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                   <Button Grid.Row="1" Grid.Column="1" Classes="seg" Classes.selected="{Binding IsDelete}" Content="Delete" Command="{Binding SetOperationCommand}" CommandParameter="Delete" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                 </Grid>
               </Border>

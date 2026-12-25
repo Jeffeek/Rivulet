@@ -43,6 +43,7 @@ public partial class PipelineView : UserControl
     private void Subscribe()
     {
         if (_vm is null || _subscribed) return;
+
         _subscribed = true;
         _vm.Stages.CollectionChanged += OnStagesChanged;
         _vm.PropertyChanged += OnVmPropertyChanged;
@@ -52,6 +53,7 @@ public partial class PipelineView : UserControl
     private void Unsubscribe()
     {
         if (_vm is null || !_subscribed) return;
+
         _subscribed = false;
         _vm.Stages.CollectionChanged -= OnStagesChanged;
         _vm.PropertyChanged -= OnVmPropertyChanged;
@@ -74,11 +76,11 @@ public partial class PipelineView : UserControl
         var selectedIndex = 0;
         for (var i = 0; i < _vm.Stages.Count; i++)
         {
-            if (_vm.Stages[i].Name == _vm.SelectedStageName)
-            {
-                selectedIndex = i;
-                break;
-            }
+            if (_vm.Stages[i].Name != _vm.SelectedStageName)
+                continue;
+
+            selectedIndex = i;
+            break;
         }
 
         var viewport = StageFlowScroll.Viewport.Width;
@@ -90,9 +92,9 @@ public partial class PipelineView : UserControl
             return;
         }
 
-        var pitch = StageCardWidth + StageArrowWidth + StageItemSpacing;
+        const double pitch = StageCardWidth + StageArrowWidth + StageItemSpacing;
         var cardStart = selectedIndex * pitch;
-        var target = cardStart + StageCardWidth / 2.0 - viewport / 2.0;
+        var target = cardStart + (StageCardWidth / 2.0) - (viewport / 2.0);
         StageFlowScroll.Offset = new Vector(Math.Clamp(target, 0, maxOffset), 0);
     }
 }

@@ -50,8 +50,8 @@
               <Border Classes="soft" Padding="3">
                 <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="2" RowSpacing="2">
                   <Button Classes="seg" Classes.selected="{Binding IsApplyPolicy}" Content="Apply policy" Command="{Binding SetIntegrationModeCommand}" CommandParameter="Apply policy" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                  <Button Grid.Column="1" Classes="seg" Classes.selected="{Binding IsHedging}" Content="Hedging" Command="{Binding SetIntegrationModeCommand}" CommandParameter="Hedging" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                  <Button Grid.Row="1" Classes="seg" Classes.selected="{Binding IsResultRetry}" Content="Result retry" Command="{Binding SetIntegrationModeCommand}" CommandParameter="Result retry" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Row="0" Grid.Column="1" Classes="seg" Classes.selected="{Binding IsHedging}" Content="Hedging" Command="{Binding SetIntegrationModeCommand}" CommandParameter="Hedging" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Row="1" Grid.Column="0" Classes="seg" Classes.selected="{Binding IsResultRetry}" Content="Result retry" Command="{Binding SetIntegrationModeCommand}" CommandParameter="Result retry" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                   <Button Grid.Row="1" Grid.Column="1" Classes="seg" Classes.selected="{Binding IsConvert}" Content="Convert to Polly" Command="{Binding SetIntegrationModeCommand}" CommandParameter="Convert to Polly" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                 </Grid>
               </Border>

@@ -35,9 +35,9 @@
         <Border Grid.Column="2" Classes="vsep" Margin="0,12" />
         <Grid Grid.Column="2" Margin="14,10" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" ClipToBounds="True">
           <TextBlock Text="Throughput" Classes="muted" />
-          <TextBlock Grid.Column="1" Text="{Binding P95Text}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right"
+          <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding P95Text}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right"
                      TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding P95Text}" />
-          <TextBlock Grid.Row="1" Text="{Binding ThroughputText}" Classes="value" FontSize="18" VerticalAlignment="Bottom"
+          <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding ThroughputText}" Classes="value" FontSize="18" VerticalAlignment="Bottom"
                      TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ThroughputText}" />
           <controls:Sparkline Grid.Row="1" Grid.Column="1" Width="56" Height="30" Values="{Binding ThroughputHistory}"
                               Stroke="{DynamicResource SecondaryBrush}" Baseline="{DynamicResource BorderSubtleBrush}" VerticalAlignment="Bottom" />
@@ -94,13 +94,14 @@
 
             <StackPanel Spacing="5">
               <TextBlock Text="ErrorMode" Classes="medium" FontSize="12" />
-              <Border Classes="soft" Padding="3">
-                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="2">
-                  <Button Classes="seg" Classes.selected="{Binding IsFailFast}" Content="FailFast" Command="{Binding SetErrorModeCommand}" CommandParameter="FailFast" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                  <Button Grid.Column="1" Classes="seg" Classes.selected="{Binding IsCollect}" Content="Collect" Command="{Binding SetErrorModeCommand}" CommandParameter="CollectAndContinue" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                  <Button Grid.Column="2" Classes="seg" Classes.selected="{Binding IsBestEffort}" Content="BestEffort" Command="{Binding SetErrorModeCommand}" CommandParameter="BestEffort" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                </Grid>
-              </Border>
+              <ComboBox ItemsSource="{Binding ErrorModeOptions}" SelectedItem="{Binding SelectedErrorMode, Mode=TwoWay}" />
+              <!-- <Border Classes="soft" Padding="3"> -->
+              <!--   <Grid ColumnDefinitions="*,*,*" ColumnSpacing="2"> -->
+              <!--     <Button Classes="seg" Classes.selected="{Binding IsFailFast}" Content="FailFast" Command="{Binding SetErrorModeCommand}" CommandParameter="FailFast" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" /> -->
+              <!--     <Button Grid.Column="1" Classes="seg" Classes.selected="{Binding IsCollect}" Content="Collect" Command="{Binding SetErrorModeCommand}" CommandParameter="CollectAndContinue" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" /> -->
+              <!--     <Button Grid.Column="2" Classes="seg" Classes.selected="{Binding IsBestEffort}" Content="BestEffort" Command="{Binding SetErrorModeCommand}" CommandParameter="BestEffort" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" /> -->
+              <!--   </Grid> -->
+              <!-- </Border> -->
             </StackPanel>
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">

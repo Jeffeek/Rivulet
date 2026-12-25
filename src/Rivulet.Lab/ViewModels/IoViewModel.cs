@@ -8,58 +8,93 @@ using Rivulet.Lab.Services;
 namespace Rivulet.Lab.ViewModels;
 
 public sealed record IoErrorRow(string File, string Exception, string Detail);
-public sealed record IoFileDetailRow(string Path, string Size, string Stage, string Elapsed);
 
-public sealed partial class IoFileRow : ObservableObject
+public sealed record IoFileDetailRow(
+    string Path,
+    string Size,
+    string Stage,
+    string Elapsed
+);
+
+public sealed partial class IoFileRow(string name) : ObservableObject
 {
-    public IoFileRow(string name) { Name = name; }
-    public string Name { get; }
-    [ObservableProperty] private string _stateText = "Queued";
-    [ObservableProperty] private bool _isActive;
-    [ObservableProperty] private bool _isQueued = true;
-    [ObservableProperty] private bool _isDone;
+    [ObservableProperty]
+    private string _stateText = "Queued";
+    [ObservableProperty]
+    private bool _isActive;
+    [ObservableProperty]
+    private bool _isQueued = true;
+    [ObservableProperty]
+    private bool _isDone;
+
+    public string Name { get; } = name;
 }
 
-public sealed partial class IoWorkerRow : ObservableObject
+public sealed partial class IoWorkerRow(string name) : ObservableObject
 {
-    public IoWorkerRow(string name) { Name = name; }
-    public string Name { get; }
-    [ObservableProperty] private string _file = "—";
-    [ObservableProperty] private double _progress;
-    [ObservableProperty] private bool _isActive;
-    [ObservableProperty] private bool _isWarn;
+    [ObservableProperty]
+    private string _file = "—";
+    [ObservableProperty]
+    private double _progress;
+    [ObservableProperty]
+    private bool _isActive;
+    [ObservableProperty]
+    private bool _isWarn;
+
+    // ReSharper disable once MemberCanBePrivate.Global
+    public string Name { get; } = name;
     public string ProgressText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", Progress);
     public string Label => $"{Name} · {File}";
+
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(ProgressText));
     partial void OnFileChanged(string value) => OnPropertyChanged(nameof(Label));
+
+    // ReSharper restore UnusedParameterInPartialMethod
 }
 
-public partial class IoViewModel : DemoViewModelBase
+// ReSharper disable once MemberCanBeInternal
+public sealed partial class IoViewModel : DemoViewModelBase
 {
     private int _tick;
     private bool _sharingFaultEmitted;
     private bool _jsonFaultEmitted;
+
+    [ObservableProperty]
+    private string _operation = "Transform";
+    [ObservableProperty]
+    private int _transformed;
+    [ObservableProperty]
+    private double _throughput;
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private int _activeWorkers;
+    [ObservableProperty]
+    private int _errors;
+    [ObservableProperty]
+    private int _concurrency = 4;
+    [ObservableProperty]
+    private int _retries = 2;
+    [ObservableProperty]
+    private string _sourceDir = "data/";
+    [ObservableProperty]
+    private string _targetDir = "processed/";
+    [ObservableProperty]
+    private string _globPattern = "*.json";
+    [ObservableProperty]
+    private bool _atomicWrite = true;
+    [ObservableProperty]
+    private bool _createDirectories = true;
+    [ObservableProperty]
+    private bool _overwriteExisting = true;
+
     public override string PackageKey => "IO";
     public override string PackageLabel => "Rivulet.IO";
     public override string ScreenTitle => "Parallel file reads, writes & atomic transforms";
     public override string ScreenSubtitle => "Bounded-concurrency directory globbing with temp-file atomic replace and transient sharing-violation retries.";
-    public override string InfoText => "Rivulet.IO provides parallel file and directory operations — read, write, transform, copy, and delete — with glob patterns, CreateDirectoriesIfNotExist, OverwriteExisting, atomic temp-file replacement, and per-file retries. The visual run injects two sample file faults (sharing violation and malformed JSON) so the error handling UI is demonstrable.";
 
-    [ObservableProperty] private string _operation = "Transform";
-    [ObservableProperty] private int _transformed;
-    [ObservableProperty] private double _throughput;
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private int _activeWorkers;
-    [ObservableProperty] private int _errors;
-    [ObservableProperty] private int _concurrency = 4;
-    [ObservableProperty] private int _retries = 2;
-    [ObservableProperty] private string _sourceDir = "data/";
-    [ObservableProperty] private string _targetDir = "processed/";
-    [ObservableProperty] private string _globPattern = "*.json";
-    [ObservableProperty] private bool _atomicWrite = true;
-    [ObservableProperty] private bool _createDirectories = true;
-    [ObservableProperty] private bool _overwriteExisting = true;
-
+    // ReSharper disable once MemberCanBeMadeStatic.Global
     public int TotalFiles => 24;
     public bool IsRead => Operation == "Read";
     public bool IsWrite => Operation == "Write";
@@ -71,15 +106,19 @@ public partial class IoViewModel : DemoViewModelBase
     public string ActiveWorkersText => $"{ActiveWorkers} active";
     public string WriteModeText => AtomicWrite ? "Atomic" : "Direct";
     public string WriteModeDetail => AtomicWrite ? "tmp → replace" : "overwrite in place";
+
     public string ErrorsDetail
     {
         get
         {
-            if (Errors == 0) return "none";
-            var kinds = ErrorRows.Select(e => e.Exception.Replace("Exception", "", StringComparison.Ordinal)).Distinct().ToList();
+            if (Errors == 0)
+                return "none";
+
+            var kinds = ErrorRows.Select(static e => e.Exception.Replace("Exception", "", StringComparison.Ordinal)).Distinct().ToList();
             return string.Join(" / ", kinds);
         }
     }
+
     public bool HasNoErrors => Errors == 0;
     public string GlobCaption => $"Glob: {SourceDir}{GlobPattern}";
     public string FlowCaption => $"{SourceDir}{GlobPattern} → {TargetDir}{GlobPattern} · {(AtomicWrite ? "Atomic tmp → replace" : "Direct overwrite")}";
@@ -89,14 +128,17 @@ public partial class IoViewModel : DemoViewModelBase
     public bool AtomicOn => AtomicWrite;
     public bool AtomicOff => !AtomicWrite;
     public string DestinationCommitTitle => AtomicWrite ? "tmp → replace commit" : "direct overwrite";
+
     public string DestinationCommitText => Transformed == 0
         ? "no file committed yet"
         : AtomicWrite
             ? $"{LatestFileName}.tmp → {LatestFileName}"
             : $"{LatestFileName} overwritten in place";
+
     public string LatestFileName => FileName(Math.Max(1, Transformed));
     public string BytesWrittenText => string.Format(CultureInfo.InvariantCulture, "{0:0.0} MB", Transformed * 0.62);
     public string CompletedFilesText => Transformed.ToString(CultureInfo.InvariantCulture);
+
     public string OperationVerb => Operation switch
     {
         "Read" => "read",
@@ -141,7 +183,7 @@ public partial class IoViewModel : DemoViewModelBase
         }
     }
 
-    public IoViewModel() => OnReset();
+    internal IoViewModel() => OnReset();
 
     private string Extension
     {
@@ -157,6 +199,7 @@ public partial class IoViewModel : DemoViewModelBase
     [RelayCommand]
     private void SetOperation(string op) => Operation = op;
 
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnOperationChanged(string value)
     {
         OnPropertyChanged(nameof(IsRead));
@@ -167,6 +210,7 @@ public partial class IoViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(OperationVerb));
         OnPropertyChanged(nameof(CodeSnippet));
     }
+
     partial void OnTransformedChanged(int value)
     {
         OnPropertyChanged(nameof(TransformedText));
@@ -175,13 +219,16 @@ public partial class IoViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(BytesWrittenText));
         OnPropertyChanged(nameof(CompletedFilesText));
     }
+
     partial void OnActiveWorkersChanged(int value) => OnPropertyChanged(nameof(ActiveWorkersText));
     partial void OnThroughputChanged(double value) => OnPropertyChanged(nameof(ThroughputText));
+
     partial void OnErrorsChanged(int value)
     {
         OnPropertyChanged(nameof(ErrorsDetail));
         OnPropertyChanged(nameof(HasNoErrors));
     }
+
     partial void OnAtomicWriteChanged(bool value)
     {
         OnPropertyChanged(nameof(WriteModeText));
@@ -194,6 +241,7 @@ public partial class IoViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(DestinationCommitText));
         OnPropertyChanged(nameof(CodeSnippet));
     }
+
     partial void OnGlobPatternChanged(string value)
     {
         OnPropertyChanged(nameof(GlobCaption));
@@ -203,12 +251,32 @@ public partial class IoViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(LatestFileName));
         if (IsStopped) RebuildRows();
     }
-    partial void OnSourceDirChanged(string value) { OnPropertyChanged(nameof(GlobCaption)); OnPropertyChanged(nameof(FlowCaption)); OnPropertyChanged(nameof(CodeSnippet)); }
-    partial void OnTargetDirChanged(string value) { OnPropertyChanged(nameof(FlowCaption)); OnPropertyChanged(nameof(DestinationCaption)); OnPropertyChanged(nameof(CodeSnippet)); }
-    partial void OnConcurrencyChanged(int value) { OnPropertyChanged(nameof(WorkersCaption)); OnPropertyChanged(nameof(CodeSnippet)); }
+
+    partial void OnSourceDirChanged(string value)
+    {
+        OnPropertyChanged(nameof(GlobCaption));
+        OnPropertyChanged(nameof(FlowCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
+    partial void OnTargetDirChanged(string value)
+    {
+        OnPropertyChanged(nameof(FlowCaption));
+        OnPropertyChanged(nameof(DestinationCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
+    partial void OnConcurrencyChanged(int value)
+    {
+        OnPropertyChanged(nameof(WorkersCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
     partial void OnRetriesChanged(int value) => OnPropertyChanged(nameof(CodeSnippet));
     partial void OnCreateDirectoriesChanged(bool value) => OnPropertyChanged(nameof(CodeSnippet));
     partial void OnOverwriteExistingChanged(bool value) => OnPropertyChanged(nameof(CodeSnippet));
+
+    // ReSharper restore UnusedParameterInPartialMethod
 
     protected override void OnReset()
     {
@@ -251,11 +319,20 @@ public partial class IoViewModel : DemoViewModelBase
             FinishRun();
             return;
         }
+
         _tick++;
         if (_tick % 2 != 0) return;
+
         Transformed = Math.Min(TotalFiles, Transformed + 1);
         ActiveWorkers = Transformed >= TotalFiles ? 0 : Math.Min(Concurrency, TotalFiles - Transformed);
-        Throughput = Math.Max(0.4, 0.8 * Math.Max(1, ActiveWorkers) * (Operation == "Delete" ? 2.0 : Operation == "Read" ? 1.4 : 1.0));
+        Throughput = Math.Max(
+            0.4,
+            0.8 * Math.Max(1, ActiveWorkers) * (Operation switch
+            {
+                "Delete" => 2.0,
+                "Read" => 1.4,
+                _ => 1.0
+            }));
 
         if (!_sharingFaultEmitted && Transformed >= 9)
         {
@@ -269,6 +346,7 @@ public partial class IoViewModel : DemoViewModelBase
             OnPropertyChanged(nameof(ErrorsDetail));
             AddOutput($"{file} ← simulated fault: sharing violation");
         }
+
         if (!_jsonFaultEmitted && Transformed >= 14)
         {
             _jsonFaultEmitted = true;
@@ -278,6 +356,7 @@ public partial class IoViewModel : DemoViewModelBase
             OnPropertyChanged(nameof(ErrorsDetail));
             AddOutput($"{file} ← simulated fault: failed to parse JSON");
         }
+
         if (Transformed >= 18)
         {
             var file = FileName(Transformed);
@@ -289,7 +368,8 @@ public partial class IoViewModel : DemoViewModelBase
 
         UpdateRows();
         OnPropertyChanged(nameof(DestinationCommitText));
-        if (Transformed >= TotalFiles) FinishRun();
+        if (Transformed >= TotalFiles)
+            FinishRun();
     }
 
     private void AddOutput(string line)
@@ -324,8 +404,9 @@ public partial class IoViewModel : DemoViewModelBase
                 worker.IsWarn = false;
                 continue;
             }
+
             var file = activeFiles[j % activeFiles.Count];
-            var progress = (Transformed * 13 + j * 17) % 95 + 5;
+            var progress = (((Transformed * 13) + (j * 17)) % 95) + 5;
             worker.File = file;
             worker.Progress = progress;
             worker.IsActive = true;
@@ -338,12 +419,29 @@ public partial class IoViewModel : DemoViewModelBase
         {
             var path = Path.Combine(SourceDir, FileName(num));
             var stage = num <= Transformed ? OperationVerb : num <= Transformed + ActiveWorkers ? "in flight" : "queued";
-            FileDetailRows.Add(new IoFileDetailRow(path, string.Format(CultureInfo.InvariantCulture, "{0:0.00} MB", 0.5 + (num % 5) * 0.07), stage,
-                string.Format(CultureInfo.InvariantCulture, "{0} ms", 32 + num * 3)));
+            FileDetailRows.Add(new IoFileDetailRow(
+                    path,
+                    string.Format(CultureInfo.InvariantCulture, "{0:0.00} MB", 0.5 + ((num % 5) * 0.07)),
+                    stage,
+                    string.Format(CultureInfo.InvariantCulture, "{0} ms", 32 + (num * 3))
+                )
+            );
         }
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunIoAsync(cancellationToken, new IoRunOptions(
-            Operation, Concurrency, Retries, CreateDirectories, OverwriteExisting, GlobPattern, SourceDir, TargetDir, AtomicWrite));
+        DemoExecutor.RunIoAsync(
+            cancellationToken,
+            new IoRunOptions(
+                Operation,
+                Concurrency,
+                Retries,
+                CreateDirectories,
+                OverwriteExisting,
+                GlobPattern,
+                SourceDir,
+                TargetDir,
+                AtomicWrite
+            )
+        );
 }

@@ -161,10 +161,10 @@
               <TextBlock Text="ParallelOptionsRivulet defaults" FontWeight="SemiBold" FontSize="13" />
               <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
                 <TextBlock Text="MaxDegreeOfParallelism" Classes="muted" FontSize="11" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding DefaultMaxDegreeText}" Classes="mono" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="ChannelCapacity" Classes="muted" FontSize="11" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="4" Text="{Binding DefaultChannelCapacityText}" Classes="mono" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="1" Text="ErrorMode" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding DefaultMaxDegreeText}" Classes="mono" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="0" Grid.Column="3" Text="ChannelCapacity" Classes="muted" FontSize="11" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="0" Grid.Column="4" Text="{Binding DefaultChannelCapacityText}" Classes="mono" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="ErrorMode" Classes="muted" FontSize="11" VerticalAlignment="Center" />
                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DefaultErrorModeText}" Classes="mono" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" />
               </Grid>
             </StackPanel>

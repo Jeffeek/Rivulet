@@ -27,6 +27,7 @@ public static class VectorAsset
             var document = Documents.GetOrAdd(key, static k => new Lazy<SKSvg?>(() => CreateDocument(k)));
             var bitmap = document.Value is { } svg ? Rasterize(svg, pixelSide) : null;
             if (bitmap is null) return null;
+
             Bitmaps[cacheKey] = bitmap;
             return bitmap;
         }
@@ -38,7 +39,7 @@ public static class VectorAsset
 
     private static SKSvg? CreateDocument(string key)
     {
-        var packageName = PackageCatalog.Find(key)?.PackageName ?? "Rivulet." + key;
+        var packageName = PackageCatalog.Find(key)?.PackageName ?? ("Rivulet." + key);
         var uri = new Uri($"avares://Rivulet.Lab/Assets/PackageVectors/{packageName}.svg");
         var svg = new SKSvg();
         try
@@ -72,8 +73,8 @@ public static class VectorAsset
             canvas.Clear(SKColors.Transparent);
             var scale = Math.Min(pixelSide / bounds.Width, pixelSide / bounds.Height);
             canvas.Translate(
-                (pixelSide - bounds.Width * scale) / 2f - bounds.Left * scale,
-                (pixelSide - bounds.Height * scale) / 2f - bounds.Top * scale);
+                ((pixelSide - (bounds.Width * scale)) / 2f) - (bounds.Left * scale),
+                ((pixelSide - (bounds.Height * scale)) / 2f) - (bounds.Top * scale));
             canvas.Scale(scale);
             canvas.DrawPicture(picture);
         }
@@ -81,6 +82,7 @@ public static class VectorAsset
         using var image = SKImage.FromBitmap(bitmap);
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         if (data is null) return null;
+
         using var stream = data.AsStream();
         return new Bitmap(stream);
     }

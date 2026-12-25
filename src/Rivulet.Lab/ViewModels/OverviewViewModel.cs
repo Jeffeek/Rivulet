@@ -49,15 +49,20 @@ public sealed class OverviewViewModel
     public OverviewGroup Observability { get; }
     public OverviewGroup Runtime { get; }
 
+    // ReSharper disable MemberCanBeMadeStatic.Global
     public PackageInfo Core => PackageCatalog.Core;
+
     public IReadOnlyList<string> CoreScenarioChips => PackageCatalog.CoreScenarios;
 
     public string PackageCountText => CountText(PackageCatalog.All.Count, "package");
     public string ScenarioCountText => CountText(PackageCatalog.CoreScenarios.Count, "scenario");
     public string FrameworksText => PackageCatalog.SupportedFrameworksText;
+
     public string IntroText => string.Create(
         CultureInfo.InvariantCulture,
         $"Inspect bounded concurrency, retry backoff, circuit breaking, and backpressure across Rivulet {PackageCatalog.VersionLabel}.");
+
+    // ReSharper restore MemberCanBeMadeStatic.Global
 
     public string DefaultMaxDegreeText { get; }
     public string DefaultChannelCapacityText { get; }

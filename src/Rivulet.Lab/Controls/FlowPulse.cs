@@ -60,15 +60,14 @@ public sealed class FlowPulse : Control
         set => SetValue(StrokeProperty, value);
     }
 
-    static FlowPulse()
-    {
-        AffectsRender<FlowPulse>(ActiveProperty, SpeedProperty, StrokeProperty);
-    }
+    static FlowPulse() => AffectsRender<FlowPulse>(ActiveProperty, SpeedProperty, StrokeProperty);
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property != ActiveProperty) return;
+        if (change.Property != ActiveProperty)
+            return;
+
         UpdateTimer();
         InvalidateVisual();
     }
@@ -83,14 +82,14 @@ public sealed class FlowPulse : Control
     {
         if (_attached && Active && MotionService.Enabled)
         {
-            if (_timer.IsEnabled) return;
+            if (_timer.IsEnabled)
+                return;
+
             _clock.Restart();
             _timer.Start();
         }
         else
-        {
             _timer.Stop();
-        }
     }
 
     private void Tick()
@@ -106,19 +105,23 @@ public sealed class FlowPulse : Control
 
     public override void Render(DrawingContext context)
     {
-        if (!Active || !MotionService.Enabled) return;
+        if (!Active || !MotionService.Enabled)
+            return;
+
         var w = Bounds.Width;
         var h = Bounds.Height;
-        if (w < 6 || h < 2) return;
+        if (w < 6 || h < 2)
+            return;
 
         var brush = Stroke ?? Brushes.Cyan;
         var cy = h / 2;
         using (context.PushOpacity(0.22))
+            // ReSharper disable once RedundantArgumentDefaultValue
             context.DrawLine(new Pen(brush, 1), new Point(0, cy), new Point(w, cy));
 
         var speed = 24 + Math.Clamp(Math.Abs(Speed) * 0.9, 0, 96);
         var phase = _clock.Elapsed.TotalSeconds * speed / w % 1;
-        var x = 2 + phase * (w - 4);
+        var x = 2 + (phase * (w - 4));
         context.DrawLine(new Pen(brush, 1.5, lineCap: PenLineCap.Round), new Point(Math.Max(0, x - 7), cy), new Point(x, cy));
         context.DrawEllipse(brush, null, new Point(x, cy), 2, 2);
     }

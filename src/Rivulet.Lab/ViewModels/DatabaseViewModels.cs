@@ -2,12 +2,14 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Rivulet.Core;
 using Rivulet.Lab.Models;
 using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.ViewModels;
 
 public sealed record DbErrorRow(string Key, string Exception, string Detail);
+
 public sealed record MappingRow(string Source, string Destination);
 
 public sealed class SqlPoolSlot
@@ -58,37 +60,55 @@ public sealed class MySqlFileRow
     public bool IsQueued => Kind == "queued";
 }
 
-public sealed record FormatOptionRow(string Name, string Api, string Detail, bool IsCurrent)
+public sealed record FormatOptionRow(
+    string Name,
+    string Api,
+    string Detail,
+    bool IsCurrent
+)
 {
     public bool IsNotCurrent => !IsCurrent;
 }
 
-public partial class SqlViewModel : DemoViewModelBase
+public sealed partial class SqlViewModel : DemoViewModelBase
 {
     private int _tick;
     private long _rowsMaterialized;
     private double _latencySum;
     private int _latencyCount;
     private readonly HashSet<int> _emittedErrors = [];
+
+    [ObservableProperty]
+    private int _statements;
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private string _mode = "Queries";
+    [ObservableProperty]
+    private string _provider = "SQLite";
+    [ObservableProperty]
+    private int _commandTimeout = 30;
+    [ObservableProperty]
+    private string _isolation = "ReadCommitted";
+    [ObservableProperty]
+    private bool _useTransaction = true;
+    [ObservableProperty]
+    private int _concurrency = 8;
+    [ObservableProperty]
+    private ErrorMode _errorMode = ErrorMode.CollectAndContinue;
+    [ObservableProperty]
+    private int _poolConnections;
+    [ObservableProperty]
+    private int _errors;
+    [ObservableProperty]
+    private double _rowsPerSecond;
+
     public override string PackageKey => "Sql";
     public override string PackageLabel => "Rivulet.Sql";
     public override string ScreenTitle => "Parallel ADO.NET queries, commands & bulk inserts";
     public override string ScreenSubtitle => "Connection-pool-aware parallel DbConnection execution against a real in-memory SQLite database with per-item retries.";
-    public override string InfoText => "Rivulet.Sql executes queries, commands, and bulk operations over any ADO.NET DbConnection in parallel while respecting connection-pool limits. This demo runs against a real Microsoft.Data.Sqlite in-memory database; options cover CommandTimeout, IsolationLevel, AutoManageConnection, ErrorMode and OnSqlErrorAsync.";
 
-    [ObservableProperty] private int _statements;
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private string _mode = "Queries";
-    [ObservableProperty] private string _provider = "SQLite";
-    [ObservableProperty] private int _commandTimeout = 30;
-    [ObservableProperty] private string _isolation = "ReadCommitted";
-    [ObservableProperty] private bool _useTransaction = true;
-    [ObservableProperty] private int _concurrency = 8;
-    [ObservableProperty] private string _errorMode = "CollectAndContinue";
-    [ObservableProperty] private int _poolConnections;
-    [ObservableProperty] private int _errors;
-    [ObservableProperty] private double _rowsPerSecond;
-
+    // ReSharper disable once MemberCanBeMadeStatic.Global
     public int TotalStatements => 40;
     public string StatementsText => $"{Statements} / {TotalStatements}";
     public bool IsQueries => Mode == "Queries";
@@ -96,7 +116,6 @@ public partial class SqlViewModel : DemoViewModelBase
     public bool IsBulk => Mode == "Bulk";
     public bool HasErrors => Errors > 0;
     public bool HasNoErrors => Errors == 0;
-    public string ErrorModeText => ErrorMode;
     public string ThroughputText => string.Format(CultureInfo.InvariantCulture, "{0:0} rows/s", RowsPerSecond);
     public int PoolMax => Math.Clamp(Concurrency, 1, 32);
     public int Waiting => Statements > 0 && Statements < TotalStatements ? Math.Max(0, Math.Min(Concurrency, TotalStatements - Statements) - PoolConnections) : 0;
@@ -108,6 +127,7 @@ public partial class SqlViewModel : DemoViewModelBase
     public string RowsMaterializedText => _rowsMaterialized.ToString("N0", CultureInfo.InvariantCulture);
     public string LatencyText => _latencyCount > 0 ? string.Format(CultureInfo.InvariantCulture, "{0:0.0} ms", _latencySum / _latencyCount) : "—";
     public string PoolTabSummary => $"Active {PoolConnections} · Idle {PoolMax - PoolConnections} · Waiting {Waiting} · Max pool size {PoolMax}";
+
     public string TableName => Provider switch
     {
         "SQL Server" => "SqlServerOrders",
@@ -115,6 +135,7 @@ public partial class SqlViewModel : DemoViewModelBase
         "MySQL" => "MySqlOrders",
         _ => "Orders"
     };
+
     public string FlowQueryText => Mode switch
     {
         "Commands" => UseTransaction
@@ -123,6 +144,7 @@ public partial class SqlViewModel : DemoViewModelBase
         "Bulk" => $"BulkInsert {TableName} · batches of 25 · UseTransaction={UseTransaction.ToString().ToLowerInvariant()}",
         _ => $"SELECT COUNT(*) FROM {TableName} WHERE CustomerId = @id"
     };
+
     public string ProviderBadge => Provider == "SQLite" ? "Microsoft.Data.Sqlite · in-memory" : $"{Provider} table mapping → SQLite in-memory";
 
     public ObservableCollection<DbErrorRow> ErrorRows { get; } = [];
@@ -171,42 +193,82 @@ public partial class SqlViewModel : DemoViewModelBase
         }
     }
 
-    public SqlViewModel() => OnReset();
-    [RelayCommand] private void SetMode(string m) => Mode = m;
+    internal SqlViewModel() => OnReset();
 
+    [RelayCommand]
+    private void SetMode(string m) => Mode = m;
+
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnModeChanged(string value)
     {
-        OnPropertyChanged(nameof(IsQueries)); OnPropertyChanged(nameof(IsCommands)); OnPropertyChanged(nameof(IsBulk));
-        OnPropertyChanged(nameof(FlowQueryText)); OnPropertyChanged(nameof(CodeSnippet));
-    }
-    partial void OnProviderChanged(string value)
-    {
-        OnPropertyChanged(nameof(TableName)); OnPropertyChanged(nameof(FlowQueryText)); OnPropertyChanged(nameof(ProviderBadge));
+        OnPropertyChanged(nameof(IsQueries));
+        OnPropertyChanged(nameof(IsCommands));
+        OnPropertyChanged(nameof(IsBulk));
+        OnPropertyChanged(nameof(FlowQueryText));
         OnPropertyChanged(nameof(CodeSnippet));
     }
-    partial void OnUseTransactionChanged(bool value) { OnPropertyChanged(nameof(FlowQueryText)); OnPropertyChanged(nameof(CodeSnippet)); }
+
+    partial void OnProviderChanged(string value)
+    {
+        OnPropertyChanged(nameof(TableName));
+        OnPropertyChanged(nameof(FlowQueryText));
+        OnPropertyChanged(nameof(ProviderBadge));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
+    partial void OnUseTransactionChanged(bool value)
+    {
+        OnPropertyChanged(nameof(FlowQueryText));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
     partial void OnIsolationChanged(string value) => OnPropertyChanged(nameof(CodeSnippet));
+
     partial void OnStatementsChanged(int value)
     {
-        OnPropertyChanged(nameof(StatementsText)); OnPropertyChanged(nameof(Waiting)); OnPropertyChanged(nameof(WaitingText));
-        OnPropertyChanged(nameof(PoolCaption)); OnPropertyChanged(nameof(PoolSummary)); OnPropertyChanged(nameof(PoolTabSummary));
+        OnPropertyChanged(nameof(StatementsText));
+        OnPropertyChanged(nameof(Waiting));
+        OnPropertyChanged(nameof(WaitingText));
+        OnPropertyChanged(nameof(PoolCaption));
+        OnPropertyChanged(nameof(PoolSummary));
+        OnPropertyChanged(nameof(PoolTabSummary));
     }
-    partial void OnErrorsChanged(int value) { OnPropertyChanged(nameof(HasErrors)); OnPropertyChanged(nameof(HasNoErrors)); }
+
+    partial void OnErrorsChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasErrors));
+        OnPropertyChanged(nameof(HasNoErrors));
+    }
+
     partial void OnPoolConnectionsChanged(int value)
     {
-        OnPropertyChanged(nameof(PoolSummary)); OnPropertyChanged(nameof(PoolLarge)); OnPropertyChanged(nameof(PoolTabSummary));
+        OnPropertyChanged(nameof(PoolSummary));
+        OnPropertyChanged(nameof(PoolLarge));
+        OnPropertyChanged(nameof(PoolTabSummary));
         OnPropertyChanged(nameof(PoolCaption));
         UpdatePoolSlots();
     }
-    partial void OnCommandTimeoutChanged(int value) { OnPropertyChanged(nameof(TimeoutCaption)); OnPropertyChanged(nameof(CodeSnippet)); }
+
+    partial void OnCommandTimeoutChanged(int value)
+    {
+        OnPropertyChanged(nameof(TimeoutCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
     partial void OnRowsPerSecondChanged(double value) => OnPropertyChanged(nameof(ThroughputText));
-    partial void OnErrorModeChanged(string value) { OnPropertyChanged(nameof(ErrorModeText)); OnPropertyChanged(nameof(CodeSnippet)); }
+    partial void OnErrorModeChanged(ErrorMode value) => OnPropertyChanged(nameof(CodeSnippet));
+
     partial void OnConcurrencyChanged(int value)
     {
-        OnPropertyChanged(nameof(PoolMax)); OnPropertyChanged(nameof(PoolCaption)); OnPropertyChanged(nameof(PoolSummary));
-        OnPropertyChanged(nameof(PoolLarge)); OnPropertyChanged(nameof(PoolTabSummary)); OnPropertyChanged(nameof(CodeSnippet));
+        OnPropertyChanged(nameof(PoolMax));
+        OnPropertyChanged(nameof(PoolCaption));
+        OnPropertyChanged(nameof(PoolSummary));
+        OnPropertyChanged(nameof(PoolLarge));
+        OnPropertyChanged(nameof(PoolTabSummary));
+        OnPropertyChanged(nameof(CodeSnippet));
         UpdatePoolSlots();
     }
+    // ReSharper restore UnusedParameterInPartialMethod
 
     private void UpdatePoolSlots()
     {
@@ -244,60 +306,101 @@ public partial class SqlViewModel : DemoViewModelBase
 
     protected override void OnTick()
     {
-        if (Statements >= TotalStatements) { FinishRun(); return; }
+        if (Statements >= TotalStatements)
+        {
+            FinishRun();
+            return;
+        }
+
         _tick++;
-        if (_tick % 2 != 0) return;
+        if (_tick % 2 != 0)
+            return;
+
         Statements = Math.Min(TotalStatements, Statements + 1);
         var remaining = TotalStatements - Statements;
         PoolConnections = remaining == 0 ? 0 : Math.Min(Concurrency, Math.Min(PoolMax, Math.Max(1, remaining)));
-        RowsPerSecond = 120 + Statements * 12.2;
-        var latency = 14 + (Statements % 7) * 2.1 + 60.0 / Math.Max(1, Concurrency);
+        RowsPerSecond = 120 + (Statements * 12.2);
+        var latency = 14 + ((Statements % 7) * 2.1) + (60.0 / Math.Max(1, Concurrency));
         _latencySum += latency;
         _latencyCount++;
-        var rows = Mode == "Queries" ? 13 + (Statements % 7) : Mode == "Bulk" ? 2 + Statements % 3 : 1;
+        var rows = Mode switch
+        {
+            "Queries" => 13 + (Statements % 7),
+            "Bulk" => 2 + (Statements % 3),
+            _ => 1
+        };
         _rowsMaterialized += rows;
 
         string outcome;
         string kind;
-        if (Statements == 8 && UseTransaction && Mode != "Bulk" && _emittedErrors.Add(8))
+        switch (Statements)
         {
-            Errors++;
-            outcome = "Deadlock · Retry 1/2";
-            kind = "warn";
-            ErrorRows.Add(new DbErrorRow("@id = 19", "DbException", "Deadlock victim chosen after retry attempt"));
-            if (ErrorMode == "FailFast") { AddRow(outcome, kind, latency); FinishRun(); return; }
-        }
-        else if (Statements == 20 && CommandTimeout <= 30 && _emittedErrors.Add(20))
-        {
-            Errors++;
-            outcome = $"Timeout ({CommandTimeout} s)";
-            kind = "fail";
-            ErrorRows.Add(new DbErrorRow("@id = 45", "SqlTimeoutException", $"CommandTimeout ({CommandTimeout} s) expired waiting on lock"));
-            if (ErrorMode == "FailFast") { AddRow(outcome, kind, latency); FinishRun(); return; }
-        }
-        else
-        {
-            outcome = Mode == "Queries" ? $"{rows} rows" : Mode == "Bulk" ? $"{rows} rows affected" : $"{rows} row affected{(UseTransaction ? " · tx" : "")}";
-            kind = "ok";
+            case 8 when UseTransaction && Mode != "Bulk" && _emittedErrors.Add(8):
+            {
+                Errors++;
+                outcome = "Deadlock · Retry 1/2";
+                kind = "warn";
+                ErrorRows.Add(new DbErrorRow("@id = 19", "DbException", "Deadlock victim chosen after retry attempt"));
+                if (ErrorMode == ErrorMode.FailFast)
+                {
+                    AddRow(outcome, kind, latency);
+                    FinishRun();
+                    return;
+                }
+
+                break;
+            }
+            case 20 when CommandTimeout <= 30 && _emittedErrors.Add(20):
+            {
+                Errors++;
+                outcome = $"Timeout ({CommandTimeout} s)";
+                kind = "fail";
+                ErrorRows.Add(new DbErrorRow("@id = 45", "SqlTimeoutException", $"CommandTimeout ({CommandTimeout} s) expired waiting on lock"));
+                if (ErrorMode == ErrorMode.FailFast)
+                {
+                    AddRow(outcome, kind, latency);
+                    FinishRun();
+                    return;
+                }
+
+                break;
+            }
+            default:
+                outcome = Mode switch
+                {
+                    "Queries" => $"{rows} rows",
+                    "Bulk" => $"{rows} rows affected",
+                    _ => $"{rows} row affected{(UseTransaction ? " · tx" : "")}"
+                };
+                kind = "ok";
+            break;
         }
 
         AddRow(outcome, kind, latency);
         NotifyComputed();
-        if (Statements >= TotalStatements) FinishRun();
+        if (Statements >= TotalStatements)
+            FinishRun();
     }
 
     private void AddRow(string outcome, string kind, double latency)
     {
-        StatementsList.Insert(0, new SqlStatementRow
-        {
-            Key = $"@id = {18 + Statements}",
-            Command = Mode == "Queries" ? $"SELECT {TableName}" : Mode == "Commands" ? $"INSERT {TableName}" : $"BULK {TableName}",
-            DurationText = string.Format(CultureInfo.InvariantCulture, "{0:0} ms", latency),
-            Connection = $"conn #{(Statements % Math.Max(1, PoolMax)) + 1}",
-            Outcome = outcome,
-            Kind = kind
-        });
-        while (StatementsList.Count > 40) StatementsList.RemoveAt(StatementsList.Count - 1);
+        StatementsList.Insert(0,
+            new SqlStatementRow
+            {
+                Key = $"@id = {18 + Statements}",
+                Command = Mode switch
+                {
+                    "Queries" => $"SELECT {TableName}",
+                    "Commands" => $"INSERT {TableName}",
+                    _ => $"BULK {TableName}"
+                },
+                DurationText = string.Format(CultureInfo.InvariantCulture, "{0:0} ms", latency),
+                Connection = $"conn #{(Statements % Math.Max(1, PoolMax)) + 1}",
+                Outcome = outcome,
+                Kind = kind
+            });
+        while (StatementsList.Count > 40)
+            StatementsList.RemoveAt(StatementsList.Count - 1);
         RebuildLanes();
     }
 
@@ -305,18 +408,20 @@ public partial class SqlViewModel : DemoViewModelBase
     {
         LaneRows.Clear();
         foreach (var row in StatementsList.Take(5)) LaneRows.Add(row);
-        if (LaneRows.Count < 5 && StatementsList.Count > 0 && Statements < TotalStatements)
+        if (LaneRows.Count >= 5 || StatementsList.Count <= 0 || Statements >= TotalStatements)
+            return;
+
+        for (var i = LaneRows.Count; i < 5; i++)
         {
-            for (var i = LaneRows.Count; i < 5; i++)
-                LaneRows.Add(new SqlStatementRow
-                {
-                    Key = $"@id = {18 + Statements + i + 1}",
-                    Command = Mode == "Queries" ? $"SELECT {TableName}" : $"INSERT {TableName}",
-                    DurationText = "queued",
-                    Connection = "—",
-                    Outcome = "Queued",
-                    Kind = "queued"
-                });
+            LaneRows.Add(new SqlStatementRow
+            {
+                Key = $"@id = {18 + Statements + i + 1}",
+                Command = Mode == "Queries" ? $"SELECT {TableName}" : $"INSERT {TableName}",
+                DurationText = "queued",
+                Connection = "—",
+                Outcome = "Queued",
+                Kind = "queued"
+            });
         }
     }
 
@@ -334,31 +439,51 @@ public partial class SqlViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunSqlAsync(ct, new SqlRunOptions(Provider, Mode, CommandTimeout, Concurrency, Isolation, UseTransaction, ErrorMode));
+        DemoExecutor.RunSqlAsync(
+            ct,
+            new SqlRunOptions(
+                Provider,
+                Mode,
+                CommandTimeout,
+                Concurrency,
+                Isolation,
+                UseTransaction,
+                ErrorMode)
+        );
 }
 
-public partial class SqlServerViewModel : DemoViewModelBase
+public sealed partial class SqlServerViewModel : DemoViewModelBase
 {
-    private int _tick;
     private double _elapsedSeconds;
     private readonly HashSet<int> _emittedErrors = [];
+
+    [ObservableProperty]
+    private int _rowsLoaded;
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private string _sourceType = "DataTable";
+    [ObservableProperty]
+    private int _batchSize = 5000;
+    [ObservableProperty]
+    private int _timeout = 60;
+    [ObservableProperty]
+    private bool _keepIdentity = true;
+    [ObservableProperty]
+    private bool _checkConstraints = true;
+    [ObservableProperty]
+    private int _concurrency = 4;
+    [ObservableProperty]
+    private ErrorMode _errorMode = ErrorMode.CollectAndContinue;
+    [ObservableProperty]
+    private int _errors;
+
     public override string PackageKey => "SqlServer";
     public override string PackageLabel => "Rivulet.Sql.SqlServer";
     public override string ScreenTitle => "High-speed parallel SqlBulkCopy";
     public override string ScreenSubtitle => "Simulated partitioned SqlBulkCopy streams with explicit column mappings, KeepIdentity, and CheckConstraints.";
-    public override string InfoText => "Rivulet.Sql.SqlServer partitions a source (DataTable or IDataReader) into batches and runs SqlBulkCopy in parallel with configurable BatchSize, BulkCopyTimeout, SqlBulkCopyOptions, and custom column mappings. No SQL Server is available here, so the batch plan is simulated with Rivulet.Core over the selected options.";
 
-    [ObservableProperty] private int _rowsLoaded;
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private string _sourceType = "DataTable";
-    [ObservableProperty] private int _batchSize = 5000;
-    [ObservableProperty] private int _timeout = 60;
-    [ObservableProperty] private bool _keepIdentity = true;
-    [ObservableProperty] private bool _checkConstraints = true;
-    [ObservableProperty] private int _concurrency = 4;
-    [ObservableProperty] private string _errorMode = "CollectAndContinue";
-    [ObservableProperty] private int _errors;
-
+    // ReSharper disable once MemberCanBeMadeStatic.Global
     public int TotalRows => 100000;
     public string RowsText => string.Format(CultureInfo.InvariantCulture, "{0:N0} / {1:N0}", RowsLoaded, TotalRows);
     public string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
@@ -379,17 +504,18 @@ public partial class SqlServerViewModel : DemoViewModelBase
     public string ErrorsCaption => Errors > 0 ? $"{Errors} failed batch{(Errors == 1 ? "" : "es")}" : RowsLoaded > 0 ? "clean run" : "no errors";
     public string StreamsCaption => $"{Concurrency} streams";
     public string SourceBatchesCaption => $"Source {(IsDataTable ? "DataTable" : "IDataReader")} batches ({BatchSize:N0} rows)";
-    public string MappingSummary => string.Join(" · ", Mappings.Select(m => $"{m.Source} → {m.Destination}"));
+    public string MappingSummary => string.Join(" · ", Mappings.Select(static m => $"{m.Source} → {m.Destination}"));
     public bool HasErrors => Errors > 0;
     public bool HasNoErrors => Errors == 0;
-    public IReadOnlyList<string> SourceTypes { get; } = ["DataTable", "IDataReader"];
-    public IReadOnlyList<string> ErrorModes { get; } = ["CollectAndContinue", "FailFast", "BestEffort"];
+    public IReadOnlyList<ErrorMode> ErrorModes { get; } = [.. Enum.GetValues<ErrorMode>()];
+
     public IReadOnlyList<MappingRow> Mappings { get; } =
     [
         new("UserId", "Id"),
         new("FullName", "Name"),
         new("EmailAddress", "Email")
     ];
+
     public ObservableCollection<DbErrorRow> ErrorRows { get; } = [];
     public ObservableCollection<ProviderBatchRow> BatchRows { get; } = [];
     public ObservableCollection<ProviderBatchRow> SourceBatchRows { get; } = [];
@@ -407,43 +533,81 @@ public partial class SqlServerViewModel : DemoViewModelBase
         $"    options: options, bulkCopyOptions: bulkOptions, batchSize: {BatchSize}, bulkCopyTimeout: {Timeout}, cancellationToken: ct);",
         $"// source: {SourceType} · simulated (no SQL Server required)");
 
-    public SqlServerViewModel() => OnReset();
-    [RelayCommand] private void SetSourceType(string s) => SourceType = s;
+    internal SqlServerViewModel() => OnReset();
 
+    [RelayCommand]
+    private void SetSourceType(string s) => SourceType = s;
+
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnSourceTypeChanged(string value)
     {
-        OnPropertyChanged(nameof(IsDataTable)); OnPropertyChanged(nameof(IsIDataReader));
-        OnPropertyChanged(nameof(SourceBatchesCaption)); OnPropertyChanged(nameof(CodeSnippet));
+        OnPropertyChanged(nameof(IsDataTable));
+        OnPropertyChanged(nameof(IsIDataReader));
+        OnPropertyChanged(nameof(SourceBatchesCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
     }
+
     partial void OnRowsLoadedChanged(int value)
     {
-        OnPropertyChanged(nameof(RowsText)); OnPropertyChanged(nameof(PercentText));
-        OnPropertyChanged(nameof(Percent)); OnPropertyChanged(nameof(CommittedRows)); OnPropertyChanged(nameof(EmptyStateText));
-        OnPropertyChanged(nameof(BatchesText)); OnPropertyChanged(nameof(ThroughputText));
-        OnPropertyChanged(nameof(ErrorsCaption)); OnPropertyChanged(nameof(BatchCaption));
+        OnPropertyChanged(nameof(RowsText));
+        OnPropertyChanged(nameof(PercentText));
+        OnPropertyChanged(nameof(Percent));
+        OnPropertyChanged(nameof(CommittedRows));
+        OnPropertyChanged(nameof(EmptyStateText));
+        OnPropertyChanged(nameof(BatchesText));
+        OnPropertyChanged(nameof(ThroughputText));
+        OnPropertyChanged(nameof(ErrorsCaption));
+        OnPropertyChanged(nameof(BatchCaption));
         RebuildBatches();
     }
+
     partial void OnBatchSizeChanged(int value)
     {
-        OnPropertyChanged(nameof(BatchCaption)); OnPropertyChanged(nameof(SourceBatchesCaption));
-        OnPropertyChanged(nameof(BatchesText)); OnPropertyChanged(nameof(TotalBatches)); OnPropertyChanged(nameof(CodeSnippet));
+        OnPropertyChanged(nameof(BatchCaption));
+        OnPropertyChanged(nameof(SourceBatchesCaption));
+        OnPropertyChanged(nameof(BatchesText));
+        OnPropertyChanged(nameof(TotalBatches));
+        OnPropertyChanged(nameof(CodeSnippet));
         RebuildBatches();
     }
+
     partial void OnConcurrencyChanged(int value)
     {
-        OnPropertyChanged(nameof(BatchCaption)); OnPropertyChanged(nameof(StreamsCaption)); OnPropertyChanged(nameof(CodeSnippet));
+        OnPropertyChanged(nameof(BatchCaption));
+        OnPropertyChanged(nameof(StreamsCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
         RebuildBatches();
     }
-    partial void OnKeepIdentityChanged(bool value) { OnPropertyChanged(nameof(BulkOptionsText)); OnPropertyChanged(nameof(CodeSnippet)); }
-    partial void OnCheckConstraintsChanged(bool value) { OnPropertyChanged(nameof(BulkOptionsText)); OnPropertyChanged(nameof(CodeSnippet)); }
-    partial void OnTimeoutChanged(int value) { OnPropertyChanged(nameof(BulkOptionsText)); OnPropertyChanged(nameof(CodeSnippet)); }
-    partial void OnErrorModeChanged(string value) => OnPropertyChanged(nameof(CodeSnippet));
+
+    partial void OnKeepIdentityChanged(bool value)
+    {
+        OnPropertyChanged(nameof(BulkOptionsText));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
+    partial void OnCheckConstraintsChanged(bool value)
+    {
+        OnPropertyChanged(nameof(BulkOptionsText));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
+    partial void OnTimeoutChanged(int value)
+    {
+        OnPropertyChanged(nameof(BulkOptionsText));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
+    partial void OnErrorModeChanged(ErrorMode value) => OnPropertyChanged(nameof(CodeSnippet));
+
     partial void OnErrorsChanged(int value)
     {
-        OnPropertyChanged(nameof(ErrorsText)); OnPropertyChanged(nameof(ErrorsCaption));
-        OnPropertyChanged(nameof(HasErrors)); OnPropertyChanged(nameof(HasNoErrors));
+        OnPropertyChanged(nameof(ErrorsText));
+        OnPropertyChanged(nameof(ErrorsCaption));
+        OnPropertyChanged(nameof(HasErrors));
+        OnPropertyChanged(nameof(HasNoErrors));
         RebuildBatches();
     }
+    // ReSharper restore UnusedParameterInPartialMethod
 
     private void RebuildBatches()
     {
@@ -453,18 +617,34 @@ public partial class SqlServerViewModel : DemoViewModelBase
         {
             for (var b = 1; b <= Math.Min(3, TotalBatches); b++)
             {
-                BatchRows.Add(new ProviderBatchRow { Label = $"Batch #{b:00}", TypeText = $"stream {(b - 1) % Math.Max(1, Concurrency) + 1}", RowsText = Math.Min(BatchSize, TotalRows - (b - 1) * BatchSize).ToString("N0", CultureInfo.InvariantCulture), ElapsedText = "queued", StateText = "Queued", Kind = "queued" });
-                SourceBatchRows.Add(new ProviderBatchRow { Label = $"Batch #{b:00}", TypeText = "rows", RowsText = Math.Min(BatchSize, TotalRows - (b - 1) * BatchSize).ToString("N0", CultureInfo.InvariantCulture), StateText = "Queued", Kind = "queued" });
+                BatchRows.Add(new ProviderBatchRow
+                {
+                    Label = $"Batch #{b:00}",
+                    TypeText = $"stream {((b - 1) % Math.Max(1, Concurrency)) + 1}",
+                    RowsText = Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize)).ToString("N0", CultureInfo.InvariantCulture),
+                    ElapsedText = "queued",
+                    StateText = "Queued",
+                    Kind = "queued"
+                });
+                SourceBatchRows.Add(new ProviderBatchRow
+                {
+                    Label = $"Batch #{b:00}",
+                    TypeText = "rows", RowsText = Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize)).ToString("N0", CultureInfo.InvariantCulture),
+                    StateText = "Queued",
+                    Kind = "queued"
+                });
             }
+
             return;
         }
+
         var current = Batches;
         var failedBatch = Errors > 0 ? 2 : -1;
         var from = Math.Max(1, current - 2);
         var to = Math.Min(TotalBatches, Math.Max(current + 2, from + 4));
         for (var b = from; b <= to; b++)
         {
-            var rows = Math.Min(BatchSize, TotalRows - (b - 1) * BatchSize);
+            var rows = Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize));
             var state = b <= current ? "Committed" : b == current + 1 ? "Streaming" : "Queued";
             var kind = b <= current ? "ok" : b == current + 1 ? "run" : "queued";
             if (b == failedBatch)
@@ -472,12 +652,17 @@ public partial class SqlServerViewModel : DemoViewModelBase
                 state = "Failed";
                 kind = "fail";
             }
+
             BatchRows.Add(new ProviderBatchRow
             {
                 Label = $"Batch #{b:00}",
-                TypeText = $"stream {(b - 1) % Math.Max(1, Concurrency) + 1}",
+                TypeText = $"stream {((b - 1) % Math.Max(1, Concurrency)) + 1}",
                 RowsText = rows.ToString("N0", CultureInfo.InvariantCulture),
-                ElapsedText = b <= current ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 14 + (b % 7) * 9) : b == current + 1 ? "running" : "—",
+                ElapsedText = b <= current
+                    ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 14 + ((b % 7) * 9))
+                    : b == current + 1
+                        ? "running"
+                        : "—",
                 StateText = state,
                 Kind = kind
             });
@@ -494,7 +679,6 @@ public partial class SqlServerViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
-        _tick = 0;
         _elapsedSeconds = 0;
         RowsLoaded = 0;
         Errors = 0;
@@ -505,68 +689,99 @@ public partial class SqlServerViewModel : DemoViewModelBase
         NotifyComputed();
     }
 
-    protected override void OnStarted() { OnReset(); }
+    protected override void OnStarted() => OnReset();
 
     protected override void OnTick()
     {
-        if (RowsLoaded >= TotalRows) { FinishRun(); return; }
-        _tick++;
+        if (RowsLoaded >= TotalRows)
+        {
+            FinishRun();
+            return;
+        }
+
         _elapsedSeconds += 0.1;
         var optionFactor = (CheckConstraints ? 0.9 : 1.0) * (KeepIdentity ? 0.95 : 1.0) * (Timeout < 10 ? 0.8 : 1.0);
-        var step = (int)Math.Max(100, BatchSize * Math.Max(1, Concurrency) / 5 * optionFactor);
+        var step = (int)Math.Max(100, BatchSize * Math.Max(1, Concurrency) / 5.0 * optionFactor);
         RowsLoaded = Math.Min(TotalRows, RowsLoaded + step);
         if (IsIDataReader && RowsLoaded >= Math.Min(BatchSize * 2, TotalRows / 4) && _emittedErrors.Add(2))
         {
             Errors++;
             ErrorRows.Add(new DbErrorRow("Batch #02", "InvalidOperationException", "Malformed row in IDataReader stream: column EmailAddress was DBNull"));
-            if (ErrorMode == "FailFast")
+            if (ErrorMode == ErrorMode.FailFast)
             {
                 NotifyComputed();
                 FinishRun();
                 return;
             }
         }
+
         RebuildBatches();
         NotifyComputed();
         if (RowsLoaded >= TotalRows) FinishRun();
     }
 
-    private static int Min(int a, int b) => Math.Min(a, b);
     private void NotifyComputed()
     {
-        OnPropertyChanged(nameof(BatchCaption)); OnPropertyChanged(nameof(ThroughputText));
-        OnPropertyChanged(nameof(EmptyStateText)); OnPropertyChanged(nameof(ErrorsCaption));
+        OnPropertyChanged(nameof(BatchCaption));
+        OnPropertyChanged(nameof(ThroughputText));
+        OnPropertyChanged(nameof(EmptyStateText));
+        OnPropertyChanged(nameof(ErrorsCaption));
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunSqlServerSimulatedAsync(ct, new ProviderRunOptions(
-            BatchSize, Concurrency, ErrorMode, "Binary", SourceType, "dbo.Users", ",", "\"", true, "Source", TotalRows,
-            Timeout, KeepIdentity, CheckConstraints));
+        DemoExecutor.RunSqlServerSimulatedAsync(
+            ct,
+            new ProviderRunOptions(
+                BatchSize,
+                Concurrency,
+                ErrorMode,
+                "Binary",
+                SourceType,
+                "dbo.Users",
+                ",",
+                "\"",
+                true,
+                "Source",
+                TotalRows,
+                Timeout,
+                KeepIdentity,
+                CheckConstraints)
+        );
 }
 
-public partial class PostgreSqlViewModel : DemoViewModelBase
+public sealed partial class PostgreSqlViewModel : DemoViewModelBase
 {
-    private int _tick;
     private double _elapsedSeconds;
     private bool _emittedError;
     private int _errorChunk = -1;
+
+    [ObservableProperty]
+    private int _rowsLoaded;
+    [ObservableProperty]
+    private string _format = "Binary";
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private string _table = "public.users (id, name, email)";
+    [ObservableProperty]
+    private int _batchSize = 5000;
+    [ObservableProperty]
+    private int _concurrency = 4;
+    [ObservableProperty]
+    private string _delimiter = ",";
+    [ObservableProperty]
+    private string _quote = "\"";
+    [ObservableProperty]
+    private bool _header = true;
+    [ObservableProperty]
+    private int _errors;
+
     public override string PackageKey => "PostgreSql";
     public override string PackageLabel => "Rivulet.Sql.PostgreSql";
     public override string ScreenTitle => "Parallel Npgsql binary COPY streams";
     public override string ScreenSubtitle => "Simulated high-throughput NpgsqlBeginBinaryImport workers streaming typed rows into PostgreSQL tables.";
-    public override string InfoText => "Rivulet.Sql.PostgreSql streams rows into PostgreSQL tables in parallel using COPY through NpgsqlBinaryImporter, NpgsqlRawCopyStream, or text COPY. Choose Binary, CSV, or Text format with batch size and column configuration. No PostgreSQL server is available here, so the batch plan is simulated with Rivulet.Core over the selected options.";
 
-    [ObservableProperty] private int _rowsLoaded;
-    [ObservableProperty] private string _format = "Binary";
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private string _table = "public.users (id, name, email)";
-    [ObservableProperty] private int _batchSize = 5000;
-    [ObservableProperty] private int _concurrency = 4;
-    [ObservableProperty] private string _delimiter = ",";
-    [ObservableProperty] private string _quote = "\"";
-    [ObservableProperty] private bool _header = true;
-    [ObservableProperty] private int _errors;
-
+    // ReSharper disable once MemberCanBeMadeStatic.Global
     public int TotalRows => 100000;
     public string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
     public bool IsBinary => Format == "Binary";
@@ -578,7 +793,10 @@ public partial class PostgreSqlViewModel : DemoViewModelBase
     public double Percent => RowsLoaded * 100.0 / TotalRows;
     public string CommittedRows => RowsLoaded.ToString("N0", CultureInfo.InvariantCulture);
     public string FormatSpeedHint => Format switch { "Binary" => "Fastest · lowest memory", "CSV" => "CSV text with delimiter, quote and header", _ => "Delimited text stream" };
+
+    // ReSharper disable once MemberCanBeMadeStatic.Global
     public string FormatBadge => "Binary > CSV > Text";
+
     public string CopyCommandText
     {
         get
@@ -593,6 +811,7 @@ public partial class PostgreSqlViewModel : DemoViewModelBase
             };
         }
     }
+
     public string TargetTable => ParseTable().Name;
     public string ColumnsText => string.Join(", ", ParseTable().Columns);
     public bool HasErrors => Errors > 0;
@@ -617,7 +836,7 @@ public partial class PostgreSqlViewModel : DemoViewModelBase
         get
         {
             var (name, cols) = ParseTable();
-            var columnLiteral = string.Join(", ", cols.Select(c => $"\"{c}\""));
+            var columnLiteral = string.Join(", ", cols.Select(static c => $"\"{c}\""));
             return CodeText.Lines(
                 "var options = new ParallelOptionsRivulet",
                 "{",
@@ -632,7 +851,11 @@ public partial class PostgreSqlViewModel : DemoViewModelBase
         }
     }
 
-    public PostgreSqlViewModel() { RefreshFormats(); OnReset(); }
+    internal PostgreSqlViewModel()
+    {
+        RefreshFormats();
+        OnReset();
+    }
 
     private void RefreshFormats()
     {
@@ -641,60 +864,101 @@ public partial class PostgreSqlViewModel : DemoViewModelBase
         FormatRows.Add(new FormatOptionRow("CSV", "NpgsqlBeginTextImport", "Supports header, delimiter and quote", IsCsv));
         FormatRows.Add(new FormatOptionRow("Text", "COPY FROM STDIN", "Delimited text stream", IsText));
     }
-    [RelayCommand] private void SetFormat(string f) => Format = f;
+
+    [RelayCommand]
+    private void SetFormat(string f) => Format = f;
 
     private (string Name, List<string> Columns) ParseTable()
     {
-        var text = (Table ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(text)) text = "users (id, name, email)";
+        var text = Table.Trim();
+        if (string.IsNullOrWhiteSpace(text))
+            text = "users (id, name, email)";
         var open = text.IndexOf('(');
-        if (open < 0) return (text, ["id", "name", "email"]);
+        if (open < 0)
+            return (text, ["id", "name", "email"]);
+
         var name = text[..open].Trim();
-        if (string.IsNullOrWhiteSpace(name)) name = "users";
+        if (string.IsNullOrWhiteSpace(name))
+            name = "users";
         var close = text.IndexOf(')', open);
         var inside = close > open ? text[(open + 1)..close] : text[(open + 1)..];
         var cols = inside.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-        if (cols.Count == 0) cols = ["id", "name", "email"];
+        if (cols.Count == 0)
+            cols = ["id", "name", "email"];
         return (name, cols);
     }
 
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnFormatChanged(string value)
     {
-        OnPropertyChanged(nameof(IsBinary)); OnPropertyChanged(nameof(IsCsv)); OnPropertyChanged(nameof(IsText));
-        OnPropertyChanged(nameof(UsesTextOptions)); OnPropertyChanged(nameof(FormatSpeedHint)); OnPropertyChanged(nameof(CopyCommandText));
-        OnPropertyChanged(nameof(CodeSnippet)); OnPropertyChanged(nameof(FormatTabHint)); OnPropertyChanged(nameof(ImporterName));
+        OnPropertyChanged(nameof(IsBinary));
+        OnPropertyChanged(nameof(IsCsv));
+        OnPropertyChanged(nameof(IsText));
+        OnPropertyChanged(nameof(UsesTextOptions));
+        OnPropertyChanged(nameof(FormatSpeedHint));
+        OnPropertyChanged(nameof(CopyCommandText));
+        OnPropertyChanged(nameof(CodeSnippet));
+        OnPropertyChanged(nameof(FormatTabHint));
+        OnPropertyChanged(nameof(ImporterName));
         RefreshFormats();
         RebuildBatches();
     }
-    partial void OnHeaderChanged(bool value) { OnPropertyChanged(nameof(CopyCommandText)); RebuildMappings(); }
+
+    partial void OnHeaderChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CopyCommandText));
+        RebuildMappings();
+    }
+
     partial void OnDelimiterChanged(string value) => OnPropertyChanged(nameof(CopyCommandText));
     partial void OnQuoteChanged(string value) => OnPropertyChanged(nameof(CopyCommandText));
+
     partial void OnTableChanged(string value)
     {
-        OnPropertyChanged(nameof(CopyCommandText)); OnPropertyChanged(nameof(TargetTable)); OnPropertyChanged(nameof(ColumnsText));
-        OnPropertyChanged(nameof(CodeSnippet)); RebuildMappings();
+        OnPropertyChanged(nameof(CopyCommandText));
+        OnPropertyChanged(nameof(TargetTable));
+        OnPropertyChanged(nameof(ColumnsText));
+        OnPropertyChanged(nameof(CodeSnippet));
+        RebuildMappings();
     }
+
     partial void OnRowsLoadedChanged(int value)
     {
-        OnPropertyChanged(nameof(RowsText)); OnPropertyChanged(nameof(PercentText));
-        OnPropertyChanged(nameof(Percent)); OnPropertyChanged(nameof(CommittedRows));
-        OnPropertyChanged(nameof(BatchesText)); OnPropertyChanged(nameof(ThroughputText)); OnPropertyChanged(nameof(BatchCaption));
+        OnPropertyChanged(nameof(RowsText));
+        OnPropertyChanged(nameof(PercentText));
+        OnPropertyChanged(nameof(Percent));
+        OnPropertyChanged(nameof(CommittedRows));
+        OnPropertyChanged(nameof(BatchesText));
+        OnPropertyChanged(nameof(ThroughputText));
+        OnPropertyChanged(nameof(BatchCaption));
         RebuildBatches();
     }
+
     partial void OnBatchSizeChanged(int value)
     {
-        OnPropertyChanged(nameof(BatchesText)); OnPropertyChanged(nameof(TotalBatches)); OnPropertyChanged(nameof(BatchCaption));
-        OnPropertyChanged(nameof(CodeSnippet)); RebuildBatches();
-    }
-    partial void OnConcurrencyChanged(int value)
-    {
-        OnPropertyChanged(nameof(BatchCaption)); OnPropertyChanged(nameof(ImportersCaption)); OnPropertyChanged(nameof(CodeSnippet));
+        OnPropertyChanged(nameof(BatchesText));
+        OnPropertyChanged(nameof(TotalBatches));
+        OnPropertyChanged(nameof(BatchCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
         RebuildBatches();
     }
+
+    partial void OnConcurrencyChanged(int value)
+    {
+        OnPropertyChanged(nameof(BatchCaption));
+        OnPropertyChanged(nameof(ImportersCaption));
+        OnPropertyChanged(nameof(CodeSnippet));
+        RebuildBatches();
+    }
+
     partial void OnErrorsChanged(int value)
     {
-        OnPropertyChanged(nameof(HasErrors)); OnPropertyChanged(nameof(HasNoErrors)); RebuildBatches();
+        OnPropertyChanged(nameof(HasErrors));
+        OnPropertyChanged(nameof(HasNoErrors));
+        RebuildBatches();
     }
+
+    // ReSharper restore UnusedParameterInPartialMethod
 
     private void RebuildMappings()
     {
@@ -714,13 +978,14 @@ public partial class PostgreSqlViewModel : DemoViewModelBase
             RebuildMappings();
             return;
         }
+
         var current = Batches;
         var failedBatch = Errors > 0 ? _errorChunk : -1;
         var from = Math.Max(1, current - 2);
         var to = Math.Min(TotalBatches, Math.Max(current + 2, from + 3));
         for (var b = from; b <= to; b++)
         {
-            var rows = Math.Min(BatchSize, TotalRows - (b - 1) * BatchSize);
+            var rows = Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize));
             var isCurrent = b == current + 1 && RowsLoaded < TotalRows;
             var state = b == failedBatch ? "Failed" : b <= current ? "Committed" : isCurrent ? "Streaming" : "Queued";
             var kind = b == failedBatch ? "fail" : b <= current ? "ok" : isCurrent ? "run" : "queued";
@@ -737,7 +1002,7 @@ public partial class PostgreSqlViewModel : DemoViewModelBase
                 Label = $"#{b:00}",
                 TypeText = "COPY",
                 RowsText = rows.ToString("N0", CultureInfo.InvariantCulture),
-                ElapsedText = b <= current ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 17 + (b % 7) * 11) : isCurrent ? "running" : "—",
+                ElapsedText = b <= current ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 17 + ((b % 7) * 11)) : isCurrent ? "running" : "—",
                 StateText = state,
                 Kind = kind
             });
@@ -746,7 +1011,6 @@ public partial class PostgreSqlViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
-        _tick = 0;
         _elapsedSeconds = 0;
         RowsLoaded = 0;
         Errors = 0;
@@ -759,29 +1023,39 @@ public partial class PostgreSqlViewModel : DemoViewModelBase
         NotifyComputed();
     }
 
-    protected override void OnStarted() { OnReset(); }
+    protected override void OnStarted() => OnReset();
 
     protected override void OnTick()
     {
-        if (RowsLoaded >= TotalRows) { FinishRun(); return; }
-        _tick++;
+        if (RowsLoaded >= TotalRows)
+        {
+            FinishRun();
+            return;
+        }
+
         _elapsedSeconds += 0.1;
-        var weight = Format switch { "Binary" => 1.0, "CSV" => 0.8, _ => 0.65 };
+        var weight = Format switch
+        {
+            "Binary" => 1.0,
+            "CSV" => 0.8, _ => 0.65
+        };
         var step = (int)Math.Max(100, BatchSize * Math.Max(1, Concurrency) * weight / 5);
         RowsLoaded = Math.Min(TotalRows, RowsLoaded + step);
         if (!_emittedError && RowsLoaded >= TotalRows / 4)
         {
             _emittedError = true;
             Errors++;
-            var chunk = Math.Max(1, RowsLoaded / Math.Max(1, BatchSize) + 1);
+            var chunk = Math.Max(1, (RowsLoaded / Math.Max(1, BatchSize)) + 1);
             _errorChunk = chunk;
             var (name, _) = ParseTable();
             var tableLeaf = name.Contains('.') ? name[(name.LastIndexOf('.') + 1)..] : name;
             ErrorRows.Add(new DbErrorRow($"Chunk #{chunk:00}", "PostgresException", $"23505: duplicate key value violates unique constraint \"{tableLeaf}_email_key\""));
         }
+
         RebuildBatches();
         NotifyComputed();
-        if (RowsLoaded >= TotalRows) FinishRun();
+        if (RowsLoaded >= TotalRows)
+            FinishRun();
     }
 
     private void NotifyComputed()
@@ -793,32 +1067,55 @@ public partial class PostgreSqlViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunPostgreSqlSimulatedAsync(ct, new ProviderRunOptions(
-            BatchSize, Concurrency, "CollectAndContinue", Format, "Source", TargetTable, Delimiter, Quote, Header, "Rows", TotalRows));
+        DemoExecutor.RunPostgreSqlSimulatedAsync(ct,
+            new ProviderRunOptions(
+                BatchSize,
+                Concurrency,
+                ErrorMode.CollectAndContinue,
+                Format,
+                "Source",
+                TargetTable,
+                Delimiter,
+                Quote,
+                Header,
+                "Rows",
+                TotalRows)
+        );
 }
 
-public partial class MySqlViewModel : DemoViewModelBase
+// ReSharper disable once MemberCanBeInternal
+public sealed partial class MySqlViewModel : DemoViewModelBase
 {
-    private int _tick;
     private double _elapsedSeconds;
     private bool _emittedError;
     public override string PackageKey => "MySql";
     public override string PackageLabel => "Rivulet.Sql.MySql";
     public override string ScreenTitle => "Parallel MySqlBulkLoader ingestion";
     public override string ScreenSubtitle => "Simulated high-speed parallel LOAD DATA LOCAL INFILE workers using MySqlConnector MySqlBulkLoader.";
-    public override string InfoText => "Rivulet.Sql.MySql runs parallel MySqlBulkLoader loads from CSV files or in-memory CSV strings with configurable field separator, line terminator, columns, batch size, and error handling. No MySQL server is available here, so the batch plan is simulated with Rivulet.Core over the selected options.";
 
-    [ObservableProperty] private int _rowsLoaded;
-    [ObservableProperty] private string _source = "CSV files";
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private string _table = "users (id, name, email)";
-    [ObservableProperty] private string _fieldTerminator = ",";
-    [ObservableProperty] private string _lineTerminator = "\\n";
-    [ObservableProperty] private int _batchSize = 5000;
-    [ObservableProperty] private int _concurrency = 4;
-    [ObservableProperty] private int _errors;
-    [ObservableProperty] private int _activeWorkers;
+    [ObservableProperty]
+    private int _rowsLoaded;
+    [ObservableProperty]
+    private string _source = "CSV files";
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private string _table = "users (id, name, email)";
+    [ObservableProperty]
+    private string _fieldTerminator = ",";
+    [ObservableProperty]
+    private string _lineTerminator = "\\n";
+    [ObservableProperty]
+    private int _batchSize = 5000;
+    [ObservableProperty]
+    private int _concurrency = 4;
+    [ObservableProperty]
+    private int _errors;
+    [ObservableProperty]
+    private int _activeWorkers;
 
+    // ReSharper disable once MemberCanBeMadeStatic.Global
+    // ReSharper disable once MemberCanBePrivate.Global
     public int TotalRows => 50000;
     public string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
     public bool IsCsvFiles => Source == "CSV files";
@@ -851,7 +1148,7 @@ public partial class MySqlViewModel : DemoViewModelBase
         get
         {
             var (name, cols) = ParseTable();
-            var columnLiteral = string.Join(", ", cols.Select(c => $"\"{c}\""));
+            var columnLiteral = string.Join(", ", cols.Select(static c => $"\"{c}\""));
             return CodeText.Lines(
                 "var options = new ParallelOptionsRivulet",
                 "{",
@@ -867,61 +1164,110 @@ public partial class MySqlViewModel : DemoViewModelBase
     }
 
     public MySqlViewModel() => OnReset();
-    [RelayCommand] private void SetSource(string s) => Source = s;
+
+    [RelayCommand]
+    private void SetSource(string s) => Source = s;
 
     private (string Name, List<string> Columns) ParseTable()
     {
-        var text = (Table ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(text)) text = "users (id, name, email)";
+        var text = Table.Trim();
+        if (string.IsNullOrWhiteSpace(text))
+            text = "users (id, name, email)";
         var open = text.IndexOf('(');
-        if (open < 0) return (text, ["id", "name", "email"]);
+        if (open < 0)
+            return (text, ["id", "name", "email"]);
+
         var name = text[..open].Trim();
-        if (string.IsNullOrWhiteSpace(name)) name = "users";
+        if (string.IsNullOrWhiteSpace(name))
+            name = "users";
         var close = text.IndexOf(')', open);
         var inside = close > open ? text[(open + 1)..close] : text[(open + 1)..];
         var cols = inside.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-        if (cols.Count == 0) cols = ["id", "name", "email"];
+        if (cols.Count == 0)
+            cols = ["id", "name", "email"];
         return (name, cols);
     }
 
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnSourceChanged(string value)
     {
-        OnPropertyChanged(nameof(IsCsvFiles)); OnPropertyChanged(nameof(IsCsvStrings));
-        OnPropertyChanged(nameof(SourceCaption)); OnPropertyChanged(nameof(FilesCaption)); OnPropertyChanged(nameof(FilesValueText));
-        OnPropertyChanged(nameof(FilesHeader)); OnPropertyChanged(nameof(CodeSnippet));
+        OnPropertyChanged(nameof(IsCsvFiles));
+        OnPropertyChanged(nameof(IsCsvStrings));
+        OnPropertyChanged(nameof(SourceCaption));
+        OnPropertyChanged(nameof(FilesCaption));
+        OnPropertyChanged(nameof(FilesValueText));
+        OnPropertyChanged(nameof(FilesHeader));
+        OnPropertyChanged(nameof(CodeSnippet));
         RebuildBatches();
         RebuildFiles();
     }
-    partial void OnFieldTerminatorChanged(string value) { OnPropertyChanged(nameof(TerminatorsText)); OnPropertyChanged(nameof(CodeSnippet)); }
-    partial void OnLineTerminatorChanged(string value) { OnPropertyChanged(nameof(TerminatorsText)); OnPropertyChanged(nameof(CodeSnippet)); }
+
+    partial void OnFieldTerminatorChanged(string value)
+    {
+        OnPropertyChanged(nameof(TerminatorsText));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
+    partial void OnLineTerminatorChanged(string value)
+    {
+        OnPropertyChanged(nameof(TerminatorsText));
+        OnPropertyChanged(nameof(CodeSnippet));
+    }
+
     partial void OnTableChanged(string value)
     {
-        OnPropertyChanged(nameof(TerminatorsText)); OnPropertyChanged(nameof(ColumnsText)); OnPropertyChanged(nameof(TargetTable));
-        OnPropertyChanged(nameof(CodeSnippet)); RebuildMappings();
+        OnPropertyChanged(nameof(TerminatorsText));
+        OnPropertyChanged(nameof(ColumnsText));
+        OnPropertyChanged(nameof(TargetTable));
+        OnPropertyChanged(nameof(CodeSnippet));
+        RebuildMappings();
     }
-    partial void OnConcurrencyChanged(int value) { OnPropertyChanged(nameof(CodeSnippet)); RebuildBatches(); }
-    partial void OnBatchSizeChanged(int value) { OnPropertyChanged(nameof(TotalBatches)); OnPropertyChanged(nameof(CodeSnippet)); RebuildBatches(); RebuildFiles(); }
-    partial void OnRowsLoadedChanged(int value)
+
+    partial void OnConcurrencyChanged(int value)
     {
-        OnPropertyChanged(nameof(RowsText)); OnPropertyChanged(nameof(PercentText));
-        OnPropertyChanged(nameof(Percent)); OnPropertyChanged(nameof(CommittedRows));
-        OnPropertyChanged(nameof(ActiveWorkersText)); OnPropertyChanged(nameof(ThroughputText));
+        OnPropertyChanged(nameof(CodeSnippet));
+        RebuildBatches();
+    }
+
+    partial void OnBatchSizeChanged(int value)
+    {
+        OnPropertyChanged(nameof(TotalBatches));
+        OnPropertyChanged(nameof(CodeSnippet));
         RebuildBatches();
         RebuildFiles();
     }
+
+    partial void OnRowsLoadedChanged(int value)
+    {
+        OnPropertyChanged(nameof(RowsText));
+        OnPropertyChanged(nameof(PercentText));
+        OnPropertyChanged(nameof(Percent));
+        OnPropertyChanged(nameof(CommittedRows));
+        OnPropertyChanged(nameof(ActiveWorkersText));
+        OnPropertyChanged(nameof(ThroughputText));
+        RebuildBatches();
+        RebuildFiles();
+    }
+
     partial void OnActiveWorkersChanged(int value) => OnPropertyChanged(nameof(ActiveWorkersText));
+
     partial void OnErrorsChanged(int value)
     {
-        OnPropertyChanged(nameof(HasErrors)); OnPropertyChanged(nameof(HasNoErrors));
-        RebuildBatches(); RebuildFiles();
+        OnPropertyChanged(nameof(HasErrors));
+        OnPropertyChanged(nameof(HasNoErrors));
+        RebuildBatches();
+        RebuildFiles();
     }
+
+    // ReSharper restore UnusedParameterInPartialMethod
 
     private void RebuildMappings()
     {
         MappingRows.Clear();
         var (_, cols) = ParseTable();
         var sourceCols = cols.Count >= 3 ? cols : ["id", "name", "email"];
-        foreach (var c in sourceCols) MappingRows.Add(new MappingRow($"csv.{c}", $"{TargetTable}.{c}"));
+        foreach (var c in sourceCols)
+            MappingRows.Add(new MappingRow($"csv.{c}", $"{TargetTable}.{c}"));
     }
 
     private void RebuildBatches()
@@ -930,38 +1276,49 @@ public partial class MySqlViewModel : DemoViewModelBase
         if (RowsLoaded == 0 && TotalBatches > 0)
         {
             for (var b = 1; b <= Math.Min(3, TotalBatches); b++)
-                BatchRows.Add(new ProviderBatchRow { Label = $"#{b:00}", TypeText = BatchSource(b, out var kind, out var state), RowsText = Math.Min(BatchSize, TotalRows - (b - 1) * BatchSize).ToString("N0", CultureInfo.InvariantCulture), ElapsedText = "queued", StateText = "Queued", Kind = "queued" });
+            {
+                BatchRows.Add(new ProviderBatchRow
+                {
+                    Label = $"#{b:00}",
+                    TypeText = BatchSource(b),
+                    RowsText = Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize)).ToString("N0", CultureInfo.InvariantCulture),
+                    ElapsedText = "queued",
+                    StateText = "Queued",
+                    Kind = "queued"
+                });
+            }
+
             return;
         }
+
         var current = Batches;
         var errorBatch = Errors > 0 ? Math.Max(1, TotalRows / 3 / Math.Max(1, BatchSize)) : -1;
         var from = Math.Max(1, current - 2);
         var to = Math.Min(TotalBatches, Math.Max(current + 2, from + 3));
         for (var b = from; b <= to; b++)
         {
-            var rows = Math.Min(BatchSize, TotalRows - (b - 1) * BatchSize);
+            var rows = Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize));
             var isCurrent = b == current + 1 && RowsLoaded < TotalRows;
             var state = b == errorBatch ? "1 error" : b <= current ? "Loaded" : isCurrent ? "Streaming" : "Queued";
             var kind = b == errorBatch ? "fail" : b <= current ? "ok" : isCurrent ? "run" : "queued";
-            var type = BatchSource(b, out _, out _);
+            var type = BatchSource(b);
             BatchRows.Add(new ProviderBatchRow
             {
                 Label = $"#{b:00}",
                 TypeText = type,
                 RowsText = rows.ToString("N0", CultureInfo.InvariantCulture),
-                ElapsedText = b <= current ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 12 + (b % 6) * 9) : isCurrent ? "running" : "—",
+                ElapsedText = b <= current
+                    ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 12 + ((b % 6) * 9))
+                    : isCurrent
+                        ? "running"
+                        : "—",
                 StateText = state,
                 Kind = kind
             });
         }
     }
 
-    private string BatchSource(int batch, out string kind, out string state)
-    {
-        kind = "queued"; state = "Queued";
-        if (IsCsvFiles) return $"users-{(batch - 1) % 8 + 1:00}.csv";
-        return $"in-memory chunk #{batch:00}";
-    }
+    private string BatchSource(int batch) => IsCsvFiles ? $"users-{((batch - 1) % 8) + 1:00}.csv" : $"in-memory chunk #{batch:00}";
 
     private void RebuildFiles()
     {
@@ -976,8 +1333,8 @@ public partial class MySqlViewModel : DemoViewModelBase
             for (var f = 1; f <= fileCount; f++)
             {
                 var lastBatch = f * batchesPerFile;
-                var state = f == errorFile ? "1 error" : currentBatch >= lastBatch ? "Loaded" : currentBatch >= (f - 1) * batchesPerFile + 1 ? "Streaming" : "Queued";
-                var kind = f == errorFile ? "fail" : currentBatch >= lastBatch ? "ok" : currentBatch >= (f - 1) * batchesPerFile + 1 ? "run" : "queued";
+                var state = f == errorFile ? "1 error" : currentBatch >= lastBatch ? "Loaded" : currentBatch >= ((f - 1) * batchesPerFile) + 1 ? "Streaming" : "Queued";
+                var kind = f == errorFile ? "fail" : currentBatch >= lastBatch ? "ok" : currentBatch >= ((f - 1) * batchesPerFile) + 1 ? "run" : "queued";
                 FileRows.Add(new MySqlFileRow
                 {
                     File = $"users-{f:00}.csv",
@@ -1001,8 +1358,8 @@ public partial class MySqlViewModel : DemoViewModelBase
                 FileRows.Add(new MySqlFileRow
                 {
                     File = $"strings-batch #{b:00}",
-                    Rows = Math.Min(BatchSize, TotalRows - (b - 1) * BatchSize).ToString("N0", CultureInfo.InvariantCulture),
-                    Size = string.Format(CultureInfo.InvariantCulture, "{0:0.0} MB", Math.Min(BatchSize, TotalRows - (b - 1) * BatchSize) * 0.00016),
+                    Rows = Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize)).ToString("N0", CultureInfo.InvariantCulture),
+                    Size = string.Format(CultureInfo.InvariantCulture, "{0:0.0} MB", Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize)) * 0.00016),
                     State = state,
                     Kind = kind
                 });
@@ -1012,7 +1369,6 @@ public partial class MySqlViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
-        _tick = 0;
         _elapsedSeconds = 0;
         RowsLoaded = 0;
         Errors = 0;
@@ -1026,12 +1382,21 @@ public partial class MySqlViewModel : DemoViewModelBase
         NotifyComputed();
     }
 
-    protected override void OnStarted() { OnReset(); ActiveWorkers = Math.Min(Concurrency, TotalBatches); OnPropertyChanged(nameof(ActiveWorkersText)); }
+    protected override void OnStarted()
+    {
+        OnReset();
+        ActiveWorkers = Math.Min(Concurrency, TotalBatches);
+        OnPropertyChanged(nameof(ActiveWorkersText));
+    }
 
     protected override void OnTick()
     {
-        if (RowsLoaded >= TotalRows) { FinishRun(); return; }
-        _tick++;
+        if (RowsLoaded >= TotalRows)
+        {
+            FinishRun();
+            return;
+        }
+
         _elapsedSeconds += 0.1;
         var weight = IsCsvFiles ? 1.0 : 0.8;
         var step = (int)Math.Max(100, BatchSize * Math.Max(1, Concurrency) * weight / 5);
@@ -1042,14 +1407,16 @@ public partial class MySqlViewModel : DemoViewModelBase
             _emittedError = true;
             Errors++;
             var batchIdx = Math.Max(1, TotalRows / 3 / Math.Max(1, BatchSize));
-            var key = IsCsvFiles ? $"users-{(batchIdx - 1) % 8 + 1:00}.csv" : $"strings-batch #{batchIdx:00}";
+            var key = IsCsvFiles ? $"users-{((batchIdx - 1) % 8) + 1:00}.csv" : $"strings-batch #{batchIdx:00}";
             var (name, _) = ParseTable();
             ErrorRows.Add(new DbErrorRow(key, "MySqlException", $"Duplicate entry '44192' for key '{name}.PRIMARY'"));
         }
+
         RebuildBatches();
         RebuildFiles();
         NotifyComputed();
-        if (RowsLoaded >= TotalRows) FinishRun();
+        if (RowsLoaded >= TotalRows)
+            FinishRun();
     }
 
     private void NotifyComputed()
@@ -1062,7 +1429,19 @@ public partial class MySqlViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunMySqlSimulatedAsync(ct, new ProviderRunOptions(
-            BatchSize, Concurrency, "CollectAndContinue", "CSV", "Source", TargetTable, FieldTerminator, "\"", false, Source, TotalRows,
-            LineTerminator: LineTerminator));
+        DemoExecutor.RunMySqlSimulatedAsync(ct,
+            new ProviderRunOptions(
+                BatchSize,
+                Concurrency,
+                ErrorMode.CollectAndContinue,
+                "CSV",
+                "Source",
+                TargetTable,
+                FieldTerminator,
+                "\"",
+                false,
+                Source,
+                TotalRows,
+                LineTerminator: LineTerminator)
+        );
 }

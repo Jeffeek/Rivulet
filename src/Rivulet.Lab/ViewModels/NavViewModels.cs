@@ -8,24 +8,20 @@ public sealed class NavHeaderViewModel(string title) : ObservableObject
     public string Title { get; } = title;
 }
 
-public partial class NavItemViewModel : ObservableObject
+public sealed partial class NavItemViewModel(string key,
+    string label,
+    string? packageKey,
+    Geometry? fallbackIcon,
+    Action<string> navigate
+) : ObservableObject
 {
-    public NavItemViewModel(string key, string label, string? packageKey, Geometry? fallbackIcon, Action<string> navigate)
-    {
-        Key = key;
-        Label = label;
-        PackageKey = packageKey;
-        FallbackIcon = fallbackIcon;
-        Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => navigate(key));
-    }
-
-    public string Key { get; }
-    public string Label { get; }
-    public string? PackageKey { get; }
-    public Geometry? FallbackIcon { get; }
+    public string Key { get; } = key;
+    public string Label { get; } = label;
+    public string? PackageKey { get; } = packageKey;
+    public Geometry? FallbackIcon { get; } = fallbackIcon;
     public bool HasPackage => PackageKey is not null;
     public bool HasFallback => PackageKey is null;
-    public System.Windows.Input.ICommand Command { get; }
+    public System.Windows.Input.ICommand Command { get; } = new CommunityToolkit.Mvvm.Input.RelayCommand(() => navigate(key));
 
     [ObservableProperty]
     private bool _isSelected;

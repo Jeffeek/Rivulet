@@ -12,7 +12,12 @@ namespace Rivulet.Lab.ViewModels;
 /// <summary>Palette swatch brushes for a theme preview tile, derived from <see cref="AppearanceService"/>.</summary>
 public sealed class ThemePreviewPalette
 {
-    public ThemePreviewPalette(ThemePreset preset, bool dark, AccentChoice accent, string? customHex)
+    public ThemePreviewPalette(
+        ThemePreset preset,
+        bool dark,
+        AccentChoice accent,
+        string? customHex
+    )
     {
         var palette = AppearanceService.GetPalette(preset, dark);
         Canvas = Brush(palette.Canvas);
@@ -29,18 +34,25 @@ public sealed class ThemePreviewPalette
     private static IBrush Brush(Color color) => new ImmutableSolidColorBrush(color);
 }
 
-public partial class AppearanceViewModel : ObservableObject, IDisposable
+public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
 {
     private readonly AppearanceService _service = AppearanceService.Instance;
     private bool _syncing;
 
-    [ObservableProperty] private string _mode = "Dark";
-    [ObservableProperty] private string _preset = "RivuletDark";
-    [ObservableProperty] private string _accent = "Indigo";
-    [ObservableProperty] private string _customHex = "#3949AB";
-    [ObservableProperty] private string _density = "Comfortable";
-    [ObservableProperty] private bool _reduceMotion;
-    [ObservableProperty] private bool _extraMotions = true;
+    [ObservableProperty]
+    private string _mode = "Dark";
+    [ObservableProperty]
+    private string _preset = "RivuletDark";
+    [ObservableProperty]
+    private string _accent = "Indigo";
+    [ObservableProperty]
+    private string _customHex = "#3949AB";
+    [ObservableProperty]
+    private string _density = "Comfortable";
+    [ObservableProperty]
+    private bool _reduceMotion;
+    [ObservableProperty]
+    private bool _extraMotions = true;
 
     public bool IsModeSystem => Mode == "System";
     public bool IsModeLight => Mode == "Light";
@@ -57,9 +69,13 @@ public partial class AppearanceViewModel : ObservableObject, IDisposable
     public bool IsCompact => Density == "Compact";
     public bool MotionPreviewActive => ExtraMotions && !ReduceMotion;
     public bool MotionPreviewInactive => !MotionPreviewActive;
+
     public string MotionPreviewStatus => ReduceMotion
         ? "Disabled by Reduce motion"
-        : ExtraMotions ? "Animations on" : "Extra motions off";
+        : ExtraMotions
+            ? "Animations on"
+            : "Extra motions off";
+
     public string MotionPreviewHint => MotionPreviewActive
         ? "Flow pulse, pulsing status dot, value flashes and transitions are active."
         : ReduceMotion
@@ -88,7 +104,7 @@ public partial class AppearanceViewModel : ObservableObject, IDisposable
         _ => "Custom palette"
     };
 
-    public AppearanceViewModel()
+    internal AppearanceViewModel()
     {
         _service.Changed += Refresh;
         Refresh();
@@ -158,10 +174,10 @@ public partial class AppearanceViewModel : ObservableObject, IDisposable
     private static string ColorHex(string key) =>
         Application.Current?.TryGetResource(key, null, out var value) == true && value is ISolidColorBrush b
             ? AppearanceService.ToHex(b.Color)
-            : "";
+            : string.Empty;
 
     private static bool IsValidHex(string value) =>
-        value.Length == 7 && value[0] == '#' &&
+        value is ['#', _, _, _, _, _, _] &&
         int.TryParse(value.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _);
 
     [RelayCommand]
@@ -197,8 +213,11 @@ public partial class AppearanceViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SetAccent(string accent)
     {
-        if (!Enum.TryParse<AccentChoice>(accent, out var next)) return;
-        if (next == AccentChoice.Custom && !IsValidHex(_service.Settings.CustomAccentHex)) next = AccentChoice.Indigo;
+        if (!Enum.TryParse<AccentChoice>(accent, out var next))
+            return;
+
+        if (next == AccentChoice.Custom && !IsValidHex(_service.Settings.CustomAccentHex))
+            next = AccentChoice.Indigo;
 
         _service.Update(s => s.Accent = next);
     }
@@ -206,25 +225,33 @@ public partial class AppearanceViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void SetDensity(string density)
     {
-        if (!Enum.TryParse<Models.Density>(density, out var next)) return;
+        if (!Enum.TryParse<Density>(density, out var next))
+            return;
+
         _service.Update(s => s.Density = next);
     }
 
     partial void OnReduceMotionChanged(bool value)
     {
-        if (_syncing) return;
+        if (_syncing)
+            return;
+
         _service.Update(s => s.ReduceMotion = value);
     }
 
     partial void OnExtraMotionsChanged(bool value)
     {
-        if (_syncing) return;
+        if (_syncing)
+            return;
+
         _service.Update(s => s.ExtraMotions = value);
     }
 
     partial void OnCustomHexChanged(string value)
     {
-        if (_syncing || !IsValidHex(value)) return;
+        if (_syncing || !IsValidHex(value))
+            return;
+
         _service.Update(s =>
         {
             s.Accent = AccentChoice.Custom;
@@ -244,9 +271,8 @@ public partial class AppearanceViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void ResetToDefaults()
-    {
-        _service.Update(s =>
+    private void ResetToDefaults() =>
+        _service.Update(static s =>
         {
             s.Mode = ThemeMode.Dark;
             s.Preset = ThemePreset.RivuletDark;
@@ -256,5 +282,4 @@ public partial class AppearanceViewModel : ObservableObject, IDisposable
             s.ReduceMotion = false;
             s.ExtraMotions = true;
         });
-    }
 }

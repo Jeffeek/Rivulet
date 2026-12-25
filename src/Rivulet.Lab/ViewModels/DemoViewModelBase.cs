@@ -12,21 +12,25 @@ public abstract partial class DemoViewModelBase : ObservableObject
     private readonly DispatcherTimer _timer;
     private CancellationTokenSource? _runCts;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StateText))]
-    [NotifyPropertyChangedFor(nameof(PrimaryActionLabel))]
-    [NotifyPropertyChangedFor(nameof(IsPaused))]
-    [NotifyPropertyChangedFor(nameof(PrimaryIconGeometry))]
-    [NotifyPropertyChangedFor(nameof(IsStopped))]
-    [NotifyPropertyChangedFor(nameof(HasStatePill))]
-    [NotifyPropertyChangedFor(nameof(IsFlowing))]
+    [
+        ObservableProperty,
+        NotifyPropertyChangedFor(nameof(StateText)),
+        NotifyPropertyChangedFor(nameof(PrimaryActionLabel)),
+        NotifyPropertyChangedFor(nameof(IsPaused)),
+        NotifyPropertyChangedFor(nameof(PrimaryIconGeometry)),
+        NotifyPropertyChangedFor(nameof(IsStopped)),
+        NotifyPropertyChangedFor(nameof(HasStatePill)),
+        NotifyPropertyChangedFor(nameof(IsFlowing))
+    ]
     private bool _isRunning;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StateText))]
-    [NotifyPropertyChangedFor(nameof(PauseActionLabel))]
-    [NotifyPropertyChangedFor(nameof(PauseIconGeometry))]
-    [NotifyPropertyChangedFor(nameof(IsFlowing))]
+    [
+        ObservableProperty,
+        NotifyPropertyChangedFor(nameof(StateText)),
+        NotifyPropertyChangedFor(nameof(PauseActionLabel)),
+        NotifyPropertyChangedFor(nameof(PauseIconGeometry)),
+        NotifyPropertyChangedFor(nameof(IsFlowing))
+    ]
     private bool _isPaused;
 
     [ObservableProperty]
@@ -42,7 +46,6 @@ public abstract partial class DemoViewModelBase : ObservableObject
     public abstract string PackageLabel { get; }
     public abstract string ScreenTitle { get; }
     public abstract string ScreenSubtitle { get; }
-    public virtual string InfoText => "This demo runs a built-in sample workload through the real Rivulet API. Changes to the scenario apply on the next run.";
 
     public string StateText => IsPaused ? "Paused" : IsRunning ? "Running" : "Idle";
     public string PrimaryActionLabel => IsRunning ? "Stop" : "Run";
@@ -56,7 +59,6 @@ public abstract partial class DemoViewModelBase : ObservableObject
     public Geometry PrimaryIconGeometry => IsRunning ? StopGeometry : PlayGeometry;
     public Geometry PauseIconGeometry => IsPaused ? ResumeGeometry : PauseGeometry;
     public Geometry ResetIconGeometry => ResetGeometry;
-    public bool IsPausedIcon => IsPaused;
 
     public bool HasStatePill => IsRunning;
     public bool IsStopped => !IsRunning;
@@ -72,26 +74,29 @@ public abstract partial class DemoViewModelBase : ObservableObject
             _timer.Start();
             StartLibraryExercise();
         }
+
         OnActivated();
     }
 
     /// <summary>Called before navigating away; stops timers and cancels background work.</summary>
-    public void Deactivate()
+    internal void Deactivate()
     {
         _timer.Stop();
         CancelRun();
         OnDeactivated();
     }
 
-    public void StopRun()
-    {
-        _timer.Stop();
-        CancelRun();
-    }
-
     private void CancelRun()
     {
-        try { _runCts?.Cancel(); } catch { }
+        try
+        {
+            _runCts?.Cancel();
+        }
+        catch
+        {
+            // ignored
+        }
+
         _runCts?.Dispose();
         _runCts = null;
     }
@@ -107,8 +112,12 @@ public abstract partial class DemoViewModelBase : ObservableObject
     private void PauseAction()
     {
         if (!IsRunning) return;
+
         IsPaused = !IsPaused;
-        if (IsPaused) _timer.Stop(); else _timer.Start();
+        if (IsPaused)
+            _timer.Stop();
+        else
+            _timer.Start();
         OnPropertyChanged(nameof(HasStatePill));
     }
 
@@ -122,7 +131,7 @@ public abstract partial class DemoViewModelBase : ObservableObject
         OnReset();
     }
 
-    public void Stop()
+    internal void Stop()
     {
         _timer.Stop();
         CancelRun();
@@ -163,7 +172,9 @@ public abstract partial class DemoViewModelBase : ObservableObject
 
     private void OnTimerTick()
     {
-        if (!IsRunning || IsPaused) return;
+        if (!IsRunning || IsPaused)
+            return;
+
         OnTick();
     }
 

@@ -20,11 +20,11 @@ public static class MotionService
     private static readonly ConditionalWeakTable<Control, TransformState> TransformStates = new();
     private static readonly ConditionalWeakTable<Control, DetachHook> DetachHooks = new();
     private static readonly Dictionary<(Animatable Target, AvaloniaProperty Property), ActiveAnimation> Active = [];
-    private static readonly object Gate = new();
+    private static readonly Lock Gate = new();
 
     static MotionService() => AppearanceService.Instance.Changed += OnAppearanceChanged;
 
-    public static bool Enabled => AppearanceService.Instance.AnimationsEnabled;
+    internal static bool Enabled => AppearanceService.Instance.AnimationsEnabled;
 
     private sealed class FlashState
     {
@@ -38,9 +38,7 @@ public static class MotionService
         public TransformGroup? Group;
     }
 
-    private sealed class DetachHook
-    {
-    }
+    private sealed class DetachHook;
 
     private sealed record ActiveAnimation(CancellationTokenSource Cancellation, Control? Owner, Action? Restore);
 
@@ -53,23 +51,41 @@ public static class MotionService
         lock (Gate)
         {
             if (Active.Count == 0) return;
+
             running = Active.Values.ToList();
             Active.Clear();
         }
 
         foreach (var animation in running)
         {
-            try { animation.Cancellation.Cancel(); } catch { }
+            try
+            {
+                animation.Cancellation.Cancel();
+            }
+            catch
+            {
+                // ignored
+            }
         }
 
         Dispatcher.UIThread.Post(() =>
-        {
-            foreach (var animation in running)
             {
-                if (animation.Owner is Visual visual && TopLevel.GetTopLevel(visual) is null) continue;
-                try { animation.Restore?.Invoke(); } catch { }
-            }
-        }, DispatcherPriority.Render);
+                foreach (var animation in running)
+                {
+                    if (animation.Owner is Visual visual && TopLevel.GetTopLevel(visual) is null)
+                        continue;
+
+                    try
+                    {
+                        animation.Restore?.Invoke();
+                    }
+                    catch
+                    {
+                        // ignored
+                    }
+                }
+            },
+            DispatcherPriority.Render);
     }
 
     /// <summary>Restores the control to its resting opacity and motion offsets (used when motion is disabled).</summary>
@@ -77,43 +93,59 @@ public static class MotionService
     {
         control.Opacity = 1;
         if (!TransformStates.TryGetValue(control, out var state)) return;
+
         if (state.Translate is not null)
         {
             state.Translate.X = 0;
             state.Translate.Y = 0;
         }
 
-        if (state.Scale is not null)
-        {
-            state.Scale.ScaleX = 1;
-            state.Scale.ScaleY = 1;
-        }
+        if (state.Scale is null)
+            return;
+
+        state.Scale.ScaleX = 1;
+        state.Scale.ScaleY = 1;
     }
 
-    public static void PlayEnter(Control control, double offsetY = 6, int durationMs = StandardMs, int delayMs = 0)
+    public static void PlayEnter(
+        Control? control,
+        double offsetY = 6,
+        int durationMs = StandardMs,
+        int delayMs = 0
+    )
     {
-        if (!Enabled || control is null) return;
+        if (!Enabled || control is null)
+            return;
+
         var delay = TimeSpan.FromMilliseconds(Math.Max(0, delayMs));
         RunThen(BuildFade(0, 1, durationMs, delay), control, Visual.OpacityProperty, control, () => control.Opacity = 1);
 
-        if (offsetY == 0) return;
+        if (offsetY == 0)
+            return;
+
         var translate = GetTranslate(control);
         RunThen(BuildKeyframes(durationMs, delay, TranslateTransform.YProperty, offsetY, 0d), translate, TranslateTransform.YProperty, control, () => translate.Y = 0);
     }
 
-    public static void Flash(Control control, double from = 0.4, int durationMs = 160)
+    public static void Flash(Control? control, double from = 0.4, int durationMs = 160)
     {
-        if (!Enabled || control is null) return;
+        if (!Enabled || control is null)
+            return;
+
         var state = FlashStates.GetOrCreateValue(control);
         var now = Environment.TickCount64;
-        if (now - state.LastTick < 70) return;
+        if (now - state.LastTick < 70)
+            return;
+
         state.LastTick = now;
         RunThen(BuildFade(from, 1, durationMs, TimeSpan.Zero), control, Visual.OpacityProperty, control, () => control.Opacity = 1);
     }
 
-    public static void ShakeX(Control control, double amplitude = 2, int durationMs = 200)
+    public static void ShakeX(Control? control, double amplitude = 2, int durationMs = 200)
     {
-        if (!Enabled || control is null) return;
+        if (!Enabled || control is null)
+            return;
+
         var translate = GetTranslate(control);
         var anim = new Animation
         {
@@ -132,9 +164,11 @@ public static class MotionService
         RunThen(anim, translate, TranslateTransform.XProperty, control, () => translate.X = 0);
     }
 
-    public static void GrowX(Control control, int durationMs = 160, int delayMs = 0)
+    public static void GrowX(Control? control, int durationMs = 160, int delayMs = 0)
     {
-        if (!Enabled || control is null) return;
+        if (!Enabled || control is null)
+            return;
+
         var scale = GetScale(control, new RelativePoint(0, 0.5, RelativeUnit.Relative));
         scale.ScaleX = 0;
         var anim = new Animation
@@ -152,9 +186,11 @@ public static class MotionService
         RunThen(anim, scale, ScaleTransform.ScaleXProperty, control, () => scale.ScaleX = 1);
     }
 
-    public static void PulseOnce(Control control, int delayMs = 0, int durationMs = 320)
+    public static void PulseOnce(Control? control, int delayMs = 0, int durationMs = 320)
     {
-        if (!Enabled || control is null) return;
+        if (!Enabled || control is null)
+            return;
+
         var anim = new Animation
         {
             Duration = TimeSpan.FromMilliseconds(durationMs),
@@ -175,27 +211,30 @@ public static class MotionService
     {
         var state = TransformStates.GetOrCreateValue(control);
         DropStaleState(control, state);
-        if (state.Translate is not null) return state.Translate;
+        if (state.Translate is not null)
+            return state.Translate;
 
         var current = control.RenderTransform;
-        if (current is null)
+        switch (current)
         {
-            var translate = new TranslateTransform();
-            state.Translate = translate;
-            control.RenderTransform = translate;
-            return translate;
+            case null:
+            {
+                var translate = new TranslateTransform();
+                state.Translate = translate;
+                control.RenderTransform = translate;
+                return translate;
+            }
+            case TransformGroup existingGroup:
+            {
+                var translate = new TranslateTransform();
+                existingGroup.Children.Add(translate);
+                state.Group = existingGroup;
+                state.Translate = translate;
+                return translate;
+            }
+            default:
+                return AddToNewGroup(control, state, current, new TranslateTransform());
         }
-
-        if (current is TransformGroup existingGroup)
-        {
-            var translate = new TranslateTransform();
-            existingGroup.Children.Add(translate);
-            state.Group = existingGroup;
-            state.Translate = translate;
-            return translate;
-        }
-
-        return AddToNewGroup(control, state, current, new TranslateTransform());
     }
 
     private static ScaleTransform GetScale(Control control, RelativePoint origin)
@@ -205,45 +244,65 @@ public static class MotionService
         if (state.Scale is not null) return state.Scale;
 
         var current = control.RenderTransform;
-        if (current is null)
+        switch (current)
         {
-            var scale = new ScaleTransform(1, 1);
-            state.Scale = scale;
-            control.RenderTransformOrigin = origin;
-            control.RenderTransform = scale;
-            return scale;
+            case null:
+            {
+                var scale = new ScaleTransform(1, 1);
+                state.Scale = scale;
+                control.RenderTransformOrigin = origin;
+                control.RenderTransform = scale;
+                return scale;
+            }
+            case TransformGroup existingGroup:
+            {
+                var scale = new ScaleTransform(1, 1);
+                existingGroup.Children.Add(scale);
+                state.Group = existingGroup;
+                state.Scale = scale;
+                return scale;
+            }
+            default:
+            {
+                var newScale = new ScaleTransform(1, 1);
+                return AddToNewGroup(control, state, current, newScale);
+            }
         }
-
-        if (current is TransformGroup existingGroup)
-        {
-            var scale = new ScaleTransform(1, 1);
-            existingGroup.Children.Add(scale);
-            state.Group = existingGroup;
-            state.Scale = scale;
-            return scale;
-        }
-
-        var newScale = new ScaleTransform(1, 1);
-        return AddToNewGroup(control, state, current, newScale);
     }
 
-    private static T AddToNewGroup<T>(Control control, TransformState state, ITransform existing, T added) where T : Transform
+    private static T AddToNewGroup<T>(
+        Visual control,
+        TransformState state,
+        ITransform existing,
+        T added
+    )
+        where T : Transform
     {
         var group = new TransformGroup();
         group.Children.Add(existing as Transform ?? new MatrixTransform(existing.Value));
         group.Children.Add(added);
         state.Group = group;
-        if (added is TranslateTransform translate) state.Translate = translate;
-        if (added is ScaleTransform scale) state.Scale = scale;
+
+        switch (added)
+        {
+            case TranslateTransform translate:
+                state.Translate = translate;
+            break;
+            case ScaleTransform scale:
+                state.Scale = scale;
+            break;
+        }
+
         control.RenderTransform = group;
         return added;
     }
 
-    private static void DropStaleState(Control control, TransformState state)
+    private static void DropStaleState(Visual control, TransformState state)
     {
         if (state.Group is not null)
         {
             if (ReferenceEquals(control.RenderTransform, state.Group)) return;
+
             state.Translate = null;
             state.Scale = null;
             state.Group = null;
@@ -256,37 +315,48 @@ public static class MotionService
             state.Scale = null;
     }
 
-    private static Animation BuildFade(double from, double to, int durationMs, TimeSpan delay) =>
-        new()
+    private static Animation BuildFade(
+        double from,
+        double to,
+        int durationMs,
+        TimeSpan delay
+    ) => new()
+    {
+        Duration = TimeSpan.FromMilliseconds(durationMs),
+        Delay = delay,
+        Easing = EaseOut,
+        FillMode = FillMode.Forward,
+        Children =
         {
-            Duration = TimeSpan.FromMilliseconds(durationMs),
-            Delay = delay,
-            Easing = EaseOut,
-            FillMode = FillMode.Forward,
-            Children =
-            {
-                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(Visual.OpacityProperty, from) } },
-                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(Visual.OpacityProperty, to) } }
-            }
-        };
+            new KeyFrame { Cue = new Cue(0), Setters = { new Setter(Visual.OpacityProperty, from) } },
+            new KeyFrame { Cue = new Cue(1), Setters = { new Setter(Visual.OpacityProperty, to) } }
+        }
+    };
 
-    private static Animation BuildKeyframes(int durationMs, TimeSpan delay, AvaloniaProperty property, double from, double to) =>
-        new()
+    private static Animation BuildKeyframes(
+        int durationMs,
+        TimeSpan delay,
+        AvaloniaProperty property,
+        double from,
+        double to
+    ) => new()
+    {
+        Duration = TimeSpan.FromMilliseconds(durationMs),
+        Delay = delay,
+        Easing = EaseOut,
+        FillMode = FillMode.Forward,
+        Children =
         {
-            Duration = TimeSpan.FromMilliseconds(durationMs),
-            Delay = delay,
-            Easing = EaseOut,
-            FillMode = FillMode.Forward,
-            Children =
-            {
-                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(property, from) } },
-                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(property, to) } }
-            }
-        };
+            new KeyFrame { Cue = new Cue(0), Setters = { new Setter(property, from) } },
+            new KeyFrame { Cue = new Cue(1), Setters = { new Setter(property, to) } }
+        }
+    };
 
     private static void EnsureDetachHook(Control control)
     {
-        if (DetachHooks.TryGetValue(control, out _)) return;
+        if (DetachHooks.TryGetValue(control, out _))
+            return;
+
         DetachHooks.Add(control, new DetachHook());
         control.DetachedFromVisualTree += (_, _) => CancelForOwner(control);
     }
@@ -297,7 +367,7 @@ public static class MotionService
         List<CancellationTokenSource> cancelled = [];
         lock (Gate)
         {
-            foreach (var key in Active.Where(kv => ReferenceEquals(kv.Value.Owner, owner)).Select(kv => kv.Key).ToList())
+            foreach (var key in Active.Where(kv => ReferenceEquals(kv.Value.Owner, owner)).Select(static kv => kv.Key).ToList())
             {
                 cancelled.Add(Active[key].Cancellation);
                 Active.Remove(key);
@@ -306,18 +376,33 @@ public static class MotionService
 
         foreach (var cancellation in cancelled)
         {
-            try { cancellation.Cancel(); } catch { }
+            try
+            {
+                cancellation.Cancel();
+            }
+            catch
+            {
+                // ignored
+            }
         }
     }
 
     /// <summary>
     ///     Runs one animation per (target, property). Overlapping animations on the same property are skipped,
-    ///     detached targets are cancelled, and the final value is restored on the dispatcher rather than inside the
+    ///     detached targets are canceled, and the final value is restored on the dispatcher rather than inside the
     ///     animation completion callback.
     /// </summary>
-    private static void RunThen(Animation animation, Animatable target, AvaloniaProperty property, Control? owner, Action restore)
+    private static void RunThen(
+        Animation animation,
+        Animatable target,
+        AvaloniaProperty property,
+        Control? owner,
+        Action restore
+    )
     {
-        if (!Enabled) return;
+        if (!Enabled)
+            return;
+
         var key = (target, property);
         var cancellation = new CancellationTokenSource();
         lock (Gate)
@@ -333,6 +418,7 @@ public static class MotionService
 
         if (owner is not null) EnsureDetachHook(owner);
         _ = ExecuteAsync();
+        return;
 
         async Task ExecuteAsync()
         {
@@ -359,18 +445,26 @@ public static class MotionService
                 if (owned && completed)
                 {
                     Dispatcher.UIThread.Post(() =>
-                    {
-                        lock (Gate)
                         {
-                            if (Active.ContainsKey(key))
+                            lock (Gate)
+                            {
+                                if (Active.ContainsKey(key))
+                                    return;
+                            }
+
+                            if (owner is Visual visual && TopLevel.GetTopLevel(visual) is null)
                                 return;
-                        }
 
-                        if (owner is Visual visual && TopLevel.GetTopLevel(visual) is null)
-                            return;
-
-                        try { restore(); } catch { }
-                    }, DispatcherPriority.Render);
+                            try
+                            {
+                                restore();
+                            }
+                            catch
+                            {
+                                // ignored
+                            }
+                        },
+                        DispatcherPriority.Render);
                 }
 
                 cancellation.Dispose();

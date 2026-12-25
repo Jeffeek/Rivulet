@@ -1,27 +1,25 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Rivulet.Core;
+using Rivulet.Core.Resilience;
 using Rivulet.Lab.Models;
 using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.ViewModels;
 
-public sealed class CoreWorker : ObservableObject
+public sealed class CoreWorker(
+    string name,
+    string item = "—",
+    string state = "Idle",
+    string kind = "idle"
+) : ObservableObject
 {
-    public CoreWorker(string name, string item, string state, string kind = "idle")
-    {
-        Name = name;
-        Item = item;
-        State = state;
-        Kind = kind;
-    }
-
-    public string Name { get; set; }
-    public string Item { get; set; }
-    public string State { get; set; }
-    public string Kind { get; set; }
+    public string Name { get; set; } = name;
+    public string Item { get; set; } = item;
+    public string State { get; set; } = state;
+    public string Kind { get; } = kind;
     public bool IsRunning => Kind == "run";
     public bool IsWarn => Kind is "warn" or "fail";
     public bool IsWarnState => Kind == "warn";
@@ -30,7 +28,16 @@ public sealed class CoreWorker : ObservableObject
     public bool HasItem => Item != "—";
 }
 
-public sealed class CoreErrorRow(string item, string attempt, string exception, string target, string outcome, bool outcomeWarn, bool outcomeCyan, string time)
+public sealed class CoreErrorRow(
+    string item,
+    string attempt,
+    string exception,
+    string target,
+    string outcome,
+    bool outcomeWarn,
+    bool outcomeCyan,
+    string time
+)
 {
     public string Item { get; } = item;
     public string Attempt { get; } = attempt;
@@ -43,7 +50,12 @@ public sealed class CoreErrorRow(string item, string attempt, string exception, 
     public string Time { get; } = time;
 }
 
-public sealed class CoreEventRow(string time, string hook, string item, string detail)
+internal sealed class CoreEventRow(
+    string time,
+    string hook,
+    string item,
+    string detail
+)
 {
     public string Time { get; } = time;
     public string Hook { get; } = hook;
@@ -51,7 +63,7 @@ public sealed class CoreEventRow(string time, string hook, string item, string d
     public string Detail { get; } = detail;
 }
 
-public partial class CoreViewModel : DemoViewModelBase
+internal sealed partial class CoreViewModel : DemoViewModelBase
 {
     private int _tickCounter;
     private double _elapsedSeconds;
@@ -71,56 +83,94 @@ public partial class CoreViewModel : DemoViewModelBase
     public override string PackageKey => "Core";
     public override string PackageLabel => "Rivulet.Core";
     public override string ScreenTitle => "Retry storm with bounded concurrency";
-    public override string ScreenSubtitle => $"120 synthetic HTTP payloads dispatched through a bounded channel with Buffered retries and backoff.";
-    public override string InfoText => "Rivulet bounds concurrency with a Channel-backed queue and runs each item through adaptive concurrency, rate limiting, the circuit breaker, and retry/backoff. This demo processes 120 synthetic HTTP payloads with the configured worker, retry and resilience options.";
+    public override string ScreenSubtitle => "120 synthetic HTTP payloads dispatched through a bounded channel with Buffered retries and backoff.";
 
-    [ObservableProperty] private int _completed;
-    public int Total => TotalItems;
-    [ObservableProperty] private int _activeWorkers;
-    [ObservableProperty] private double _throughput;
-    [ObservableProperty] private int _errors;
-    [ObservableProperty] private int _retries;
-    [ObservableProperty] private int _queueDepth;
-    [ObservableProperty] private int _tokenBucket;
-    [ObservableProperty] private int _backpressure;
-    [ObservableProperty] private int _p95;
-    [ObservableProperty] private string _elapsedText = "00:00.0";
-    [ObservableProperty] private string _etaText = "--:--";
-    [ObservableProperty] private string _clockText = "—";
-    [ObservableProperty] private bool _isAdaptiveOn;
-    [ObservableProperty] private int _workers = 8;
-    [ObservableProperty] private int _maxRetries = 3;
-    [ObservableProperty] private int _baseDelayMs = 200;
-    [ObservableProperty] private string _selectedOperator = "SelectParallelAsync";
-    [ObservableProperty] private string _selectedScenario = "Retry storm";
-    [ObservableProperty] private string _selectedBackoff = "ExponentialJitter";
-    [ObservableProperty] private string _selectedErrorMode = "CollectAndContinue";
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private bool _isRateLimitOn = true;
-    [ObservableProperty] private double _rateTokensPerSecond = 100;
-    [ObservableProperty] private int _rateBurst = 200;
-    [ObservableProperty] private bool _isCircuitOn = true;
-    [ObservableProperty] private int _circuitFailureThreshold = 5;
-    [ObservableProperty] private int _circuitOpenTimeoutSeconds = 30;
-    [ObservableProperty] private bool _isOrderedOutput;
-    [ObservableProperty] private int _channelCapacity = 1024;
-    [ObservableProperty] private int _perItemTimeoutMs = 5000;
-    [ObservableProperty] private bool _isFallbackEnabled = true;
-    [ObservableProperty] private bool _isHooksEnabled = true;
-    [ObservableProperty] private bool _rateLimitExpanded;
-    [ObservableProperty] private bool _circuitExpanded;
-    [ObservableProperty] private bool _advancedExpanded;
-    [ObservableProperty] private IReadOnlyList<double> _throughputHistory = [];
+    [ObservableProperty]
+    private int _completed;
+    [ObservableProperty]
+    private int _activeWorkers;
+    [ObservableProperty]
+    private double _throughput;
+    [ObservableProperty]
+    private int _errors;
+    [ObservableProperty]
+    private int _retries;
+    [ObservableProperty]
+    private int _queueDepth;
+    [ObservableProperty]
+    private int _tokenBucket;
+    [ObservableProperty]
+    private int _backpressure;
+    [ObservableProperty]
+    private int _p95;
+    [ObservableProperty]
+    private string _elapsedText = "00:00.0";
+    [ObservableProperty]
+    private string _etaText = "--:--";
+    [ObservableProperty]
+    private string _clockText = "—";
+    [ObservableProperty]
+    private bool _isAdaptiveOn;
+    [ObservableProperty]
+    private int _workers = 8;
+    [ObservableProperty]
+    private int _maxRetries = 3;
+    [ObservableProperty]
+    private int _baseDelayMs = 200;
+    [ObservableProperty]
+    private string _selectedOperator = "SelectParallelAsync";
+    [ObservableProperty]
+    private string _selectedScenario = "Retry storm";
+    [ObservableProperty]
+    private BackoffStrategy _selectedBackoff = BackoffStrategy.ExponentialJitter;
+    [ObservableProperty]
+    private ErrorMode _selectedErrorMode = ErrorMode.CollectAndContinue;
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private bool _isRateLimitOn = true;
+    [ObservableProperty]
+    private double _rateTokensPerSecond = 100;
+    [ObservableProperty]
+    private int _rateBurst = 200;
+    [ObservableProperty]
+    private bool _isCircuitOn = true;
+    [ObservableProperty]
+    private int _circuitFailureThreshold = 5;
+    [ObservableProperty]
+    private int _circuitOpenTimeoutSeconds = 30;
+    [ObservableProperty]
+    private bool _isOrderedOutput;
+    [ObservableProperty]
+    private int _channelCapacity = 1024;
+    [ObservableProperty]
+    private int _perItemTimeoutMs = 5000;
+    [ObservableProperty]
+    private bool _isFallbackEnabled = true;
+    [ObservableProperty]
+    private bool _isHooksEnabled = true;
+    [ObservableProperty]
+    private bool _rateLimitExpanded;
+    [ObservableProperty]
+    private bool _circuitExpanded;
+    [ObservableProperty]
+    private bool _advancedExpanded;
+    [ObservableProperty]
+    private IReadOnlyList<double> _throughputHistory = [];
 
     public IReadOnlyList<string> Operators { get; } = ["SelectParallelAsync", "SelectParallelStreamAsync", "ForEachParallelAsync", "BatchParallelAsync", "BatchParallelStreamAsync"];
-    public IReadOnlyList<string> Scenarios => Rivulet.Lab.Models.PackageCatalog.CoreScenarios;
-    public IReadOnlyList<string> BackoffStrategies { get; } = ["ExponentialJitter", "Exponential", "DecorrelatedJitter", "Linear", "LinearJitter"];
-    public IReadOnlyList<string> ErrorModeOptions { get; } = ["FailFast", "CollectAndContinue", "BestEffort"];
 
-    public bool IsFailFast => SelectedErrorMode == "FailFast";
-    public bool IsCollect => SelectedErrorMode == "CollectAndContinue";
-    public bool IsBestEffort => SelectedErrorMode == "BestEffort";
+    // ReSharper disable once MemberCanBeMadeStatic.Global
+    public IReadOnlyList<string> Scenarios => PackageCatalog.CoreScenarios;
+    public IReadOnlyList<BackoffStrategy> BackoffStrategies { get; } = [.. Enum.GetValues<BackoffStrategy>()];
+    public IReadOnlyList<ErrorMode> ErrorModeOptions { get; } = [.. Enum.GetValues<ErrorMode>()];
 
+    public bool IsFailFast => SelectedErrorMode == ErrorMode.FailFast;
+    public bool IsCollect => SelectedErrorMode == ErrorMode.CollectAndContinue;
+    public bool IsBestEffort => SelectedErrorMode == ErrorMode.BestEffort;
+
+    // ReSharper disable once MemberCanBeMadeStatic.Global
+    public int Total => TotalItems;
     public double PercentComplete => Completed * 100.0 / Total;
     public string ProgressText => string.Format(CultureInfo.InvariantCulture, "{0} / {1} · {2:0.0}%", Completed, Total, PercentComplete);
     public string EtaElapsedText => $"ETA {EtaText} · {ElapsedText}";
@@ -150,16 +200,30 @@ public partial class CoreViewModel : DemoViewModelBase
     public string CircuitSummary => IsCircuitOn ? $"{CircuitFailureThreshold} err · {CircuitOpenTimeoutSeconds} s" : "Off";
     public string AdvancedSummary => $"Cap {ChannelCapacity}";
     public string AdaptiveHint => $"1–{Math.Max(1, Workers)} · 100 ms · ≥ 95%";
+
+    // ReSharper disable once MemberCanBeMadeStatic.Global
     public string FaultDescription => string.Format(
         CultureInfo.InvariantCulture,
         "Injects transient 503s on every {0} item ({1:0.0}%) and non-transient faults on every {2} item ({3:0.0}%).",
-        Ordinal(FailEveryTransient), 100.0 / FailEveryTransient,
-        Ordinal(FailEveryPermanent), 100.0 / FailEveryPermanent);
+        Ordinal(FailEveryTransient),
+        100.0 / FailEveryTransient,
+        Ordinal(FailEveryPermanent),
+        100.0 / FailEveryPermanent
+    );
 
     private static string Ordinal(int n)
     {
-        if (n % 100 is 11 or 12 or 13) return $"{n}th";
-        return (n % 10) switch { 1 => $"{n}st", 2 => $"{n}nd", 3 => $"{n}rd", _ => $"{n}th" };
+        if (n % 100 is 11 or 12 or 13)
+            return $"{n}th";
+
+        return (n % 10)
+            switch
+            {
+                1 => $"{n}st",
+                2 => $"{n}nd",
+                3 => $"{n}rd",
+                _ => $"{n}th"
+            };
     }
 
     public ObservableCollection<CoreWorker> WorkersList { get; } = [];
@@ -249,9 +313,9 @@ public partial class CoreViewModel : DemoViewModelBase
         WorkersList.Clear();
         var shown = Math.Min(Workers, 12);
         for (var i = 0; i < shown; i++)
-            WorkersList.Add(new CoreWorker($"W{i + 1}", "—", "Idle", "idle"));
+            WorkersList.Add(new CoreWorker($"W{i + 1}"));
         if (Workers > shown)
-            WorkersList.Add(new CoreWorker($"+{Workers - shown}", "more", "Idle", "idle"));
+            WorkersList.Add(new CoreWorker($"+{Workers - shown}", "more"));
     }
 
     private void UpdateLiveWorkers()
@@ -273,16 +337,14 @@ public partial class CoreViewModel : DemoViewModelBase
                     WorkersList.Add(new CoreWorker($"W{i + 1}", $"#{item}", "Running", "run"));
             }
             else
-                WorkersList.Add(new CoreWorker($"W{i + 1}", "—", "Idle", "idle"));
+                WorkersList.Add(new CoreWorker($"W{i + 1}"));
         }
+
         if (Workers > shown)
-            WorkersList.Add(new CoreWorker($"+{Workers - shown} more", "—", "Idle", "idle"));
+            WorkersList.Add(new CoreWorker($"+{Workers - shown} more"));
     }
 
-    private void UpdateQueue()
-    {
-        QueueDepth = Math.Max(0, Math.Min(ChannelCapacity, _enqueued - Completed - ActiveWorkers));
-    }
+    private void UpdateQueue() => QueueDepth = Math.Max(0, Math.Min(ChannelCapacity, _enqueued - Completed - ActiveWorkers));
 
     protected override void OnTick()
     {
@@ -299,7 +361,7 @@ public partial class CoreViewModel : DemoViewModelBase
         var remaining = Total - Completed;
         var effectiveWorkers = Math.Max(1, Workers);
         if (IsAdaptiveOn)
-            effectiveWorkers = Math.Clamp((int)Math.Round(Workers * (0.75 + 0.25 * Math.Sin(_tickCounter * 0.25))), 1, Workers);
+            effectiveWorkers = Math.Clamp((int)Math.Round(Workers * (0.75 + (0.25 * Math.Sin(_tickCounter * 0.25)))), 1, Workers);
         var budget = Math.Min(remaining, Math.Max(1, (int)Math.Ceiling(effectiveWorkers / 2.0)));
         budget = Math.Min(budget, Math.Max(0, _enqueued - Completed));
         if (budget == 0 && _enqueued < Total)
@@ -327,7 +389,7 @@ public partial class CoreViewModel : DemoViewModelBase
             {
                 Errors++;
                 _consecutiveFailures++;
-                var ex = "InvalidOperationException…";
+                const string ex = "InvalidOperationException…";
                 var outcome = IsFallbackEnabled ? "OnFallback returned" : "Terminal failure";
                 AddErrorRow(itemNo, ex, outcome, transient: false);
                 if (IsHooksEnabled)
@@ -360,6 +422,7 @@ public partial class CoreViewModel : DemoViewModelBase
                         EventRows.Insert(0, new CoreEventRow(ClockText, "OnErrorAsync", $"#{itemNo}", "HttpRequestException… (transient=true)"));
                         EventRows.Insert(0, new CoreEventRow(ClockText, "OnRetryAsync", $"#{itemNo}", $"Attempt 2 / {MaxRetries + 1} · backoff {BaseDelayMs} ms"));
                     }
+
                     _consecutiveFailures++;
                 }
                 else
@@ -391,14 +454,14 @@ public partial class CoreViewModel : DemoViewModelBase
             Completed++;
             processed++;
 
-            if (SelectedErrorMode == "FailFast" && Errors > 0)
-            {
-                AddResultToken(itemNo);
-                break;
-            }
+            if (!IsFailFast || Errors <= 0)
+                continue;
+
+            AddResultToken(itemNo);
+            break;
         }
 
-        if (SelectedErrorMode == "FailFast" && Errors > 0)
+        if (IsFailFast && Errors > 0)
         {
             FinishRun();
             ElapsedText = TimeSpan.FromSeconds(_elapsedSeconds).ToString(@"mm\:ss\.f", CultureInfo.InvariantCulture);
@@ -441,9 +504,7 @@ public partial class CoreViewModel : DemoViewModelBase
             }
         }
         else
-        {
             TokenBucket = 0;
-        }
 
         if (processed > 0 && Completed % Math.Max(1, Workers / 2) == 0)
         {
@@ -459,6 +520,7 @@ public partial class CoreViewModel : DemoViewModelBase
             var next = Math.Min(Total, Completed + ActiveWorkers + i + 1);
             if (next <= Total && next > Completed) desiredTokens.Add($"#{next} · Queued");
         }
+
         SyncTokens(QueuedTokens, desiredTokens);
 
         ElapsedText = TimeSpan.FromSeconds(_elapsedSeconds).ToString(@"mm\:ss\.f", CultureInfo.InvariantCulture);
@@ -474,41 +536,66 @@ public partial class CoreViewModel : DemoViewModelBase
 
         NotifyComputed();
 
-        if (Completed >= Total)
-        {
-            ActiveWorkers = 0;
-            _backoffWorkers = 0;
-            QueueDepth = 0;
-            UpdateLiveWorkers();
-            NotifyComputed();
-            FinishRun();
-        }
+        if (Completed < Total)
+            return;
+
+        ActiveWorkers = 0;
+        _backoffWorkers = 0;
+        QueueDepth = 0;
+        UpdateLiveWorkers();
+        NotifyComputed();
+        FinishRun();
     }
 
-    private static void SyncTokens(ObservableCollection<string> target, List<string> desired)
+    private static void SyncTokens(IList<string> target, IReadOnlyList<string> desired)
     {
         var common = Math.Min(target.Count, desired.Count);
         for (var i = 0; i < common; i++)
-            if (target[i] != desired[i]) target[i] = desired[i];
-        while (target.Count > desired.Count) target.RemoveAt(target.Count - 1);
-        for (var i = common; i < desired.Count; i++) target.Add(desired[i]);
+        {
+            if (!string.Equals(target[i], desired[i], StringComparison.InvariantCultureIgnoreCase))
+                target[i] = desired[i];
+        }
+
+        while (target.Count > desired.Count)
+            target.RemoveAt(target.Count - 1);
+        for (var i = common; i < desired.Count; i++)
+            target.Add(desired[i]);
     }
 
     private void AddResultToken(int itemNo)
     {
         var result = string.Format(CultureInfo.InvariantCulture, "#{0} · {1} ms", itemNo, Math.Max(12, P95 / 4));
         ResultTokens.Insert(0, result);
-        while (ResultTokens.Count > 3) ResultTokens.RemoveAt(ResultTokens.Count - 1);
+        while (ResultTokens.Count > 3)
+            ResultTokens.RemoveAt(ResultTokens.Count - 1);
     }
 
-    private void AddErrorRow(int itemNo, string exception, string outcome, bool transient, bool outcomeWarn = true)
+    private void AddErrorRow(
+        int itemNo,
+        string exception,
+        string outcome,
+        bool transient,
+        bool outcomeWarn = true
+    )
     {
         if (!_emittedErrorItems.Add(itemNo)) return;
+
         var target = "https://api.contoso-telemetry.internal/items/" + itemNo;
         var outcomeCyan = !transient && IsFallbackEnabled;
-        ErrorRows.Insert(0, new CoreErrorRow($"#{itemNo}", $"{Math.Min(MaxRetries, 2)} / {MaxRetries + 1}", exception, target, outcome,
-            outcomeWarn && !outcomeCyan, outcomeCyan, ClockText));
-        while (ErrorRows.Count > 50) ErrorRows.RemoveAt(ErrorRows.Count - 1);
+        ErrorRows.Insert(
+            0,
+            new CoreErrorRow(
+                $"#{itemNo}",
+                $"{Math.Min(MaxRetries, 2)} / {MaxRetries + 1}",
+                exception,
+                target,
+                outcome,
+                outcomeWarn && !outcomeCyan,
+                outcomeCyan,
+                ClockText)
+        );
+        while (ErrorRows.Count > 50)
+            ErrorRows.RemoveAt(ErrorRows.Count - 1);
     }
 
     private void NotifyComputed()
@@ -546,20 +633,24 @@ public partial class CoreViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
     }
 
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnCompletedChanged(int value) => NotifyComputed();
     partial void OnErrorsChanged(int value) => NotifyComputed();
     partial void OnRetriesChanged(int value) => NotifyComputed();
     partial void OnQueueDepthChanged(int value) => NotifyComputed();
     partial void OnActiveWorkersChanged(int value) => NotifyComputed();
     partial void OnThroughputChanged(double value) => NotifyComputed();
+
     partial void OnWorkersChanged(int value)
     {
         NotifyComputed();
-        if (IsStopped && ActiveWorkers == 0) RebuildIdleWorkers();
+        if (IsStopped && ActiveWorkers == 0)
+            RebuildIdleWorkers();
     }
+
     partial void OnElapsedTextChanged(string value) => NotifyComputed();
     partial void OnEtaTextChanged(string value) => NotifyComputed();
-    partial void OnSelectedErrorModeChanged(string value) => NotifyComputed();
+    partial void OnSelectedErrorModeChanged(ErrorMode value) => NotifyComputed();
     partial void OnP95Changed(int value) => NotifyComputed();
     partial void OnBaseDelayMsChanged(int value) => NotifyComputed();
     partial void OnChannelCapacityChanged(int value) => NotifyComputed();
@@ -577,48 +668,89 @@ public partial class CoreViewModel : DemoViewModelBase
     partial void OnIsHooksEnabledChanged(bool value) => NotifyComputed();
     partial void OnMaxRetriesChanged(int value) => NotifyComputed();
     partial void OnSelectedOperatorChanged(string value) => NotifyComputed();
-    partial void OnSelectedBackoffChanged(string value) => NotifyComputed();
+    partial void OnSelectedBackoffChanged(BackoffStrategy value) => NotifyComputed();
 
     partial void OnSelectedScenarioChanged(string value)
     {
         if (!IsStopped) return;
+
         switch (value)
         {
             case "Basic parallel map":
-                Workers = 8; MaxRetries = 0; SelectedErrorMode = "FailFast"; SelectedBackoff = "Exponential";
-                IsAdaptiveOn = false; IsRateLimitOn = false; IsCircuitOn = false; IsOrderedOutput = false;
-                break;
+                Workers = 8;
+                MaxRetries = 0;
+                SelectedErrorMode = ErrorMode.FailFast;
+                SelectedBackoff = BackoffStrategy.Exponential;
+                IsAdaptiveOn = false;
+                IsRateLimitOn = false;
+                IsCircuitOn = false;
+                IsOrderedOutput = false;
+            break;
             case "Rate limit (token bucket)":
-                Workers = 8; MaxRetries = 3; SelectedErrorMode = "CollectAndContinue"; IsAdaptiveOn = false;
-                IsRateLimitOn = true; RateTokensPerSecond = 100; RateBurst = 200; IsCircuitOn = true;
-                break;
+                Workers = 8;
+                MaxRetries = 3;
+                SelectedErrorMode = ErrorMode.CollectAndContinue;
+                IsAdaptiveOn = false;
+                IsRateLimitOn = true;
+                RateTokensPerSecond = 100;
+                RateBurst = 200;
+                IsCircuitOn = true;
+            break;
             case "Circuit breaker":
-                IsCircuitOn = true; CircuitFailureThreshold = 5; CircuitOpenTimeoutSeconds = 30;
-                IsRateLimitOn = true; Workers = 8; MaxRetries = 3;
-                break;
+                IsCircuitOn = true;
+                CircuitFailureThreshold = 5;
+                CircuitOpenTimeoutSeconds = 30;
+                IsRateLimitOn = true;
+                Workers = 8;
+                MaxRetries = 3;
+            break;
             case "Adaptive concurrency (AIMD)":
-                IsAdaptiveOn = true; Workers = 8; MaxRetries = 3; SelectedErrorMode = "CollectAndContinue";
-                IsRateLimitOn = true; IsCircuitOn = true; IsOrderedOutput = false;
-                break;
+                IsAdaptiveOn = true;
+                Workers = 8;
+                MaxRetries = 3;
+                SelectedErrorMode = ErrorMode.CollectAndContinue;
+                IsRateLimitOn = true;
+                IsCircuitOn = true;
+                IsOrderedOutput = false;
+            break;
             case "Streaming backpressure":
-                ChannelCapacity = 16; IsOrderedOutput = false; IsAdaptiveOn = false; Workers = 8;
-                break;
+                ChannelCapacity = 16;
+                IsOrderedOutput = false;
+                IsAdaptiveOn = false;
+                Workers = 8;
+            break;
             case "Ordered output":
-                IsOrderedOutput = true; Workers = 8;
-                break;
+                IsOrderedOutput = true;
+                Workers = 8;
+            break;
             case "Error modes & fallback":
-                SelectedErrorMode = "BestEffort"; IsFallbackEnabled = true; MaxRetries = 3; Workers = 8;
-                break;
+                SelectedErrorMode = ErrorMode.BestEffort;
+                IsFallbackEnabled = true;
+                MaxRetries = 3;
+                Workers = 8;
+            break;
             default:
-                Workers = 8; MaxRetries = 3; BaseDelayMs = 200; SelectedBackoff = "ExponentialJitter";
-                SelectedErrorMode = "CollectAndContinue"; IsAdaptiveOn = false; IsRateLimitOn = true; RateTokensPerSecond = 100; RateBurst = 200;
-                IsCircuitOn = true; CircuitFailureThreshold = 5; CircuitOpenTimeoutSeconds = 30; IsOrderedOutput = false; ChannelCapacity = 1024;
-                break;
+                Workers = 8;
+                MaxRetries = 3;
+                BaseDelayMs = 200;
+                SelectedBackoff = BackoffStrategy.ExponentialJitter;
+                SelectedErrorMode = ErrorMode.CollectAndContinue;
+                IsAdaptiveOn = false;
+                IsRateLimitOn = true;
+                RateTokensPerSecond = 100;
+                RateBurst = 200;
+                IsCircuitOn = true;
+                CircuitFailureThreshold = 5;
+                CircuitOpenTimeoutSeconds = 30;
+                IsOrderedOutput = false;
+                ChannelCapacity = 1024;
+            break;
         }
     }
+    // ReSharper restore UnusedParameterInPartialMethod
 
     [RelayCommand]
-    private void SetErrorMode(string mode) => SelectedErrorMode = mode == "Collect" ? "CollectAndContinue" : mode;
+    private void SetErrorMode(ErrorMode mode) => SelectedErrorMode = mode;
 
     [RelayCommand]
     private void ToggleSection(string section)
@@ -632,10 +764,26 @@ public partial class CoreViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunCoreAsync(cancellationToken, new CoreRunOptions(
-            Workers, MaxRetries, BaseDelayMs, SelectedBackoff, SelectedErrorMode,
-            IsRateLimitOn, RateTokensPerSecond, RateBurst,
-            IsCircuitOn, CircuitFailureThreshold, CircuitOpenTimeoutSeconds,
-            IsOrderedOutput, ChannelCapacity, IsAdaptiveOn, SelectedOperator,
-            PerItemTimeoutMs, IsFallbackEnabled, IsHooksEnabled));
+        DemoExecutor.RunCoreAsync(
+            cancellationToken,
+            new CoreRunOptions(
+                Workers,
+                MaxRetries,
+                BaseDelayMs,
+                SelectedBackoff,
+                SelectedErrorMode,
+                IsRateLimitOn,
+                RateTokensPerSecond,
+                RateBurst,
+                IsCircuitOn,
+                CircuitFailureThreshold,
+                CircuitOpenTimeoutSeconds,
+                IsOrderedOutput,
+                ChannelCapacity,
+                IsAdaptiveOn,
+                SelectedOperator,
+                PerItemTimeoutMs,
+                IsFallbackEnabled,
+                IsHooksEnabled)
+        );
 }

@@ -62,8 +62,10 @@ public static class Motion
         var state = States.GetOrCreateValue(control);
         if (e.GetNewValue<bool>() && HasOneShot(control) && !state.OneShotsApplied)
         {
-            if (control.IsLoaded) ApplyOneShots(control, state);
-            else HookLoaded(control, state);
+            if (control.IsLoaded)
+                ApplyOneShots(control, state);
+            else
+                HookLoaded(control, state);
         }
 
         HookText(control, state);
@@ -75,10 +77,12 @@ public static class Motion
     private static void HookLoaded(Control control, State state)
     {
         if (state.LoadedHooked) return;
+
         state.LoadedHooked = true;
         control.Loaded += (_, _) =>
         {
-            if (!state.OneShotsApplied && HasOneShot(control)) ApplyOneShots(control, state);
+            if (!state.OneShotsApplied && HasOneShot(control))
+                ApplyOneShots(control, state);
         };
     }
 
@@ -86,21 +90,33 @@ public static class Motion
     {
         state.OneShotsApplied = true;
         var delay = Math.Max(0, GetEnterDelay(control));
-        if (GetEnter(control)) MotionService.PlayEnter(control, 6, MotionService.StandardMs, delay);
-        if (GetGrowX(control)) MotionService.GrowX(control, 160, delay);
-        if (GetPulse(control)) MotionService.PulseOnce(control, delay);
+        if (GetEnter(control))
+            MotionService.PlayEnter(control, 6, MotionService.StandardMs, delay);
+        if (GetGrowX(control))
+            MotionService.GrowX(control, 160, delay);
+        if (GetPulse(control))
+            MotionService.PulseOnce(control, delay);
     }
 
     private static void HookText(Control control, State state)
     {
-        if (state.TextHooked) return;
-        if (!GetFlashOnChange(control) && !GetShakeOnTextChange(control)) return;
+        if (state.TextHooked)
+            return;
+        if (!GetFlashOnChange(control) && !GetShakeOnTextChange(control))
+            return;
+
         state.TextHooked = true;
         control.PropertyChanged += (_, e) =>
         {
-            if (e.Property != TextBlock.TextProperty) return;
-            if (GetFlashOnChange(control)) MotionService.Flash(control, 0.45, 180);
-            if (GetShakeOnTextChange(control)) MotionService.ShakeX(control, 2, 200);
+            if (e.Property != TextBlock.TextProperty)
+                return;
+
+            if (GetFlashOnChange(control))
+                MotionService.Flash(control, 0.45, 180);
+            if (GetShakeOnTextChange(control))
+                // ReSharper disable RedundantArgumentDefaultValue
+                MotionService.ShakeX(control, 2, 200);
+            // ReSharper restore RedundantArgumentDefaultValue
         };
     }
 }

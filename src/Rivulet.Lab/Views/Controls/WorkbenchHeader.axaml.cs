@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Rivulet.Lab.Services;
@@ -22,6 +21,7 @@ public partial class WorkbenchHeader : UserControl
     private void Attach()
     {
         if (_vm is not null) return;
+
         _vm = DataContext as DemoViewModelBase;
         if (_vm is not null) _vm.PropertyChanged += OnVmPropertyChanged;
     }
@@ -35,6 +35,7 @@ public partial class WorkbenchHeader : UserControl
     private void Detach()
     {
         if (_vm is null) return;
+
         _vm.PropertyChanged -= OnVmPropertyChanged;
         _vm = null;
     }
@@ -42,18 +43,27 @@ public partial class WorkbenchHeader : UserControl
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (!MotionService.Enabled) return;
-        if (e.PropertyName == nameof(DemoViewModelBase.IsRunning))
+
+        switch (e.PropertyName)
         {
-            MotionService.PulseOnce(PrimaryButton, 0, 140);
-            if (_vm?.IsRunning == true)
-                Dispatcher.UIThread.Post(() =>
+            case nameof(DemoViewModelBase.IsRunning):
+            {
+                MotionService.PulseOnce(PrimaryButton, 0, 140);
+                if (_vm?.IsRunning == true)
                 {
-                    if (_vm?.IsRunning == true) MotionService.PlayEnter(StatePill, offsetY: 4, durationMs: 140);
-                }, DispatcherPriority.Background);
-        }
-        else if (e.PropertyName == nameof(DemoViewModelBase.IsPaused))
-        {
-            MotionService.PulseOnce(PauseButton, 0, 140);
+                    Dispatcher.UIThread.Post(() =>
+                        {
+                            if (_vm?.IsRunning == true)
+                                MotionService.PlayEnter(StatePill, offsetY: 4, durationMs: 140);
+                        },
+                        DispatcherPriority.Background);
+                }
+
+                break;
+            }
+            case nameof(DemoViewModelBase.IsPaused):
+                MotionService.PulseOnce(PauseButton, 0, 140);
+            break;
         }
     }
 }

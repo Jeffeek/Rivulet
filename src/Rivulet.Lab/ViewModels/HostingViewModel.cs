@@ -15,27 +15,36 @@ public partial class HostingViewModel : DemoViewModelBase
     private double _probeAgeSeconds;
     private bool _hasProbed;
     private double _secondsSinceSuccess;
-    public override string PackageKey => "Hosting";
-    public override string PackageLabel => "Rivulet.Hosting";
-    public override string ScreenTitle => "Generic Host worker service & health checks";
-    public override string ScreenSubtitle => "Microsoft.Extensions.Hosting integration with DI profiles, IConfiguration binding, graceful drain, and /health probes (simulated host state · real DI/worker path exercised on Run).";
-    public override string InfoText => "Rivulet.Hosting registers named ParallelOptionsRivulet profiles via AddRivulet, binds them from IConfiguration, and provides ParallelWorkerService / ParallelBackgroundService with graceful drain plus health checks. This screen simulates the host lifecycle visually while Run exercises the real DI + worker-service path in the background.";
 
-    [ObservableProperty] private string _namedProfile = "HighThroughput";
-    [ObservableProperty] private bool _isHostRunning;
-    [ObservableProperty] private int _processed;
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private int _activeWorkers;
-    [ObservableProperty] private int _queueDepth;
-    [ObservableProperty] private int _errors;
-    [ObservableProperty] private string _workerService = "ParallelWorkerService<DataItem, ProcessedItem>";
-    [ObservableProperty] private string _configurationSource = "appsettings.json";
-    [ObservableProperty] private bool _reloadOnChange = true;
+    [ObservableProperty]
+    private string _namedProfile = "HighThroughput";
+    [ObservableProperty]
+    private bool _isHostRunning;
+    [ObservableProperty]
+    private int _processed;
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private int _activeWorkers;
+    [ObservableProperty]
+    private int _queueDepth;
+    [ObservableProperty]
+    private int _errors;
+    [ObservableProperty]
+    private string _workerService = "ParallelWorkerService<DataItem, ProcessedItem>";
+    [ObservableProperty]
+    private string _configurationSource = "appsettings.json";
+    [ObservableProperty]
+    private bool _reloadOnChange = true;
 
     public const int ShutdownTimeoutSeconds = 30;
     public const double ErrorRateThresholdPercent = 10;
     public const int UnhealthyFailureThreshold = 10;
 
+    public override string PackageKey => "Hosting";
+    public override string PackageLabel => "Rivulet.Hosting";
+    public override string ScreenTitle => "Generic Host worker service & health checks";
+    public override string ScreenSubtitle => "Microsoft.Extensions.Hosting integration with DI profiles, IConfiguration binding, graceful drain, and /health probes (simulated host state · real DI/worker path exercised on Run).";
     public bool IsHighThroughput => NamedProfile == "HighThroughput";
     public bool IsLowLatency => NamedProfile == "LowLatency";
     public string UptimeText => TimeSpan.FromSeconds(_seconds).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
@@ -66,12 +75,29 @@ public partial class HostingViewModel : DemoViewModelBase
     public double HealthErrorRate => Processed > 0 ? Errors * 100.0 / Processed : 0;
     public string HealthErrorRateValue => string.Format(CultureInfo.InvariantCulture, "{0:0.0}%", HealthErrorRate);
     public string HealthErrorRateText => string.Format(CultureInfo.InvariantCulture, "{0:0.0}% error rate", HealthErrorRate);
-    public string HealthThresholdText => string.Format(CultureInfo.InvariantCulture, "RivuletHealthCheck · status {0} · thresholds: error rate {1:0}% · failures {2}", HealthText, ErrorRateThresholdPercent, UnhealthyFailureThreshold);
-    public string HealthDetailText => string.Format(CultureInfo.InvariantCulture, "Error rate {0:0.0}% {1} threshold {2:0}% · consecutive failures {3} / {4}", HealthErrorRate, HealthErrorRate >= ErrorRateThresholdPercent ? "above" : "below", ErrorRateThresholdPercent, Errors, UnhealthyFailureThreshold);
+
+    public string HealthThresholdText => string.Format(CultureInfo.InvariantCulture,
+        "RivuletHealthCheck · status {0} · thresholds: error rate {1:0}% · failures {2}",
+        HealthText,
+        ErrorRateThresholdPercent,
+        UnhealthyFailureThreshold
+    );
+
+    public string HealthDetailText => string.Format(CultureInfo.InvariantCulture,
+        "Error rate {0:0.0}% {1} threshold {2:0}% · consecutive failures {3} / {4}",
+        HealthErrorRate,
+        HealthErrorRate >= ErrorRateThresholdPercent ? "above" : "below",
+        ErrorRateThresholdPercent,
+        Errors,
+        UnhealthyFailureThreshold
+    );
+
     public string ConsecutiveFailuresText => $"ConsecutiveFailures {Errors} · TimeSinceLastSuccess {TimeSpan.FromSeconds(_secondsSinceSuccess).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)}";
+
     public string LastProbeText => _hasProbed
         ? string.Format(CultureInfo.InvariantCulture, "Last probe {0:0.0} s ago", _probeAgeSeconds)
         : "Last probe —";
+
     public string ConfigurationJson
     {
         get
@@ -88,6 +114,7 @@ public partial class HostingViewModel : DemoViewModelBase
                     $"Rivulet__{NamedProfile}__RateLimit__BurstCapacity={values.Burst}",
                     $"Rivulet__ReloadOnChange={(ReloadOnChange ? "true" : "false")}");
             }
+
             return $"{{ \"Rivulet\": {{ \"{NamedProfile}\": {{ \"MaxDegreeOfParallelism\": {values.MaxDop}, \"RateLimit\": {{ \"TokensPerSecond\": {values.Tps}, \"BurstCapacity\": {values.Burst} }}, \"ErrorMode\": \"{values.Mode}\" }} }}, \"ReloadOnChange\": {(ReloadOnChange ? "true" : "false")}, \"Source\": \"{ConfigurationSource}\" }}";
         }
     }
@@ -111,6 +138,7 @@ public partial class HostingViewModel : DemoViewModelBase
     private void SetProfile(string profile)
     {
         if (!IsStopped) return;
+
         NamedProfile = profile;
     }
 
@@ -118,6 +146,7 @@ public partial class HostingViewModel : DemoViewModelBase
     private void PublishItem()
     {
         if (!IsHostRunning) return;
+
         _published++;
         QueueDepth++;
         Processed++;
@@ -132,25 +161,31 @@ public partial class HostingViewModel : DemoViewModelBase
     [RelayCommand]
     private void StopHost()
     {
-        if (IsHostRunning) Stop();
+        if (IsHostRunning)
+            Stop();
     }
 
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnNamedProfileChanged(string value) => NotifyHost();
+
     partial void OnProcessedChanged(int value)
     {
         OnPropertyChanged(nameof(ProcessedText));
         NotifyHealth();
     }
+
     partial void OnActiveWorkersChanged(int value) => OnPropertyChanged(nameof(ActiveWorkersText));
     partial void OnQueueDepthChanged(int value) => OnPropertyChanged(nameof(QueueText));
     partial void OnErrorsChanged(int value) => NotifyHealth();
     partial void OnIsHostRunningChanged(bool value) => NotifyHost();
+
     partial void OnWorkerServiceChanged(string value)
     {
         OnPropertyChanged(nameof(HostedServiceLine));
         OnPropertyChanged(nameof(CodeSnippet));
         RefreshLogHeader();
     }
+
     partial void OnConfigurationSourceChanged(string value)
     {
         OnPropertyChanged(nameof(ConfigBindingCaption));
@@ -158,6 +193,7 @@ public partial class HostingViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
         RefreshLogHeader();
     }
+
     partial void OnReloadOnChangeChanged(bool value)
     {
         OnPropertyChanged(nameof(ConfigBindingCaption));
@@ -166,16 +202,21 @@ public partial class HostingViewModel : DemoViewModelBase
         RefreshLogHeader();
     }
 
+    // ReSharper restore UnusedParameterInPartialMethod
+
     private void RefreshLogHeader()
     {
-        if (!IsHostRunning) return;
+        if (!IsHostRunning)
+            return;
+
         HostLog.Insert(0, $"{DateTime.Now:HH:mm:ss} [INF] Config reloaded · {ConfigurationSource} · ReloadOnChange={(ReloadOnChange ? "on" : "off")}");
         TrimLog();
     }
 
     private void TrimLog()
     {
-        while (HostLog.Count > 40) HostLog.RemoveAt(HostLog.Count - 1);
+        while (HostLog.Count > 40)
+            HostLog.RemoveAt(HostLog.Count - 1);
     }
 
     private void NotifyHealth()
@@ -251,6 +292,7 @@ public partial class HostingViewModel : DemoViewModelBase
     protected override void OnTick()
     {
         if (!IsHostRunning) return;
+
         _tick++;
         _probeAgeSeconds += 0.1;
         _secondsSinceSuccess += 0.1;
@@ -261,23 +303,24 @@ public partial class HostingViewModel : DemoViewModelBase
             _probeAgeSeconds = 0;
             OnPropertyChanged(nameof(LastProbeText));
         }
+
         if (_tick % 2 == 0)
         {
             var added = Math.Max(1, Math.Min(QueueDepth, MaxDop / 10));
             QueueDepth = Math.Max(0, QueueDepth - added);
-            if (added > 0)
-            {
-                Processed += added;
-                _secondsSinceSuccess = 0;
-            }
+            Processed += added;
+            _secondsSinceSuccess = 0;
+
             ActiveWorkers = Math.Min(MaxDop, Math.Max(1, ActiveWorkers + (QueueDepth > 20 ? 1 : -1)));
         }
+
         if (_tick % 50 == 25)
         {
             Errors++;
             HostLog.Insert(0, $"{DateTime.Now:HH:mm:ss} [WRN] RivuletHealthCheck: transient worker error #{Errors} · status {HealthText}");
             TrimLog();
         }
+
         OnPropertyChanged(nameof(UptimeText));
         OnPropertyChanged(nameof(LastProbeText));
         OnPropertyChanged(nameof(ConsecutiveFailuresText));
@@ -287,6 +330,7 @@ public partial class HostingViewModel : DemoViewModelBase
     protected override void OnStopped()
     {
         if (!IsHostRunning) return;
+
         HostLog.Insert(0, $"{DateTime.Now:HH:mm:ss} [INF] Graceful shutdown requested · draining inbound channel (timeout {ShutdownTimeoutSeconds} s)");
         TrimLog();
         IsHostRunning = false;
@@ -295,6 +339,13 @@ public partial class HostingViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunHostingAsync(cancellationToken, new HostingRunOptions(
-            NamedProfile, WorkerService, ConfigurationSource, ReloadOnChange));
+        DemoExecutor.RunHostingAsync(
+            cancellationToken,
+            new HostingRunOptions(
+                NamedProfile,
+                WorkerService,
+                ConfigurationSource,
+                ReloadOnChange
+            )
+        );
 }

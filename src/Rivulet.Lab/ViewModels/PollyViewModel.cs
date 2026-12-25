@@ -9,7 +9,13 @@ using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.ViewModels;
 
-public sealed record PollyAttemptRow(string Item, string Attempt, string Outcome, string Duration, string Notes);
+public sealed record PollyAttemptRow(
+    string Item,
+    string Attempt,
+    string Outcome,
+    string Duration,
+    string Notes
+);
 
 public sealed class PollyRaceRow
 {
@@ -44,59 +50,75 @@ public sealed class PollyRaceRow
     public bool IsWarn => Bar1Kind is "retry" or "fail" || Bar2Kind is "retry" or "fail";
 }
 
-public partial class PollyViewModel : DemoViewModelBase
+// ReSharper disable once MemberCanBeInternal
+public sealed partial class PollyViewModel : DemoViewModelBase
 {
     private int _tick;
     private readonly List<PlannedPollyRow> _plan = [];
-    private readonly List<(string Name, string Meta)> _completedRuns = [];
     private int _revealed;
+
+    [ObservableProperty]
+    private string _integrationMode = "Hedging";
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private int _hedgingDelayMs = 100;
+    [ObservableProperty]
+    private int _maxAttempts = 2;
+    [ObservableProperty]
+    private int _concurrency = 8;
+    [ObservableProperty]
+    private string _resultRetry = "HTTP 429";
+    [ObservableProperty]
+    private string _conversionMethod = "ToPollyRetryPipeline";
+    [ObservableProperty]
+    private int _retryCount = 3;
+    [ObservableProperty]
+    private int _timeoutSeconds = 2;
+    [ObservableProperty]
+    private int _completed;
+    [ObservableProperty]
+    private int _activeAttempts;
+    [ObservableProperty]
+    private int _hedgedWins;
+    [ObservableProperty]
+    private int _retries;
+    [ObservableProperty]
+    private int _errors;
 
     public override string PackageKey => "Polly";
     public override string PackageLabel => "Rivulet.Polly";
     public override string ScreenTitle => "Polly v8 hedging & resilience pipelines";
     public override string ScreenSubtitle => $"Parallel hedging races against slow tails with {PollyVersionText} retry, timeout, and result-predicate policies.";
-    public override string InfoText => "Rivulet.Polly integrates Polly v8 ResiliencePipeline per worker item: apply any policy with SelectParallelWithPolicyAsync, run hedging races, use result-predicate retries, or convert ParallelOptionsRivulet to a Polly pipeline with ToPollyRetryPipeline.";
 
-    [ObservableProperty] private string _integrationMode = "Hedging";
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private int _hedgingDelayMs = 100;
-    [ObservableProperty] private int _maxAttempts = 2;
-    [ObservableProperty] private int _concurrency = 8;
-    [ObservableProperty] private string _resultRetry = "HTTP 429";
-    [ObservableProperty] private string _conversionMethod = "ToPollyRetryPipeline";
-    [ObservableProperty] private int _retryCount = 3;
-    [ObservableProperty] private int _timeoutSeconds = 2;
-    [ObservableProperty] private int _completed;
-    [ObservableProperty] private int _activeAttempts;
-    [ObservableProperty] private int _hedgedWins;
-    [ObservableProperty] private int _retries;
-    [ObservableProperty] private int _errors;
-
-    public int TotalItems => 16;
+    private static int TotalItems => 16;
     public bool IsApplyPolicy => IntegrationMode == "Apply policy";
     public bool IsHedging => IntegrationMode == "Hedging";
     public bool IsResultRetry => IntegrationMode == "Result retry";
     public bool IsConvert => IntegrationMode == "Convert to Polly";
+
+    // ReSharper disable once MemberCanBeMadeStatic.Global
     public string PollyVersionText
     {
         get
         {
             var asm = typeof(ResiliencePipeline).Assembly;
             var info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            if (!string.IsNullOrWhiteSpace(info))
-            {
-                var plus = info.IndexOf('+');
-                return $"Polly v{(plus > 0 ? info[..plus] : info)}";
-            }
-            return $"Polly v{asm.GetName().Version?.ToString(3) ?? "8"}";
+            if (string.IsNullOrWhiteSpace(info))
+                return $"Polly v{asm.GetName().Version?.ToString(3) ?? "8"}";
+
+            var plus = info.IndexOf('+');
+            return $"Polly v{(plus > 0 ? info[..plus] : info)}";
         }
     }
+
     public string CompletedText => $"{Completed} / {TotalItems}";
     public string ActiveText => $"{ActiveAttempts} active";
     public string HedgedWinsText => $"Hedged wins: {HedgedWins}";
     public string HedgedWinsDetail => MaxAttempts > 1 ? "Attempt 2 faster" : "hedging disabled (max attempts 1)";
     public string RetriesHint => $"{ResultRetry} backoff";
     public string ErrorsHint => "fault rate";
+
     public string PipelineChain => IntegrationMode switch
     {
         "Hedging" => $"Hedging ×{MaxAttempts} → Delay {HedgingDelayMs} ms",
@@ -104,6 +126,7 @@ public partial class PollyViewModel : DemoViewModelBase
         "Convert to Polly" => $"{ConversionMethod} → Retry ×{RetryCount} → Timeout {TimeoutSeconds} s",
         _ => $"Retry ×{RetryCount} → Timeout {TimeoutSeconds} s"
     };
+
     public string RaceTitle => IntegrationMode switch
     {
         "Hedging" => "Hedging race",
@@ -111,6 +134,7 @@ public partial class PollyViewModel : DemoViewModelBase
         "Convert to Polly" => "Converted Polly pipeline",
         _ => "Policy execution"
     };
+
     public bool HasAttempts => AttemptRows.Count > 0;
     public bool HasNoAttempts => AttemptRows.Count == 0;
     public bool HasLogs => EventLines.Count > 0;
@@ -152,25 +176,45 @@ public partial class PollyViewModel : DemoViewModelBase
         }
     }
 
-    private sealed record PlannedPollyRow(PollyRaceRow Race, PollyAttemptRow Attempt, string Event, string Output, bool HedgedWin, bool Retry, bool Error);
+    private sealed record PlannedPollyRow(
+        PollyRaceRow Race,
+        PollyAttemptRow Attempt,
+        string Event,
+        string Output,
+        bool HedgedWin,
+        bool Retry,
+        bool Error
+    );
 
     public PollyViewModel() => OnReset();
-    [RelayCommand] private void SetIntegrationMode(string mode) => IntegrationMode = mode;
+
+    [RelayCommand]
+    private void SetIntegrationMode(string mode) => IntegrationMode = mode;
 
     private void NotifyComputed()
     {
-        OnPropertyChanged(nameof(IsApplyPolicy)); OnPropertyChanged(nameof(IsHedging));
-        OnPropertyChanged(nameof(IsResultRetry)); OnPropertyChanged(nameof(IsConvert));
-        OnPropertyChanged(nameof(PipelineChain)); OnPropertyChanged(nameof(RaceTitle));
-        OnPropertyChanged(nameof(CompletedText)); OnPropertyChanged(nameof(ActiveText));
-        OnPropertyChanged(nameof(HedgedWinsText)); OnPropertyChanged(nameof(HedgedWinsDetail));
-        OnPropertyChanged(nameof(RetriesHint)); OnPropertyChanged(nameof(ErrorsHint));
-        OnPropertyChanged(nameof(HasAttempts)); OnPropertyChanged(nameof(HasNoAttempts));
-        OnPropertyChanged(nameof(HasLogs)); OnPropertyChanged(nameof(HasNoLogs));
-        OnPropertyChanged(nameof(HasOutput)); OnPropertyChanged(nameof(HasNoOutput));
+        OnPropertyChanged(nameof(IsApplyPolicy));
+        OnPropertyChanged(nameof(IsHedging));
+        OnPropertyChanged(nameof(IsResultRetry));
+        OnPropertyChanged(nameof(IsConvert));
+        OnPropertyChanged(nameof(PipelineChain));
+        OnPropertyChanged(nameof(RaceTitle));
+        OnPropertyChanged(nameof(CompletedText));
+        OnPropertyChanged(nameof(ActiveText));
+        OnPropertyChanged(nameof(HedgedWinsText));
+        OnPropertyChanged(nameof(HedgedWinsDetail));
+        OnPropertyChanged(nameof(RetriesHint));
+        OnPropertyChanged(nameof(ErrorsHint));
+        OnPropertyChanged(nameof(HasAttempts));
+        OnPropertyChanged(nameof(HasNoAttempts));
+        OnPropertyChanged(nameof(HasLogs));
+        OnPropertyChanged(nameof(HasNoLogs));
+        OnPropertyChanged(nameof(HasOutput));
+        OnPropertyChanged(nameof(HasNoOutput));
         OnPropertyChanged(nameof(CodeSnippet));
     }
 
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnIntegrationModeChanged(string value) => NotifyComputed();
     partial void OnRetryCountChanged(int value) => NotifyComputed();
     partial void OnTimeoutSecondsChanged(int value) => NotifyComputed();
@@ -185,12 +229,13 @@ public partial class PollyViewModel : DemoViewModelBase
     partial void OnRetriesChanged(int value) => NotifyComputed();
     partial void OnErrorsChanged(int value) => NotifyComputed();
 
+    // ReSharper restore UnusedParameterInPartialMethod
+
     protected override void OnReset()
     {
         _tick = 0;
         _revealed = 0;
         _plan.Clear();
-        _completedRuns.Clear();
         Completed = 0;
         ActiveAttempts = 0;
         HedgedWins = 0;
@@ -216,7 +261,7 @@ public partial class PollyViewModel : DemoViewModelBase
     {
         _plan.Clear();
         var now = DateTime.Now.ToString("HH':'mm':'ss'.'fff", CultureInfo.InvariantCulture);
-        var scale = 470.0 / Math.Max(320, HedgingDelayMs * 2 + 240);
+        var scale = 470.0 / Math.Max(320, (HedgingDelayMs * 2) + 240);
         var delayMs = Math.Max(0, HedgingDelayMs);
         var hedgeLeft = delayMs * scale;
         var hedgeWidth = Math.Max(38, 140 * scale);
@@ -225,15 +270,18 @@ public partial class PollyViewModel : DemoViewModelBase
         {
             if (MaxAttempts >= 2)
             {
-                AddHedgeRow("#11", "/items/11", 1, hedgeLeft, hedgeWidth, 240, 140, hedgedWins: true, now);
-                AddHedgeRow("#13", "/items/13", 2, hedgeLeft, hedgeWidth, 246, 146, hedgedWins: true, now);
+                // ReSharper disable BadListLineBreaks
+                AddHedgeRow("#11", "/items/11", hedgeLeft, hedgeWidth, 240, 140, hedgedWins: true, now);
+                AddHedgeRow("#13", "/items/13", hedgeLeft, hedgeWidth, 246, 146, hedgedWins: true, now);
                 AddPrimaryRow("#12", "/items/12", hedgeLeft, 174, 250, now);
             }
             else
             {
                 AddPrimaryRow("#11", "/items/11", 0, 240, 240, now);
                 AddPrimaryRow("#12", "/items/12", 0, 174, 250, now);
+                // ReSharper restore BadListLineBreaks
             }
+
             if (RetryCount > 0)
                 AddRetryRow("#14", "/items/14", now);
         }
@@ -253,21 +301,46 @@ public partial class PollyViewModel : DemoViewModelBase
                         Bar2Left = 30, Bar2Width = 160, Bar2Text = "200 OK · retried result", Bar2Kind = "primary"
                     };
                     _plan.Add(new PlannedPollyRow(row,
-                        new PollyAttemptRow($"#{i}", $"Retry 1/{RetryCount}", $"{ResultRetry} → 200 OK", "96 ms", $"Result-predicate retry triggered by Polly ResiliencePipeline ({ResultRetry})"),
+                        new PollyAttemptRow(
+                            $"#{i}",
+                            $"Retry 1/{RetryCount}",
+                            $"{ResultRetry} → 200 OK",
+                            "96 ms",
+                            $"Result-predicate retry triggered by Polly ResiliencePipeline ({ResultRetry})"
+                        ),
                         $"[{now}] retry.result item=#{i} predicate={ResultRetry} attempt=1/{RetryCount}",
-                        $"#{i} → 200 OK (result retry) · 96 ms", false, true, false));
+                        $"#{i} → 200 OK (result retry) · 96 ms",
+                        false,
+                        true,
+                        false)
+                    );
                 }
                 else
                 {
                     var row = new PollyRaceRow
                     {
-                        Item = $"#{i} · /items/{i}", Caption = "first result accepted",
-                        Attempt1Label = "Attempt 1", HasAttempt2 = false,
-                        Bar1Left = 0, Bar1Width = 180, Bar1Text = "200 OK · result accepted", Bar1Kind = "primary"
+                        Item = $"#{i} · /items/{i}",
+                        Caption = "first result accepted",
+                        Attempt1Label = "Attempt 1",
+                        HasAttempt2 = false,
+                        Bar1Left = 0,
+                        Bar1Width = 180,
+                        Bar1Text = "200 OK · result accepted",
+                        Bar1Kind = "primary"
                     };
                     _plan.Add(new PlannedPollyRow(row,
-                        new PollyAttemptRow($"#{i}", "Attempt 1", "200 OK", "64 ms", "No retry needed"),
-                        $"[{now}] result.accepted item=#{i} value=200", $"#{i} → 200 OK (primary) · 64 ms", false, false, false));
+                        new PollyAttemptRow(
+                            $"#{i}",
+                            "Attempt 1",
+                            "200 OK",
+                            "64 ms",
+                            "No retry needed"
+                        ),
+                        $"[{now}] result.accepted item=#{i} value=200",
+                        $"#{i} → 200 OK (primary) · 64 ms",
+                        false,
+                        false,
+                        false));
                 }
             }
         }
@@ -291,16 +364,25 @@ public partial class PollyViewModel : DemoViewModelBase
                     Bar1Text = retried ? "transient fault · retry" : "200 OK", Bar1Kind = retried ? "retry" : "primary",
                     Bar2Left = 40, Bar2Width = 170, Bar2Text = "200 OK · recovered", Bar2Kind = "primary"
                 };
-                _plan.Add(new PlannedPollyRow(row,
-                    new PollyAttemptRow($"#{i}", retried ? $"Retry 1/{RetryCount}" : "Attempt 1", retried ? "Recovered (200)" : "200 OK", retried ? "84 ms" : "52 ms",
-                        retried ? $"{ConversionMethod} pipeline retried a transient fault" : $"{captions.Item1} pipeline completed"),
+                _plan.Add(new PlannedPollyRow(
+                    row,
+                    new PollyAttemptRow(
+                        $"#{i}",
+                        retried ? $"Retry 1/{RetryCount}" : "Attempt 1",
+                        retried ? "Recovered (200)" : "200 OK",
+                        retried ? "84 ms" : "52 ms",
+                        retried ? $"{ConversionMethod} pipeline retried a transient fault" : $"{captions.Item1} pipeline completed"
+                    ),
                     $"[{now}] polly.pipeline item=#{i} method={ConversionMethod} attempt={(retried ? 2 : 1)}",
-                    $"#{i} → 200 OK ({ConversionMethod}) · {(retried ? "84" : "52")} ms", false, retried, false));
+                    $"#{i} → 200 OK ({ConversionMethod}) · {(retried ? "84" : "52")} ms",
+                    false,
+                    retried,
+                    false)
+                );
             }
         }
         else
         {
-            var failures = RetryCount == 0 ? 1 : 0;
             for (var i = 11; i <= 13; i++)
             {
                 var fails = i == 13;
@@ -314,15 +396,39 @@ public partial class PollyViewModel : DemoViewModelBase
                     Bar2Left = 160, Bar2Width = 120, Bar2Text = fails ? "200 OK · recovered" : string.Empty, Bar2Kind = "primary"
                 };
                 _plan.Add(new PlannedPollyRow(row,
-                    new PollyAttemptRow($"#{i}", fails && RetryCount > 0 ? $"Retry 1/{RetryCount}" : "Attempt 1", fails && RetryCount == 0 ? "TimeoutException" : "200 OK", fails ? "72 ms" : "48 ms",
-                        fails ? $"Retry ×{RetryCount} then Timeout {TimeoutSeconds} s" : "Policy completed"),
+                    new PollyAttemptRow(
+                        $"#{i}",
+                        fails && RetryCount > 0
+                            ? $"Retry 1/{RetryCount}"
+                            : "Attempt 1",
+                        fails && RetryCount == 0
+                            ? "TimeoutException"
+                            : "200 OK",
+                        fails
+                            ? "72 ms"
+                            : "48 ms",
+                        fails
+                            ? $"Retry ×{RetryCount} then Timeout {TimeoutSeconds} s"
+                            : "Policy completed"),
                     $"[{now}] policy.execute item=#{i} attempt={(fails && RetryCount > 0 ? 2 : 1)} timeout={TimeoutSeconds}s",
-                    $"#{i} → {(fails && RetryCount == 0 ? "TimeoutException" : "200 OK")} · {(fails ? "72" : "48")} ms", false, fails && RetryCount > 0, fails && RetryCount == 0));
+                    $"#{i} → {(fails && RetryCount == 0 ? "TimeoutException" : "200 OK")} · {(fails ? "72" : "48")} ms",
+                    false,
+                    fails && RetryCount > 0,
+                    fails && RetryCount == 0));
             }
         }
     }
 
-    private void AddHedgeRow(string item, string path, int attemptIndex, double hedgeLeft, double hedgeWidth, int loserMs, int winnerMs, bool hedgedWins, string now)
+    private void AddHedgeRow(
+        string item,
+        string path,
+        double hedgeLeft,
+        double hedgeWidth,
+        int loserMs,
+        int winnerMs,
+        bool hedgedWins,
+        string now
+    )
     {
         var loserWidth = Math.Min(470 - hedgeLeft - hedgeWidth - 30, Math.Max(120, loserMs * (470.0 / 320)));
         var row = new PollyRaceRow
@@ -341,13 +447,32 @@ public partial class PollyViewModel : DemoViewModelBase
             Bar2Text = "200 OK · Winner",
             Bar2Kind = "hedge"
         };
-        _plan.Add(new PlannedPollyRow(row,
-            new PollyAttemptRow(item, "Attempt 2", "Hedged win (200)", $"{winnerMs} ms", $"Attempt 1 cancelled after {loserMs} ms; hedge launched at +{HedgingDelayMs} ms"),
-            $"[{now}] hedge.launched item={item} attempt=2 delay={HedgingDelayMs} ms",
-            $"{item} → 200 OK (hedge) · {winnerMs} ms", hedgedWins, false, false));
+        _plan.Add(new PlannedPollyRow(
+                row,
+                new PollyAttemptRow(
+                    item,
+                    "Attempt 2",
+                    "Hedged win (200)",
+                    $"{winnerMs} ms",
+                    $"Attempt 1 cancelled after {loserMs} ms; hedge launched at +{HedgingDelayMs} ms"
+                ),
+                $"[{now}] hedge.launched item={item} attempt=2 delay={HedgingDelayMs} ms",
+                $"{item} → 200 OK (hedge) · {winnerMs} ms",
+                hedgedWins,
+                false,
+                false
+            )
+        );
     }
 
-    private void AddPrimaryRow(string item, string path, double hedgeLeft, int winnerMs, int loserMs, string now)
+    private void AddPrimaryRow(
+        string item,
+        string path,
+        double hedgeLeft,
+        int winnerMs,
+        int loserMs,
+        string now
+    )
     {
         var winnerWidth = Math.Max(120, winnerMs * 1.45);
         var hedgeWidth = Math.Max(48, (loserMs - winnerMs) * 0.9);
@@ -362,15 +487,27 @@ public partial class PollyViewModel : DemoViewModelBase
             Bar1Width = winnerWidth,
             Bar1Text = "200 OK · Primary won",
             Bar1Kind = "primary",
-            Bar2Left = Math.Max(0, hedgeLeft - hedgeWidth * 0.4),
+            Bar2Left = Math.Max(0, hedgeLeft - (hedgeWidth * 0.4)),
             Bar2Width = hedgeWidth,
             Bar2Text = "Cancelled — loser",
             Bar2Kind = "loser"
         };
-        _plan.Add(new PlannedPollyRow(row,
-            new PollyAttemptRow(item, "Attempt 1", "Primary win (200)", $"{winnerMs} ms", $"Attempt 2 cancelled at {Math.Max(0, HedgingDelayMs - (loserMs - winnerMs))} ms"),
-            $"[{now}] hedge.winner item={item} winner=attempt1",
-            $"{item} → 200 OK (primary) · {winnerMs} ms", false, false, false));
+        _plan.Add(new PlannedPollyRow(
+                row,
+                new PollyAttemptRow(
+                    item,
+                    "Attempt 1",
+                    "Primary win (200)",
+                    $"{winnerMs} ms",
+                    $"Attempt 2 cancelled at {Math.Max(0, HedgingDelayMs - (loserMs - winnerMs))} ms"
+                ),
+                $"[{now}] hedge.winner item={item} winner=attempt1",
+                $"{item} → 200 OK (primary) · {winnerMs} ms",
+                false,
+                false,
+                false
+            )
+        );
     }
 
     private void AddRetryRow(string item, string path, string now)
@@ -387,10 +524,22 @@ public partial class PollyViewModel : DemoViewModelBase
             Bar1Text = $"{ResultRetry} · Backoff {HedgingDelayMs} ms",
             Bar1Kind = "retry"
         };
-        _plan.Add(new PlannedPollyRow(row,
-            new PollyAttemptRow(item, $"Retry 1/{RetryCount}", ResultRetry, $"{HedgingDelayMs} ms", $"Result-predicate retry triggered by Polly ResiliencePipeline ({ResultRetry})"),
-            $"[{now}] retry.result item={item} status=429 attempt=1/{RetryCount}",
-            $"{item} → {ResultRetry} retry ×{RetryCount}", false, true, false));
+        _plan.Add(new PlannedPollyRow(
+                row,
+                new PollyAttemptRow(
+                    item,
+                    $"Retry 1/{RetryCount}",
+                    ResultRetry,
+                    $"{HedgingDelayMs} ms",
+                    $"Result-predicate retry triggered by Polly ResiliencePipeline ({ResultRetry})"
+                ),
+                $"[{now}] retry.result item={item} status=429 attempt=1/{RetryCount}",
+                $"{item} → {ResultRetry} retry ×{RetryCount}",
+                false,
+                true,
+                false
+            )
+        );
     }
 
     protected override void OnTick()
@@ -400,8 +549,10 @@ public partial class PollyViewModel : DemoViewModelBase
             FinishRun();
             return;
         }
+
         _tick++;
         if (_tick % 3 != 0) return;
+
         Completed = Math.Min(TotalItems, Completed + 1);
         ActiveAttempts = Completed >= TotalItems ? 0 : Math.Min(Concurrency * Math.Max(1, MaxAttempts), (TotalItems - Completed) * Math.Max(1, MaxAttempts));
         var targetReveal = (int)Math.Ceiling(Completed * (double)_plan.Count / TotalItems);
@@ -416,11 +567,24 @@ public partial class PollyViewModel : DemoViewModelBase
             if (p.Retry) Retries++;
             if (p.Error) Errors++;
         }
+
         NotifyComputed();
-        if (Completed >= TotalItems) FinishRun();
+        if (Completed >= TotalItems)
+            FinishRun();
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunPollyAsync(cancellationToken, new PollyRunOptions(
-            IntegrationMode, Concurrency, RetryCount, HedgingDelayMs, MaxAttempts, ResultRetry, ConversionMethod, TimeoutSeconds));
+        DemoExecutor.RunPollyAsync(
+            cancellationToken,
+            new PollyRunOptions(
+                IntegrationMode,
+                Concurrency,
+                RetryCount,
+                HedgingDelayMs,
+                MaxAttempts,
+                ResultRetry,
+                ConversionMethod,
+                TimeoutSeconds
+            )
+        );
 }

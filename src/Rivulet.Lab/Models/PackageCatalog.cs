@@ -10,69 +10,126 @@ public sealed record PackageInfo(
     string Title,
     string PackageName,
     string Description,
-    string Group);
+    string Group
+);
 
 public sealed record PackageGroup(string Name, IReadOnlyList<PackageInfo> Packages);
 
-public static class PackageCatalog
+internal static class PackageCatalog
 {
     public static readonly PackageInfo Core = new(
-        "Core", "Core", "Core", "Rivulet.Core",
+        "Core",
+        "Core",
+        "Core",
+        "Rivulet.Core",
         "Channel-bounded parallel operators with jittered retries, token-bucket rate limits, circuit breakers, and AIMD adaptive concurrency.",
-        "Core");
+        "Core"
+    );
 
     public static readonly IReadOnlyList<PackageInfo> All =
     [
         Core,
-        new("Csv", "CSV", "CSV", "Rivulet.Csv",
+        new("Csv",
+            "CSV",
+            "CSV",
+            "Rivulet.Csv",
             "Parallel CSV parsing, schema validation, and streaming writes via CsvHelper.",
-            "Data & I/O"),
-        new("Http", "HTTP", "HTTP", "Rivulet.Http",
+            "Data & I/O"
+        ),
+        new("Http",
+            "HTTP",
+            "HTTP",
+            "Rivulet.Http",
             "Bounded HttpClient dispatch, Retry-After respect, and resumable range downloads.",
-            "Data & I/O"),
-        new("IO", "File I/O", "File I/O", "Rivulet.IO",
+            "Data & I/O"
+        ),
+        new("IO",
+            "File I/O",
+            "File I/O",
+            "Rivulet.IO",
             "Concurrent file transforms, directory scans, and atomic temp-file swaps.",
-            "Data & I/O"),
-        new("Sql", "SQL (ADO.NET)", "SQL (ADO.NET)", "Rivulet.Sql",
+            "Data & I/O"
+        ),
+        new("Sql",
+            "SQL (ADO.NET)",
+            "SQL (ADO.NET)",
+            "Rivulet.Sql",
             "Pool-aware queries & batched commands",
-            "Databases"),
-        new("SqlServer", "SQL Server", "SQL Server", "Rivulet.Sql.SqlServer",
+            "Databases"
+        ),
+        new("SqlServer",
+            "SQL Server",
+            "SQL Server",
+            "Rivulet.Sql.SqlServer",
             "Parallel SqlBulkCopy & deadlock retries",
-            "Databases"),
-        new("PostgreSql", "PostgreSQL", "PostgreSQL", "Rivulet.Sql.PostgreSql",
+            "Databases"
+        ),
+        new("PostgreSql",
+            "PostgreSQL",
+            "PostgreSQL",
+            "Rivulet.Sql.PostgreSql",
             "Npgsql binary COPY & 40001 retries",
-            "Databases"),
-        new("MySql", "MySQL", "MySQL", "Rivulet.Sql.MySql",
+            "Databases"
+        ),
+        new("MySql",
+            "MySQL",
+            "MySQL",
+            "Rivulet.Sql.MySql",
             "MySqlBulkCopy & transient error handling",
-            "Databases"),
-        new("Pipeline", "Pipeline", "Pipeline", "Rivulet.Pipeline",
+            "Databases"
+        ),
+        new("Pipeline",
+            "Pipeline",
+            "Pipeline",
+            "Rivulet.Pipeline",
             "Multi-stage fluent pipelines with stage-level backpressure.",
-            "Composition"),
-        new("Polly", "Polly", "Polly", "Rivulet.Polly",
+            "Composition"
+        ),
+        new("Polly",
+            "Polly",
+            "Polly",
+            "Rivulet.Polly",
             "Attach Polly v8 ResiliencePipeline policies per worker item.",
-            "Composition"),
-        new("Diagnostics", "Diagnostics", "Diagnostics", "Rivulet.Diagnostics",
+            "Composition"
+        ),
+        new("Diagnostics",
+            "Diagnostics",
+            "Diagnostics",
+            "Rivulet.Diagnostics",
             "EventCounters, Prometheus /metrics export, and health probes.",
-            "Observability"),
-        new("OpenTelemetry", "OpenTelemetry", "OpenTelemetry", "Rivulet.Diagnostics.OpenTelemetry",
+            "Observability"
+        ),
+        new("OpenTelemetry",
+            "OpenTelemetry",
+            "OpenTelemetry",
+            "Rivulet.Diagnostics.OpenTelemetry",
             "Distributed Activity spans and Meter histograms per operator.",
-            "Observability"),
-        new("Hosting", "Hosting", "Hosting", "Rivulet.Hosting",
+            "Observability"
+        ),
+        new("Hosting",
+            "Hosting",
+            "Hosting",
+            "Rivulet.Hosting",
             "BackgroundService workers with graceful drain on SIGTERM.",
-            "Runtime"),
-        new("Testing", "Testing", "Testing", "Rivulet.Testing",
+            "Runtime"
+        ),
+        new("Testing",
+            "Testing",
+            "Testing",
+            "Rivulet.Testing",
             "VirtualTimeProvider, ChaosInjector, and deterministic assertions.",
-            "Runtime")
+            "Runtime"
+        )
     ];
 
     /// <summary>Non-featured packages grouped in catalog order (Core is presented separately).</summary>
     public static readonly IReadOnlyList<PackageGroup> Groups =
-        All.Where(p => !string.Equals(p.Key, Core.Key, StringComparison.Ordinal))
-            .GroupBy(p => p.Group)
-            .Select(g => new PackageGroup(g.Key, g.ToList()))
+        All.Where(static p => !string.Equals(p.Key, Core.Key, StringComparison.Ordinal))
+            .GroupBy(static p => p.Group)
+            .Select(static g => new PackageGroup(g.Key, g.ToList()))
             .ToList();
 
-    public static readonly IReadOnlyList<string> SupportedFrameworks = ["net10.0", "net11.0"];
+    private static readonly IReadOnlyList<string> SupportedFrameworks = ["net10.0", "net11.0"];
 
     public static string SupportedFrameworksText => string.Join(" / ", SupportedFrameworks);
 
@@ -89,7 +146,7 @@ public static class PackageCatalog
         "Error modes & fallback"
     ];
 
-    public static string Version { get; } = ReadVersion();
+    private static string Version { get; } = ReadVersion();
 
     public static string VersionLabel => "v" + Version;
 

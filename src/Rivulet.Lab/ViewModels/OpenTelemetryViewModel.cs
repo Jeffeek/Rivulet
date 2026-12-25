@@ -18,18 +18,13 @@ public sealed class OtelSpanRow
     public bool HasMarker { get; init; }
     public double MarkerLeft { get; init; }
     public string MarkerText { get; init; } = string.Empty;
-    public bool MarkerWarn { get; init; }
     public string StatusText { get; init; } = string.Empty;
-    public bool IsOk => !IsError && !IsWarn;
-    public bool IsNeutral => !IsError && !IsWarn;
     public double Top => IsRoot ? 8 : 7;
     public double StatusLeft => Left + Width + 6;
     public double MarkerTextLeft => MarkerLeft + 12;
-    public bool IsChildRow => IsChild;
     public bool IsRootRow => IsRoot;
     public bool IsStatusError => IsError;
     public bool IsStatusWarn => IsWarn;
-    public bool IsStatusOk => IsOk;
 }
 
 public sealed class OtelTraceRow(string name, string meta, bool isSelected)
@@ -37,66 +32,88 @@ public sealed class OtelTraceRow(string name, string meta, bool isSelected)
     public string Name { get; } = name;
     public string Meta { get; } = meta;
     public bool IsSelected { get; } = isSelected;
-    public bool IsNotSelected => !IsSelected;
 }
 
 public sealed record OtelTagRow(string Key, string Value, bool IsError);
 
-public partial class OpenTelemetryViewModel : DemoViewModelBase
+public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
 {
     private int _tick;
     private int _processed;
-    private readonly List<(string Name, string Meta)> _completedTraces = [];
+
+    [ObservableProperty]
+    private string _operation = "FetchUrls";
+    [ObservableProperty]
+    private string _exportTarget = "OTLP · localhost:4317";
+    [ObservableProperty]
+    private bool _tracing = true;
+    [ObservableProperty]
+    private bool _retryEvents = true;
+    [ObservableProperty]
+    private bool _circuitEvents = true;
+    [ObservableProperty]
+    private bool _adaptiveEvents = true;
+    [ObservableProperty]
+    private int _items = 120;
+    [ObservableProperty]
+    private int _concurrency = 8;
+    [ObservableProperty]
+    private int _selectedTab;
+    [ObservableProperty]
+    private double _traceDuration;
+    [ObservableProperty]
+    private int _itemsTraced;
+    [ObservableProperty]
+    private int _spanEvents;
+    [ObservableProperty]
+    private int _retries;
+    [ObservableProperty]
+    private int _errorSpans;
+    [ObservableProperty]
+    private string _moreSpansText = string.Empty;
+
+    public IReadOnlyList<string> ExportTargets { get; } = ["OTLP · localhost:4317", "Jaeger · http://localhost:14268", "Prometheus · :9090/metrics"];
     public override string PackageKey => "OpenTelemetry";
     public override string PackageLabel => "Rivulet.Diagnostics.OpenTelemetry";
     public override string ScreenTitle => "Trace how each item moves through Rivulet";
     public override string ScreenSubtitle => "Distributed Activity spans and Meter histograms exported over OTLP gRPC with per-item retry and fault tags.";
-    public override string InfoText => "WithOpenTelemetryTracing wraps each operator in a Rivulet.<Operation> Activity and creates Rivulet.<Operation>.Item child spans. Retry, circuit-breaker, and adaptive-concurrency events are recorded as Activity events and tags, while RivuletMetricsExporter bridges EventCounters to Meter instruments.";
 
-    [ObservableProperty] private string _operation = "FetchUrls";
-    [ObservableProperty] private string _exportTarget = "OTLP · localhost:4317";
-    [ObservableProperty] private bool _tracing = true;
-    [ObservableProperty] private bool _retryEvents = true;
-    [ObservableProperty] private bool _circuitEvents = true;
-    [ObservableProperty] private bool _adaptiveEvents = true;
-    [ObservableProperty] private int _items = 120;
-    [ObservableProperty] private int _concurrency = 8;
-    [ObservableProperty] private int _selectedTab;
-    [ObservableProperty] private double _traceDuration;
-    [ObservableProperty] private int _itemsTraced;
-    [ObservableProperty] private int _spanEvents;
-    [ObservableProperty] private int _retries;
-    [ObservableProperty] private int _errorSpans;
-    [ObservableProperty] private string _moreSpansText = string.Empty;
-
-    public IReadOnlyList<string> ExportTargets { get; } = ["OTLP · localhost:4317", "Jaeger · http://localhost:14268", "Prometheus · :9090/metrics"];
     public string ExportTargetShort => ExportTarget.StartsWith("OTLP", StringComparison.OrdinalIgnoreCase)
         ? "OTLP :4317"
         : ExportTarget.StartsWith("Jaeger", StringComparison.OrdinalIgnoreCase)
             ? "Jaeger :14268"
             : "Prometheus :9090";
+
     public string ActiveTraceMeta => TraceDuration > 0
         ? string.Format(CultureInfo.InvariantCulture, "Rivulet.{0}  {1:0.0} s · {2} spans", Operation, TraceDuration, ItemsTraced + (Tracing ? 1 : 0))
         : $"Rivulet.{Operation}  —";
+
     public string ItemsTracedText => ItemsTraced.ToString(CultureInfo.InvariantCulture);
+
     public string SpanEventsText => SpanEvents > 0
         ? $"{Retries} retries · {SpanEvents} state events"
-        : Retries > 0 ? $"{Retries} retries · 0 state events" : "—";
+        : Retries > 0
+            ? $"{Retries} retries · 0 state events"
+            : "—";
+
     public string ErrorSpansText => ErrorSpans.ToString(CultureInfo.InvariantCulture);
     public string ErrorSpanPercent => string.Format(CultureInfo.InvariantCulture, "{0:0.0}%", Items > 0 ? ErrorSpans * 100.0 / Items : 0);
     public string EventCountText => SpanEvents.ToString(CultureInfo.InvariantCulture);
     public string TraceName => $"Rivulet.{Operation}";
     public string WorkersCaption => $"{Concurrency} workers";
+
     public string RecentTraceMeta => !Tracing
         ? "Tracing disabled"
         : ItemsTraced > 0
             ? string.Format(CultureInfo.InvariantCulture, "{0} items · {1:0.0} s · {2} err", ItemsTraced, TraceDuration, ErrorSpans)
             : "No trace yet — press Run";
+
     public string MetricsStartedText => ItemsTraced.ToString(CultureInfo.InvariantCulture);
     public string MetricsCompletedText => Math.Max(0, ItemsTraced - ErrorSpans).ToString(CultureInfo.InvariantCulture);
     public string MetricsRetriesText => Retries.ToString(CultureInfo.InvariantCulture);
     public string MetricsFailuresText => ErrorSpans.ToString(CultureInfo.InvariantCulture);
     public string MetricsErrorRateText => string.Format(CultureInfo.InvariantCulture, "{0:0.000}", ItemsTraced > 0 ? ErrorSpans / (double)ItemsTraced : 0);
+
     public string InstrumentationBadge
     {
         get
@@ -109,6 +126,7 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
             return parts.Count == 0 ? "None" : string.Join(" + ", parts);
         }
     }
+
     public string ErrorSpanHint => ErrorSpans > 0 ? "non-transient" : "none";
     public bool HasTraces => RecentTraces.Count > 0;
     public bool HasNoTraces => RecentTraces.Count == 0;
@@ -142,13 +160,12 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
         }
     }
 
-    public OpenTelemetryViewModel() => OnReset();
+    internal OpenTelemetryViewModel() => OnReset();
 
     protected override void OnReset()
     {
         _tick = 0;
         _processed = 0;
-        _completedTraces.Clear();
         TraceDuration = 0;
         ItemsTraced = 0;
         SpanEvents = 0;
@@ -177,6 +194,7 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
             FinishRun();
             return;
         }
+
         _tick++;
         TraceDuration = _tick * 0.1;
         _processed = Math.Min(Items, _processed + Math.Max(1, Concurrency / 2));
@@ -184,10 +202,7 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
 
         if (Tracing && _processed >= Items / 4 && Retries == 0 && RetryEvents)
             Retries = 7;
-        if (Tracing && _processed >= Items / 4 && SpanEvents == 0)
-        {
-            SpanEvents = (CircuitEvents ? 2 : 0) + (AdaptiveEvents ? 3 : 0);
-        }
+        if (Tracing && _processed >= Items / 4 && SpanEvents == 0) SpanEvents = (CircuitEvents ? 2 : 0) + (AdaptiveEvents ? 3 : 0);
         if (ErrorSpans == 0 && _processed >= Items / 2)
             ErrorSpans = Tracing ? (int)Math.Max(1, Math.Round(Items * 0.025)) : 0;
 
@@ -201,7 +216,12 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
     private void UpdateSpans()
     {
         SpanRows.Clear();
-        if (!Tracing) { MoreSpansText = "Tracing is disabled — no spans recorded."; return; }
+        if (!Tracing)
+        {
+            MoreSpansText = "Tracing is disabled — no spans recorded.";
+            return;
+        }
+
         var rootWidth = 330 * Math.Min(1, TraceDuration / 1.8);
         SpanRows.Add(new OtelSpanRow
         {
@@ -209,7 +229,7 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
             IsRoot = true,
             Left = 0,
             Width = Math.Max(4, rootWidth),
-            StatusText = _processed >= Items ? "Ok" : "Running",
+            StatusText = _processed >= Items ? "Ok" : "Running"
         });
 
         SpanRows.Add(new OtelSpanRow { Name = $"  {TraceName}.Item #0", IsChild = true, Left = 4, Width = 32 });
@@ -222,8 +242,7 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
             IsWarn = Retries > 0,
             MarkerText = Retries > 0 ? "rivulet.retries=1" : string.Empty,
             HasMarker = Retries > 0,
-            MarkerLeft = 46 + 84,
-            MarkerWarn = true
+            MarkerLeft = 46 + 84
         });
         SpanRows.Add(new OtelSpanRow
         {
@@ -235,8 +254,7 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
             IsWarn = ErrorSpans == 0,
             MarkerText = ErrorSpans > 0 ? "Error · non-transient" : string.Empty,
             HasMarker = ErrorSpans > 0,
-            MarkerLeft = 68 + 92,
-            MarkerWarn = false
+            MarkerLeft = 68 + 92
         });
         SpanRows.Add(new OtelSpanRow { Name = $"  {TraceName}.Item #3", IsChild = true, Left = 104, Width = 58 });
         SpanRows.Add(new OtelSpanRow
@@ -245,7 +263,7 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
             IsChild = true,
             Left = 150,
             Width = 68,
-                        HasMarker = AdaptiveEvents && SpanEvents > 0,
+            HasMarker = AdaptiveEvents && SpanEvents > 0,
             MarkerLeft = 150 + 74,
             MarkerText = AdaptiveEvents && SpanEvents > 0 ? $"AIMD {Concurrency}→{Math.Max(1, Concurrency - 2)}" : string.Empty
         });
@@ -255,10 +273,9 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
             IsChild = true,
             Left = 200,
             Width = 58,
-                        HasMarker = CircuitEvents && SpanEvents > 0,
+            HasMarker = CircuitEvents && SpanEvents > 0,
             MarkerLeft = 200 + 64,
-            MarkerText = CircuitEvents && SpanEvents > 0 ? "CB HalfOpen" : string.Empty,
-            MarkerWarn = true
+            MarkerText = CircuitEvents && SpanEvents > 0 ? "CB HalfOpen" : string.Empty
         });
         SpanRows.Add(new OtelSpanRow { Name = $"  {TraceName}.Item #6", IsChild = true, Left = 246, Width = 54 });
 
@@ -303,8 +320,6 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
         RecentTraces.Clear();
         if (Tracing)
             RecentTraces.Add(new OtelTraceRow(TraceName, RecentTraceMeta, true));
-        foreach (var t in _completedTraces.TakeLast(4).Reverse())
-            RecentTraces.Add(new OtelTraceRow(t.Name, t.Meta, false));
         OnPropertyChanged(nameof(HasTraces));
         OnPropertyChanged(nameof(HasNoTraces));
     }
@@ -333,8 +348,17 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(WorkersCaption));
     }
 
+    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnConcurrencyChanged(int value) => NotifyComputed();
-    partial void OnOperationChanged(string value) { UpdateSpans(); UpdateDetails(); UpdateTraces(); NotifyComputed(); }
+
+    partial void OnOperationChanged(string value)
+    {
+        UpdateSpans();
+        UpdateDetails();
+        UpdateTraces();
+        NotifyComputed();
+    }
+
     partial void OnTraceDurationChanged(double value) => NotifyComputed();
     partial void OnItemsChanged(int value) => NotifyComputed();
     partial void OnItemsTracedChanged(int value) => NotifyComputed();
@@ -345,9 +369,29 @@ public partial class OpenTelemetryViewModel : DemoViewModelBase
     partial void OnCircuitEventsChanged(bool value) => NotifyComputed();
     partial void OnAdaptiveEventsChanged(bool value) => NotifyComputed();
     partial void OnExportTargetChanged(string value) => NotifyComputed();
-    partial void OnTracingChanged(bool value) { UpdateSpans(); UpdateDetails(); UpdateTraces(); NotifyComputed(); }
+
+    partial void OnTracingChanged(bool value)
+    {
+        UpdateSpans();
+        UpdateDetails();
+        UpdateTraces();
+        NotifyComputed();
+    }
+
+    // ReSharper restore UnusedParameterInPartialMethod
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunOpenTelemetryAsync(ct, new OpenTelemetryRunOptions(
-            Operation, ExportTarget, Tracing, RetryEvents, CircuitEvents, AdaptiveEvents, Items, Concurrency));
+        DemoExecutor.RunOpenTelemetryAsync(
+            ct,
+            new OpenTelemetryRunOptions(
+                Operation,
+                ExportTarget,
+                Tracing,
+                RetryEvents,
+                CircuitEvents,
+                AdaptiveEvents,
+                Items,
+                Concurrency
+            )
+        );
 }

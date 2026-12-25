@@ -81,7 +81,7 @@
                 </Grid>
               </Border>
               <!-- ChaosInjector -->
-              <Border Grid.Column="1" Classes="inset" Padding="12,10">
+              <Border Grid.Row="0" Grid.Column="1" Classes="inset" Padding="12,10">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="6">
                   <Grid ColumnDefinitions="*,Auto"><TextBlock Text="ChaosInjector" Classes="mono-sm warning semibold" /><Border Grid.Column="1" Classes="pill" Background="{DynamicResource WarningTintBrush}" Padding="7,2"><TextBlock Text="{Binding FailureRateBadge}" Classes="mono-xs warning" /></Border></Grid>
                   <Grid Grid.Row="1" ColumnDefinitions="*,*,*" VerticalAlignment="Center">
@@ -93,7 +93,7 @@
                 </Grid>
               </Border>
               <!-- ConcurrencyAsserter -->
-              <Border Grid.Row="1" Classes="inset" Padding="12,10">
+              <Border Grid.Row="1" Grid.Column="0" Classes="inset" Padding="12,10">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="6">
                   <Grid ColumnDefinitions="*,Auto"><TextBlock Text="ConcurrencyAsserter" Classes="mono-sm success semibold" /><TextBlock Grid.Column="1" Text="{Binding AssertionStateText}" Classes="mono-xs success" /></Grid>
                   <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
