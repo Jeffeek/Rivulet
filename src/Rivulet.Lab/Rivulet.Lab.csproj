@@ -8,6 +8,7 @@
     <IsPackable>false</IsPackable>
     <AssemblyName>Rivulet.Lab</AssemblyName>
     <RootNamespace>Rivulet.Lab</RootNamespace>
+    <ApplicationIcon>Assets/AppIcon.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
 
@@ -42,6 +43,7 @@
     <AvaloniaResource Include="../../assets/PackageVectors/_.svg"
                       Link="Assets/PackageVectors/Rivulet.Pipeline.svg" />
     <AvaloniaResource Include="Assets/Fonts/*.ttf" />
+    <AvaloniaResource Include="Assets/AppIcon.png" />
     <None Include="Assets/Fonts/*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Rivulet.Lab.Controls;
@@ -19,6 +20,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        using (var iconStream = AssetLoader.Open(new Uri("avares://Rivulet.Lab/Assets/AppIcon.png")))
+            Icon = new WindowIcon(iconStream);
         DataContext = _vm;
         ApplyDensity();
         ApplyMotion();
