@@ -69,6 +69,9 @@ public static class AsyncParallelLinq
                             if (!await channel.Writer.WaitToWriteAsync(token).ConfigureAwait(false)) break;
 
                             await channel.Writer.WriteAsync((i, item), token).ConfigureAwait(false);
+                            if (options.Metrics is not null)
+                                infrastructure.MetricsTracker.SetQueueDepth(channel.Reader.Count);
+
                             if (i++ % effectiveMaxWorkers != 0 || options.OnThrottleAsync is null) continue;
 
                             // ReSharper disable once AccessToDisposedClosure
@@ -88,6 +91,9 @@ public static class AsyncParallelLinq
                     {
                         await foreach (var (idx, item) in channel.Reader.ReadAllAsync(token).ConfigureAwait(false))
                         {
+                            if (options.Metrics is not null)
+                                infrastructure.MetricsTracker.SetQueueDepth(channel.Reader.Count);
+
                             await ExecuteWorkerLoopBodyAsync(
                                 item,
                                 idx,
@@ -210,6 +216,8 @@ public static class AsyncParallelLinq
                         {
                             token.ThrowIfCancellationRequested();
                             await input.Writer.WriteAsync((i++, item), token).ConfigureAwait(false);
+                            if (options.Metrics is not null)
+                                infrastructure.MetricsTracker.SetQueueDepth(input.Reader.Count);
                         }
                     }
                     finally
@@ -224,6 +232,9 @@ public static class AsyncParallelLinq
                     {
                         await foreach (var (idx, item) in input.Reader.ReadAllAsync(token).ConfigureAwait(false))
                         {
+                            if (options.Metrics is not null)
+                                infrastructure.MetricsTracker.SetQueueDepth(input.Reader.Count);
+
                             await ExecuteWorkerLoopBodyAsync(
                                     item,
                                     idx,
@@ -716,6 +727,9 @@ public static class AsyncParallelLinq
         var tokenBucket = options.RateLimit is not null
             ? new TokenBucket(options.RateLimit)
             : null;
+
+        if (tokenBucket is not null)
+            options.OnTokenBucketCreated?.Invoke(tokenBucket);
 
         var circuitBreaker = options.CircuitBreaker is not null
             ? new CircuitBreaker(options.CircuitBreaker)

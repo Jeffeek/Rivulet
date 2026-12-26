@@ -240,6 +240,11 @@ public sealed class ParallelOptionsRivulet
     public AdaptiveConcurrencyOptions? AdaptiveConcurrency { get; init; }
 
     /// <summary>
+    ///     Internal observer invoked when the token bucket for this options instance is created.
+    /// </summary>
+    internal Action<TokenBucket>? OnTokenBucketCreated { get; init; }
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="ParallelOptionsRivulet"/> class with default values.
     /// </summary>
     public ParallelOptionsRivulet() { }
@@ -281,5 +286,6 @@ public sealed class ParallelOptionsRivulet
         RateLimit = original.RateLimit is not null ? new RateLimitOptions(original.RateLimit) : null;
         CircuitBreaker = original.CircuitBreaker is not null ? new CircuitBreakerOptions(original.CircuitBreaker) : null;
         AdaptiveConcurrency = original.AdaptiveConcurrency is not null ? new AdaptiveConcurrencyOptions(original.AdaptiveConcurrency) : null;
+        OnTokenBucketCreated = original.OnTokenBucketCreated;
     }
 }

@@ -445,10 +445,9 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
             s.BufferCapacityAfter = BufferCapacity;
             if (!s.IsLast)
             {
-                var downstreamStarted = snapshots is not null && snapshots.TryGetValue(Stages[i + 1].Name, out var downstream)
-                    ? downstream.Started
+                var buffered = snapshots is not null && snapshots.TryGetValue(Stages[i + 1].Name, out var downstream)
+                    ? Math.Clamp(downstream.QueueDepth, 0, BufferCapacity)
                     : 0;
-                var buffered = Math.Clamp(outCount - downstreamStarted, 0, BufferCapacity);
                 s.BufferedAfter = buffered;
                 BufferRows.Add(new PipelineBufferRow($"{s.Name} → {Stages[i + 1].Name}", buffered, BufferCapacity));
             }

@@ -90,7 +90,7 @@ public sealed partial class DemoRunMonitor
             }
 
             result.Add(new DemoStageSnapshot(name, stage.Started, stage.Completed, failed, retries, stage.Active,
-                elapsedMs, throughput, utilization, avg, p95, itemsIn, itemsOut, stage.Concurrency));
+                elapsedMs, throughput, utilization, avg, p95, itemsIn, itemsOut, stage.Concurrency, stage.QueueDepth));
         }
 
         return result;
@@ -160,6 +160,7 @@ public sealed partial class DemoRunMonitor
         public int Retries;
         public int Active;
         public int Concurrency = 1;
+        public int QueueDepth;
         public long FirstStartTicks;
         public long LastActivityTicks;
         public double DurationSumMs;

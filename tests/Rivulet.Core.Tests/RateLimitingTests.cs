@@ -486,4 +486,79 @@ public sealed class RateLimitingTests
         bucket.GetAvailableTokens().ShouldBeLessThanOrEqualTo(100);
         bucket.GetAvailableTokens().ShouldBeGreaterThanOrEqualTo(0);
     }
+
+    [Fact]
+    public async Task SelectParallelAsync_WithRateLimit_InvokesOnTokenBucketCreated()
+    {
+        TokenBucket? createdBucket = null;
+        var invocationCount = 0;
+
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 2,
+            RateLimit = new() { TokensPerSecond = 1, BurstCapacity = 10 },
+            OnTokenBucketCreated = bucket =>
+            {
+                createdBucket = bucket;
+                Interlocked.Increment(ref invocationCount);
+            }
+        };
+
+        var results = await Enumerable.Range(1, 3).SelectParallelAsync(
+            static (x, _) => new ValueTask<int>(x * 2),
+            options,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(3);
+        invocationCount.ShouldBe(1);
+        createdBucket.ShouldNotBeNull();
+        createdBucket!.GetAvailableTokens().ShouldBeLessThan(10);
+    }
+
+    [Fact]
+    public async Task SelectParallelAsync_WithoutRateLimit_DoesNotInvokeOnTokenBucketCreated()
+    {
+        var invocationCount = 0;
+
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 2,
+            RateLimit = null,
+            OnTokenBucketCreated = _ => Interlocked.Increment(ref invocationCount)
+        };
+
+        var results = await Enumerable.Range(1, 3).SelectParallelAsync(
+            static (x, _) => new ValueTask<int>(x * 2),
+            options,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(3);
+        invocationCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ParallelOptionsRivulet_CopyConstructor_PreservesOnTokenBucketCreated()
+    {
+        TokenBucket? createdBucket = null;
+        Action<TokenBucket> callback = bucket => createdBucket = bucket;
+
+        var original = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            RateLimit = new() { TokensPerSecond = 100, BurstCapacity = 10 },
+            OnTokenBucketCreated = callback
+        };
+
+        var copy = new ParallelOptionsRivulet(original);
+
+        copy.OnTokenBucketCreated.ShouldBeSameAs(callback);
+
+        var results = await Enumerable.Range(1, 3).SelectParallelAsync(
+            static (x, _) => new ValueTask<int>(x * 2),
+            copy,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(3);
+        createdBucket.ShouldNotBeNull();
+    }
 }

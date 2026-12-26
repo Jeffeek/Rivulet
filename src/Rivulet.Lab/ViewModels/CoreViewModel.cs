@@ -344,12 +344,14 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
         Completed = Math.Min(Total, monitor.Completed + monitor.ErrorCount);
         Retries = monitor.Retries;
         ActiveWorkers = monitor.Active;
-        QueueDepth = Math.Max(0, Total - monitor.Started);
+        QueueDepth = Math.Clamp(monitor.InputQueueDepth, 0, ChannelCapacity);
         Backpressure = monitor.Throttles;
         Throughput = monitor.Throughput;
         P95 = (int)Math.Round(monitor.P95LatencyMs, MidpointRounding.AwayFromZero);
         TokenBucket = IsRateLimitOn
-            ? Math.Min(RateBurst, Math.Max(0, (int)Math.Round(RateTokensPerSecond - monitor.Throughput)))
+            ? monitor.TokenBucketTokens is { } availableTokens
+                ? Math.Clamp((int)Math.Round(availableTokens), 0, RateBurst)
+                : 0
             : 0;
 
         if (IsHooksEnabled)

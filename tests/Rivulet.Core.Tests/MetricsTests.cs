@@ -894,6 +894,76 @@ public sealed class MetricsTests
     }
 
     [Fact]
+    public async Task SelectParallelAsync_WithMetrics_ReportsActualInputQueueDepth()
+    {
+        var queueDepths = new ConcurrentQueue<int>();
+
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            ChannelCapacity = 4,
+            Metrics = new()
+            {
+                SampleInterval = TimeSpan.FromMilliseconds(10),
+                OnMetricsSample = snapshot =>
+                {
+                    queueDepths.Enqueue(snapshot.QueueDepth);
+                    return ValueTask.CompletedTask;
+                }
+            }
+        };
+
+        var results = await Enumerable.Range(1, 20).SelectParallelAsync(
+            static async (x, ct) =>
+            {
+                await Task.Delay(25, ct);
+                return x;
+            },
+            options,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(20);
+        queueDepths.ShouldContain(static depth => depth > 0 && depth <= 4);
+        queueDepths.Last().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task SelectParallelStreamAsync_WithMetrics_ReportsActualInputQueueDepth()
+    {
+        var queueDepths = new ConcurrentQueue<int>();
+
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            ChannelCapacity = 4,
+            Metrics = new()
+            {
+                SampleInterval = TimeSpan.FromMilliseconds(10),
+                OnMetricsSample = snapshot =>
+                {
+                    queueDepths.Enqueue(snapshot.QueueDepth);
+                    return ValueTask.CompletedTask;
+                }
+            }
+        };
+
+        var results = await Enumerable.Range(1, 20).ToAsyncEnumerable()
+            .SelectParallelStreamAsync(
+                static async (x, ct) =>
+                {
+                    await Task.Delay(25, ct);
+                    return x;
+                },
+                options,
+                TestContext.Current.CancellationToken)
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(20);
+        queueDepths.ShouldContain(static depth => depth > 0 && depth <= 4);
+        queueDepths.Last().ShouldBe(0);
+    }
+
+    [Fact]
     public async Task MetricsTracker_DoubleDispose_DoesNotThrow()
     {
         var options = new MetricsOptions

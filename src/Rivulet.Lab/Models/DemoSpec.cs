@@ -23,6 +23,7 @@ internal static class DemoSpec
     public const int PipelineStageDelayMs = 2;
     public const int PipelineFailEvery = 41;
     public const int PipelineRetryDelayMs = 10;
+    public const int PipelineQueueSampleMs = 50;
     public const int PipelineCircuitOpenSeconds = 5;
     public const string DefaultPipelineName = "ResilientPipeline";
 
@@ -60,10 +61,7 @@ internal static class DemoSpec
     public const int PostgreSqlTotalRows = 100_000;
     public const int MySqlTotalRows = 50_000;
     public const int SqlProviderBatchSize = 5000;
-    public const int ProviderBaseDelayMs = 4;
-    public const int ProviderOptionPenaltyMs = 1;
-    public const int ProviderMaxConcurrencyPenaltyMs = 4;
-    public const int ProviderMaxDelayMs = 20;
+    public const int ProviderSqliteRowsPerStatement = 500;
     public const int ProviderFailingBatchIndex = 1;
     public const int MySqlFileCount = 8;
 
@@ -99,9 +97,8 @@ internal static class DemoSpec
     public const int HostingShutdownTimeoutSeconds = 30;
     public const double HostingErrorRateThresholdPercent = 10;
     public const int HostingUnhealthyFailureThreshold = 10;
-    public const int HostingRunMs = 60;
+    public const int HostingProbeIntervalMs = 500;
     public const int HostingDrainTimeoutSeconds = 2;
-    public const int HostingItemCount = 60;
     public const int HostingItemDelayMs = 1;
     public const string DefaultHostingProfile = "HighThroughput";
     public const string DefaultHostingWorkerService = "ParallelWorkerService<DataItem, ProcessedItem>";

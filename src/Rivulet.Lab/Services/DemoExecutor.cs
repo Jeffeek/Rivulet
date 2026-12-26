@@ -11,6 +11,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -121,6 +122,7 @@ public static class DemoExecutor
             PerItemTimeout = TimeSpan.FromMilliseconds(DemoLimits.Clamp(o.PerItemTimeoutMs, DemoLimits.PerItemTimeoutMinMs, DemoLimits.PerItemTimeoutMaxMs)),
             ChannelCapacity = DemoLimits.Clamp(o.ChannelCapacity, DemoLimits.ChannelCapacityMin, DemoLimits.ChannelCapacityMax),
             OrderedOutput = o.OrderedOutput,
+            OnTokenBucketCreated = monitor.AttachTokenBucket,
             IsTransient = IsTransient,
             OnStartItemAsync = index =>
             {
@@ -294,7 +296,8 @@ public static class DemoExecutor
             {
                 monitor.PipelineCompleted(result);
                 return ValueTask.CompletedTask;
-            }
+            },
+            OnStageQueueDepthChanged = monitor.StageQueueDepth
         });
 
         var failedOnce = new ConcurrentDictionary<int, byte>();
@@ -310,6 +313,15 @@ public static class DemoExecutor
                 {
                     MaxDegreeOfParallelism = DemoLimits.Clamp(concurrency, DemoLimits.MinConcurrency, DemoLimits.CoreMaxConcurrency),
                     ChannelCapacity = DemoLimits.Clamp(o.BufferCapacity, DemoLimits.ChannelCapacityMin, DemoLimits.ChannelCapacityMax),
+                    Metrics = new MetricsOptions
+                    {
+                        SampleInterval = TimeSpan.FromMilliseconds(DemoSpec.PipelineQueueSampleMs),
+                        OnMetricsSample = snapshot =>
+                        {
+                            monitor.StageQueueDepth(stageName, snapshot.QueueDepth);
+                            return ValueTask.CompletedTask;
+                        }
+                    },
                     OnStartItemAsync = index =>
                     {
                         monitor.StageItemStarted(stageName, index);
@@ -1122,11 +1134,24 @@ public static class DemoExecutor
             default:
             {
                 var rows = Enumerable.Range(1, DemoSpec.SqlBulkRowCount).Select(static i => new { Id = 5000 + i, CustomerId = (i % 5) + 1, Total = i * 2.25 }).ToList();
+                var bulkSqlOptions = new SqlOptions
+                {
+                    CommandTimeout = sqlOptions.CommandTimeout,
+                    IsolationLevel = sqlOptions.IsolationLevel,
+                    AutoManageConnection = true,
+                    ParallelOptions = new ParallelOptionsRivulet(parallelOptions)
+                    {
+                        OnStartItemAsync = null,
+                        OnCompleteItemAsync = null,
+                        OnRetryAsync = null,
+                        OnErrorAsync = null
+                    }
+                };
                 var bulkOptions = new BulkOperationOptions
                 {
                     BatchSize = DemoSpec.SqlBulkBatchSize,
                     UseTransaction = o.UseTransaction,
-                    SqlOptions = sqlOptions,
+                    SqlOptions = bulkSqlOptions,
                     OnBatchStartAsync = (_, batchNumber) =>
                     {
                         monitor.ItemStarted(batchNumber);
@@ -1187,51 +1212,95 @@ public static class DemoExecutor
         var batchSize = DemoLimits.Clamp(o.BatchSize, DemoLimits.SqlBatchSizeMin, DemoLimits.SqlBatchSizeMax);
         var total = Math.Max(1, o.TotalRows);
         var batches = (int)Math.Ceiling(total / (double)batchSize);
-        // Exercise Rivulet.Core over the simulated batch plan; keep the runtime bounded.
-        var work = Math.Min(batches, 64);
-        _ = await Enumerable.Range(0, work).SelectParallelAsync(async (i, token) =>
-            {
-                var delayMs = DemoSpec.ProviderBaseDelayMs;
-                switch (provider)
-                {
-                    case "PostgreSql":
-                    {
-                        if (o.Header) delayMs += DemoSpec.ProviderOptionPenaltyMs;
-                        if (o.Quote != "\"" || o.Delimiter != ",") delayMs += DemoSpec.ProviderOptionPenaltyMs;
-                        if (!string.Equals(TableSpec.LeafName(o.Table), TableSpec.DefaultTableName, StringComparison.OrdinalIgnoreCase))
-                            delayMs += DemoSpec.ProviderOptionPenaltyMs;
-                        break;
-                    }
-                    case "MySql":
-                    {
-                        if (o.Delimiter != ",") delayMs += DemoSpec.ProviderOptionPenaltyMs;
-                        if (o.LineTerminator is not ("\n" or "\\n")) delayMs += DemoSpec.ProviderOptionPenaltyMs;
-                        if (!string.Equals(TableSpec.LeafName(o.Table), TableSpec.DefaultTableName, StringComparison.OrdinalIgnoreCase))
-                            delayMs += DemoSpec.ProviderOptionPenaltyMs;
-                        break;
-                    }
-                    default:
-                    {
-                        if (o.CheckConstraints) delayMs += DemoSpec.ProviderOptionPenaltyMs;
-                        if (o.KeepIdentity) delayMs += DemoSpec.ProviderOptionPenaltyMs;
-                        if (o.TimeoutSeconds < 10) delayMs += DemoSpec.ProviderOptionPenaltyMs * 2;
-                        break;
-                    }
-                }
+        var dbName = $"rivulet-lab-{provider.ToLowerInvariant()}-{Guid.NewGuid():N}";
+        var connectionString = $"Data Source=file:{dbName}?mode=memory&cache=shared";
 
-                delayMs = Math.Clamp(delayMs + Math.Min(DemoSpec.ProviderMaxConcurrencyPenaltyMs, o.Concurrency / 8),
-                    1, DemoSpec.ProviderMaxDelayMs);
-                await Task.Delay(delayMs, token).ConfigureAwait(false);
-                if (provider == "SqlServer" && o.SourceType == "IDataReader" && i == DemoSpec.ProviderFailingBatchIndex)
+#pragma warning disable CA2007
+        await using var keeper = new SqliteConnection(connectionString);
+#pragma warning restore CA2007
+        await keeper.OpenAsync(ct).ConfigureAwait(false);
+
+        var (_, columns) = TableSpec.Parse(o.Table);
+        var tableName = TableSpec.LeafName(o.Table);
+        var idColumnIndex = columns.FindIndex(static c => c.Equals("id", StringComparison.OrdinalIgnoreCase));
+        var omitIdentity = provider == "SqlServer" && !o.KeepIdentity && idColumnIndex >= 0 && columns.Count > 1;
+        var insertColumns = columns
+            .Where((_, index) => !omitIdentity || index != idColumnIndex)
+            .ToList();
+        var columnDefinitions = string.Join(", ", columns.Select((column, index) =>
+            index == idColumnIndex
+                ? $"{QuoteSqlIdentifier(column)} INTEGER PRIMARY KEY{(omitIdentity ? " AUTOINCREMENT" : "")}"
+                : $"{QuoteSqlIdentifier(column)} TEXT{(provider == "SqlServer" && o.CheckConstraints ? " NOT NULL" : "")}"));
+
+#pragma warning disable CA2007
+        await using (var setup = keeper.CreateCommand())
+#pragma warning restore CA2007
+        {
+            setup.CommandText = $"CREATE TABLE {QuoteSqlIdentifier(tableName)} ({columnDefinitions})";
+            await setup.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        // SQLite allows only one writer at a time; serialize batch transactions instead of racing for the lock.
+        using var writeGate = new SemaphoreSlim(1, 1);
+        await Enumerable.Range(0, batches).SelectParallelAsync(async (batchIndex, token) =>
+            {
+                if (provider == "SqlServer" && o.SourceType == "IDataReader" && batchIndex == DemoSpec.ProviderFailingBatchIndex)
                     throw new IOException("Malformed row in IDataReader stream");
 
-                return batchSize;
+                var batchRows = Math.Min(batchSize, total - (batchIndex * batchSize));
+                if (batchRows <= 0)
+                    return 0;
+
+                await writeGate.WaitAsync(token).ConfigureAwait(false);
+                try
+                {
+                    using var connection = new SqliteConnection(connectionString);
+                    await connection.OpenAsync(token).ConfigureAwait(false);
+                    using var transaction = connection.BeginTransaction();
+
+                    var affected = 0;
+                    for (var offset = 0; offset < batchRows; offset += DemoSpec.ProviderSqliteRowsPerStatement)
+                    {
+                        var count = Math.Min(DemoSpec.ProviderSqliteRowsPerStatement, batchRows - offset);
+                        var sql = new StringBuilder();
+                        sql.Append("INSERT INTO ").Append(QuoteSqlIdentifier(tableName)).Append(" (")
+                            .Append(string.Join(", ", insertColumns.Select(QuoteSqlIdentifier))).Append(") VALUES ");
+                        for (var row = 0; row < count; row++)
+                        {
+                            if (row > 0) sql.Append(',');
+                            var rowNumber = ((long)batchIndex * batchSize) + offset + row + 1;
+                            sql.Append('(');
+                            for (var columnIndex = 0; columnIndex < insertColumns.Count; columnIndex++)
+                            {
+                                if (columnIndex > 0) sql.Append(',');
+                                sql.Append(ProviderSqlValue(insertColumns[columnIndex], rowNumber));
+                            }
+
+                            sql.Append(')');
+                        }
+
+                        using var command = connection.CreateCommand();
+                        command.Transaction = transaction;
+                        command.CommandText = sql.ToString();
+                        command.CommandTimeout = DemoLimits.Clamp(o.TimeoutSeconds, DemoLimits.CommandTimeoutMinSeconds, DemoLimits.CommandTimeoutMaxSeconds);
+                        affected += await command.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+                    }
+
+                    transaction.Commit();
+                    monitor.AddRowsMaterialized(affected);
+                    return affected;
+                }
+                finally
+                {
+                    writeGate.Release();
+                }
             },
             new ParallelOptionsRivulet
             {
                 MaxDegreeOfParallelism = DemoLimits.Clamp(o.Concurrency, DemoLimits.MinConcurrency, DemoLimits.ArrayConcurrencyMax),
                 ErrorMode = o.ErrorMode,
                 IsTransient = static _ => false,
+                OnTokenBucketCreated = monitor.AttachTokenBucket,
                 OnStartItemAsync = index =>
                 {
                     monitor.ItemStarted(index);
@@ -1240,7 +1309,6 @@ public static class DemoExecutor
                 OnCompleteItemAsync = index =>
                 {
                     monitor.ItemCompleted(index);
-                    monitor.AddRowsMaterialized(Math.Min(batchSize, total - ((long)index * batchSize)));
                     return ValueTask.CompletedTask;
                 },
                 OnRetryAsync = (index, attempt, ex) =>
@@ -1256,6 +1324,26 @@ public static class DemoExecutor
             },
             ct).ConfigureAwait(false);
     }
+
+    private static string QuoteSqlIdentifier(string identifier) =>
+        '"' + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + '"';
+
+    private static string ProviderSqlValue(string column, long rowNumber)
+    {
+        if (column.Equals("id", StringComparison.OrdinalIgnoreCase))
+            return rowNumber.ToString(CultureInfo.InvariantCulture);
+
+        if (column.Contains("email", StringComparison.OrdinalIgnoreCase))
+            return QuoteSqlString($"user{rowNumber.ToString(CultureInfo.InvariantCulture)}@example.com");
+
+        if (column.Contains("name", StringComparison.OrdinalIgnoreCase))
+            return QuoteSqlString($"User {rowNumber.ToString(CultureInfo.InvariantCulture)}");
+
+        return QuoteSqlString($"{column}-{rowNumber.ToString(CultureInfo.InvariantCulture)}");
+    }
+
+    private static string QuoteSqlString(string value) =>
+        '\'' + value.Replace("'", "''", StringComparison.Ordinal) + '\'';
 
     // ── Polly ────────────────────────────────────────────────────────────────
 
@@ -1609,6 +1697,7 @@ public static class DemoExecutor
         var configuration = configBuilder.Build();
 
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddRivulet(profile, configuration);
         services.AddSingleton<PrometheusExporter>();
         services.AddSingleton(new RivuletHealthCheckOptions
@@ -1621,35 +1710,70 @@ public static class DemoExecutor
         await using var provider = services.BuildServiceProvider();
 #pragma warning restore CA2007
 
+        // Resolve the exporter before the worker starts so EventCounters are enabled while the host runs.
+        _ = provider.GetRequiredService<PrometheusExporter>();
+
         var options = provider.GetRequiredService<IOptionsMonitor<ParallelOptionsRivulet>>().Get(profile);
+        if (options.RateLimit is null)
+        {
+            var profileValues = HostingProfiles.For(o.Profile);
+            options = new ParallelOptionsRivulet(options)
+            {
+                RateLimit = new RateLimitOptions
+                {
+                    TokensPerSecond = profileValues.TokensPerSecond,
+                    BurstCapacity = profileValues.BurstCapacity
+                }
+            };
+        }
+
         ILogger logger = NullLogger.Instance;
 
-        Task workerTask;
-        if (o.WorkerService.StartsWith(nameof(ParallelBackgroundService<>), StringComparison.OrdinalIgnoreCase))
+        using BackgroundService worker = o.WorkerService.StartsWith(nameof(ParallelBackgroundService<>), StringComparison.OrdinalIgnoreCase)
+            ? new DemoBackgroundService(logger, options, monitor)
+            : new DemoWorkerService(logger, options, monitor);
+
+        await worker.StartAsync(ct).ConfigureAwait(false);
+        var workerTask = worker.ExecuteTask ?? Task.CompletedTask;
+        var healthChecks = provider.GetRequiredService<HealthCheckService>();
+
+        try
         {
-            var worker = new DemoBackgroundService(logger, options, monitor);
-            await worker.StartAsync(ct).ConfigureAwait(false);
-            workerTask = worker.ExecuteTask ?? Task.CompletedTask;
-            await Task.Delay(DemoSpec.HostingRunMs, ct).ConfigureAwait(false);
-            await worker.StopAsync(ct).ConfigureAwait(false);
+            while (!ct.IsCancellationRequested && !workerTask.IsCompleted)
+            {
+                await Task.Delay(DemoSpec.HostingProbeIntervalMs, ct).ConfigureAwait(false);
+                await ProbeAsync().ConfigureAwait(false);
+            }
         }
-        else
+        catch (OperationCanceledException)
         {
-            var worker = new DemoWorkerService(logger, options, monitor);
-            await worker.StartAsync(ct).ConfigureAwait(false);
-            workerTask = worker.ExecuteTask ?? Task.CompletedTask;
-            await Task.Delay(DemoSpec.HostingRunMs, ct).ConfigureAwait(false);
-            await worker.StopAsync(ct).ConfigureAwait(false);
+            // Stop was requested; drain the worker below.
         }
 
-        try { await workerTask.WaitAsync(TimeSpan.FromSeconds(DemoSpec.HostingDrainTimeoutSeconds), ct).ConfigureAwait(false); }
-        catch (TimeoutException) { }
+        try
+        {
+            await worker.StopAsync(CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(DemoSpec.HostingDrainTimeoutSeconds))
+                .ConfigureAwait(false);
+            await workerTask.WaitAsync(TimeSpan.FromSeconds(DemoSpec.HostingDrainTimeoutSeconds)).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is TimeoutException or OperationCanceledException
+                                   || (ct.IsCancellationRequested && ex is AggregateException aggregate
+                                       && aggregate.Flatten().InnerExceptions.All(static inner => inner is OperationCanceledException)))
+        {
+            // Drain completed via cancellation or exceeded its timeout.
+        }
 
-        // Exercise the real registered health-check path.
-        var health = await provider.GetRequiredService<HealthCheckService>().CheckHealthAsync(ct).ConfigureAwait(false);
-        var description = string.Join("; ",
-            health.Entries.Select(static entry => $"{entry.Key}: {entry.Value.Description ?? entry.Value.Status.ToString()}"));
-        monitor.HostingHealth(health.Status.ToString(), description);
+        await ProbeAsync().ConfigureAwait(false);
+        return;
+
+        async Task ProbeAsync()
+        {
+            var health = await healthChecks.CheckHealthAsync(CancellationToken.None).ConfigureAwait(false);
+            var description = string.Join("; ",
+                health.Entries.Select(static entry => $"{entry.Key}: {entry.Value.Description ?? entry.Value.Status.ToString()}"));
+            monitor.HostingHealth(health.Status.ToString(), description);
+        }
     }
 
     private sealed class DemoWorkerService(ILogger logger, ParallelOptionsRivulet options, DemoRunMonitor monitor)
@@ -1658,8 +1782,9 @@ public static class DemoExecutor
         protected override async IAsyncEnumerable<int> GetSourceItems(
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            for (var i = 1; i <= DemoSpec.HostingItemCount; i++)
+            for (var i = 1; ; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 monitor.HostingSourceProduced(i);
                 yield return i;
                 await Task.Yield();
@@ -1692,8 +1817,9 @@ public static class DemoExecutor
         protected override async IAsyncEnumerable<int> GetItemsAsync(
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            for (var i = 1; i <= DemoSpec.HostingItemCount; i++)
+            for (var i = 1; ; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 monitor.HostingSourceProduced(i);
                 yield return i;
                 await Task.Yield();

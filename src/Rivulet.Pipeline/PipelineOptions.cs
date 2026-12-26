@@ -40,6 +40,11 @@ public sealed class PipelineOptions
     public Func<string, int, ValueTask>? OnStageStartAsync { get; init; }
 
     /// <summary>
+    ///     Internal observer invoked when a stage's internal buffer depth changes.
+    /// </summary>
+    internal Action<string, int>? OnStageQueueDepthChanged { get; init; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="PipelineOptions"/> class with default values.
     /// </summary>
     public PipelineOptions() { }
@@ -58,5 +63,6 @@ public sealed class PipelineOptions
         OnPipelineStartAsync = original.OnPipelineStartAsync;
         OnPipelineCompleteAsync = original.OnPipelineCompleteAsync;
         OnStageStartAsync = original.OnStageStartAsync;
+        OnStageQueueDepthChanged = original.OnStageQueueDepthChanged;
     }
 }

@@ -21,6 +21,8 @@ public sealed partial class DemoRunMonitor
             {
                 state.StartTicks = now;
                 state.Retrying = false;
+                state.Finished = false;
+                state.Failed = false;
             }
 
             _started++;
@@ -171,6 +173,16 @@ public sealed partial class DemoRunMonitor
             _errorsCount = Math.Max(_errorsCount, (int)Math.Min(int.MaxValue, snapshot.TotalFailures));
             _throttles = Math.Max(_throttles, (int)Math.Min(int.MaxValue, snapshot.ThrottleEvents));
             _drains = Math.Max(_drains, (int)Math.Min(int.MaxValue, snapshot.DrainEvents));
+            _inputQueueDepth = Math.Max(0, snapshot.QueueDepth);
+        }
+    }
+
+    public void StageQueueDepth(string name, int depth)
+    {
+        lock (_gate)
+        {
+            var stage = GetStageLocked(name);
+            stage.QueueDepth = Math.Max(0, depth);
         }
     }
 
@@ -202,6 +214,8 @@ public sealed partial class DemoRunMonitor
             {
                 item.StartTicks = now;
                 item.Retrying = false;
+                item.Finished = false;
+                item.Failed = false;
             }
         }
     }

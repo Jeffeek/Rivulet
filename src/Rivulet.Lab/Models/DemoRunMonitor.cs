@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Rivulet.Core.Resilience;
 using Rivulet.Pipeline.Results;
 
 namespace Rivulet.Lab.Models;
@@ -33,7 +34,8 @@ public sealed record DemoStageSnapshot(
     double P95Ms,
     long ItemsIn,
     long ItemsOut,
-    int Concurrency
+    int Concurrency,
+    int QueueDepth
 );
 
 public sealed record DemoStageErrorSnapshot(string Stage, int Index, int Attempt, string ExceptionType, string Message, DateTime Timestamp);
@@ -129,6 +131,8 @@ public sealed partial class DemoRunMonitor
 
     private string _circuitState = "Closed";
     private int? _adaptiveConcurrency;
+    private TokenBucket? _tokenBucket;
+    private int _inputQueueDepth;
 
     public TimeSpan Elapsed
     {
@@ -186,6 +190,22 @@ public sealed partial class DemoRunMonitor
     public int PollyActiveAttempts => Snapshot(() => _pollyActiveAttempts);
     public string CircuitState => Snapshot(() => _circuitState);
     public int? AdaptiveConcurrency => Snapshot(() => _adaptiveConcurrency);
+    public int InputQueueDepth => Snapshot(() => _inputQueueDepth);
+
+    public double? TokenBucketTokens
+    {
+        get
+        {
+            TokenBucket? bucket;
+            lock (_gate) bucket = _tokenBucket;
+            return bucket?.GetAvailableTokens();
+        }
+    }
+
+    internal void AttachTokenBucket(TokenBucket bucket)
+    {
+        lock (_gate) _tokenBucket = bucket;
+    }
 
     public IReadOnlyList<DemoEventSnapshot> Events
     {
