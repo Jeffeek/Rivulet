@@ -137,16 +137,17 @@ public sealed class MetricsTests
     [Fact]
     public async Task SelectParallelAsync_WithMetrics_TracksThrottleEvents()
     {
-        var source = Enumerable.Range(1, 100);
+        var source = Enumerable.Range(1, 30);
         MetricsSnapshot? capturedSnapshot = null;
         var throttleCount = 0;
 
         var options = new ParallelOptionsRivulet
         {
-            MaxDegreeOfParallelism = 4,
+            MaxDegreeOfParallelism = 1,
+            ChannelCapacity = 1,
             OnThrottleAsync = _ =>
             {
-                throttleCount++;
+                Interlocked.Increment(ref throttleCount);
                 return ValueTask.CompletedTask;
             },
             Metrics = new()
@@ -163,17 +164,49 @@ public sealed class MetricsTests
         var results = await source.SelectParallelAsync(
             static async (x, ct) =>
             {
-                await Task.Delay(1, ct);
+                await Task.Delay(5, ct);
                 return x * 2;
             },
             options,
             cancellationToken: TestContext.Current.CancellationToken);
 
-        await Task.Delay(100, TestContext.Current.CancellationToken);
-
-        results.Count.ShouldBe(100);
+        results.Count.ShouldBe(30);
+        throttleCount.ShouldBeGreaterThan(0);
         capturedSnapshot.ShouldNotBeNull();
         capturedSnapshot!.ThrottleEvents.ShouldBe(throttleCount);
+    }
+
+    [Fact]
+    public async Task SelectParallelAsync_WithMetrics_TracksDrainEvents()
+    {
+        MetricsSnapshot? capturedSnapshot = null;
+
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 2,
+            Metrics = new()
+            {
+                SampleInterval = TimeSpan.FromMilliseconds(20),
+                OnMetricsSample = snapshot =>
+                {
+                    capturedSnapshot = snapshot;
+                    return ValueTask.CompletedTask;
+                }
+            }
+        };
+
+        var results = await Enumerable.Range(1, 20).SelectParallelAsync(
+            static async (x, ct) =>
+            {
+                await Task.Delay(2, ct);
+                return x * 2;
+            },
+            options,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(20);
+        capturedSnapshot.ShouldNotBeNull();
+        capturedSnapshot!.DrainEvents.ShouldBe(1);
     }
 
     [Fact]
@@ -891,6 +924,76 @@ public sealed class MetricsTests
 
         capturedSnapshot.ShouldNotBeNull();
         capturedSnapshot!.QueueDepth.ShouldBe(42);
+    }
+
+    [Fact]
+    public async Task SelectParallelAsync_WithMetrics_ReportsActualInputQueueDepth()
+    {
+        var queueDepths = new ConcurrentQueue<int>();
+
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            ChannelCapacity = 4,
+            Metrics = new()
+            {
+                SampleInterval = TimeSpan.FromMilliseconds(10),
+                OnMetricsSample = snapshot =>
+                {
+                    queueDepths.Enqueue(snapshot.QueueDepth);
+                    return ValueTask.CompletedTask;
+                }
+            }
+        };
+
+        var results = await Enumerable.Range(1, 20).SelectParallelAsync(
+            static async (x, ct) =>
+            {
+                await Task.Delay(25, ct);
+                return x;
+            },
+            options,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(20);
+        queueDepths.ShouldContain(static depth => depth > 0 && depth <= 4);
+        queueDepths.Last().ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task SelectParallelStreamAsync_WithMetrics_ReportsActualInputQueueDepth()
+    {
+        var queueDepths = new ConcurrentQueue<int>();
+
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            ChannelCapacity = 4,
+            Metrics = new()
+            {
+                SampleInterval = TimeSpan.FromMilliseconds(10),
+                OnMetricsSample = snapshot =>
+                {
+                    queueDepths.Enqueue(snapshot.QueueDepth);
+                    return ValueTask.CompletedTask;
+                }
+            }
+        };
+
+        var results = await Enumerable.Range(1, 20).ToAsyncEnumerable()
+            .SelectParallelStreamAsync(
+                static async (x, ct) =>
+                {
+                    await Task.Delay(25, ct);
+                    return x;
+                },
+                options,
+                TestContext.Current.CancellationToken)
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(20);
+        queueDepths.ShouldContain(static depth => depth > 0 && depth <= 4);
+        queueDepths.Last().ShouldBe(0);
     }
 
     [Fact]

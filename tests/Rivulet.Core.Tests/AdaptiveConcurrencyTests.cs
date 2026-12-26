@@ -127,6 +127,33 @@ public sealed class AdaptiveConcurrencyTests
     }
 
     [Fact]
+    public async Task AdaptiveConcurrency_TargetLatency_UsesMedianSoSingleOutlierDoesNotDecrease()
+    {
+        await using var controller = new AdaptiveConcurrencyController(new()
+        {
+            MinConcurrency = 1,
+            MaxConcurrency = 8,
+            InitialConcurrency = 4,
+            TargetLatency = TimeSpan.FromMilliseconds(10),
+            MinSuccessRate = 0.5
+        });
+
+        // One slow outlier (median 1ms; average would be ~250ms)
+        await controller.AcquireAsync(TestContext.Current.CancellationToken);
+        controller.Release(TimeSpan.FromMilliseconds(1000), true);
+
+        for (var i = 0; i < 3; i++)
+        {
+            await controller.AcquireAsync(TestContext.Current.CancellationToken);
+            controller.Release(TimeSpan.FromMilliseconds(1), true);
+        }
+
+        controller.SampleAndAdjust();
+
+        controller.CurrentConcurrency.ShouldBe(5);
+    }
+
+    [Fact]
     public async Task AdaptiveConcurrency_DecreasesOnHighLatency()
     {
         var source = Enumerable.Range(1, 100);

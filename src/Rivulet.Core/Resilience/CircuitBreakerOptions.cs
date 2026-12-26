@@ -7,7 +7,9 @@ namespace Rivulet.Core.Resilience;
 public sealed class CircuitBreakerOptions
 {
     /// <summary>
-    ///     Number of consecutive failures required to open the circuit.
+    ///     Number of failures required to open the circuit.
+    ///     Without <see cref="SamplingDuration" />, this is the number of consecutive failures.
+    ///     With <see cref="SamplingDuration" />, this is the number of failures within the sliding time window.
     ///     Default: 5
     /// </summary>
     public int FailureThreshold { get; init; } = 5;
@@ -25,8 +27,8 @@ public sealed class CircuitBreakerOptions
     public TimeSpan OpenTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    ///     Optional time window for tracking failures. When set, failures outside this window are ignored.
-    ///     This enables percentage-based thresholds over a sliding time window.
+    ///     Optional sliding time window for tracking failures. When set, failures outside this window are ignored
+    ///     and the circuit opens when the number of failures within the window reaches <see cref="FailureThreshold" />.
     ///     Default: null (disabled, uses consecutive failures)
     /// </summary>
     public TimeSpan? SamplingDuration { get; init; }

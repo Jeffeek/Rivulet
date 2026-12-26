@@ -1,0 +1,199 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
+             xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
+             x:Class="Rivulet.Lab.Views.OpenTelemetryView"
+             x:DataType="vm:OpenTelemetryViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.span-ok"><Setter Property="Background" Value="{DynamicResource SecondaryBrush}" /></Style>
+    <Style Selector="Border.span-warn"><Setter Property="Background" Value="{DynamicResource WarningBrush}" /></Style>
+    <Style Selector="Border.span-error"><Setter Property="Background" Value="{DynamicResource ErrorBrush}" /></Style>
+    <Style Selector="Border.span-neutral"><Setter Property="Background" Value="{DynamicResource NeutralBrush}" /></Style>
+    <Style Selector="TextBlock.status-ok"><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" /></Style>
+    <Style Selector="TextBlock.status-warn"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+    <Style Selector="TextBlock.status-error"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></Style>
+    <Style Selector="Border.span-marker"><Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Background" Value="{DynamicResource SurfaceBrush}" /></Style>
+    <Style Selector="Border.span-marker-error"><Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="Background" Value="{DynamicResource SurfaceBrush}" /></Style>
+  </UserControl.Styles>
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <views:WorkbenchHeader />
+
+    <Border Grid.Row="1" Classes="card" Height="84">
+      <Grid ColumnDefinitions="1.45*,*,1.15*,*">
+        <StackPanel Margin="14,10" Spacing="3">
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Active trace" Classes="muted" /><TextBlock Grid.Column="1" Text="{Binding ExportTargetShort}" Classes="mono-xs cyan" /></Grid>
+          <TextBlock Text="{Binding ActiveTraceMeta}" Classes="mono-sm semibold" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <Border Grid.Column="1" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="1" Margin="14,10" Spacing="3">
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Items traced" Classes="muted" /><TextBlock Grid.Column="1" Text="{Binding WorkersCaption}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding ItemsTracedText}" Classes="value" />
+            <TextBlock Text="child spans" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="2" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="2" Margin="14,10" Spacing="3">
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Span events" Classes="muted" /><TextBlock Grid.Column="1" Text="{Binding InstrumentationBadge}" Classes="mono-xs warning" /></Grid>
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding Retries}" Classes="value warning" />
+            <TextBlock Text="{Binding SpanEventsText}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="3" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="3" Margin="14,10" Spacing="3">
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Error spans" Classes="muted" /><TextBlock Grid.Column="1" Text="{Binding ErrorSpanHint}" Classes="mono-xs error" /></Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding ErrorSpans}" Classes="value error" />
+            <TextBlock Text="{Binding ErrorSpanPercent}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="300,*" ColumnSpacing="16">
+      <!-- Config -->
+      <Border Classes="card config" IsEnabled="{Binding IsStopped}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="16,14" Spacing="10">
+            <StackPanel Spacing="5">
+              <TextBlock Text="Operation" Classes="medium" FontSize="12" />
+              <TextBox Text="{Binding Operation, Mode=TwoWay}" Classes="mono" />
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <TextBlock Text="Export target" Classes="medium" FontSize="12" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <ComboBox ItemsSource="{Binding ExportTargets}" SelectedItem="{Binding ExportTarget, Mode=TwoWay}" />
+                <Ellipse Grid.Column="1" Classes="dot" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+              </Grid>
+            </StackPanel>
+            <Border Classes="hsep" />
+            <TextBlock Text="Instrumentation" Classes="section" />
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Distributed tracing" FontWeight="Medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding Tracing, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Retry events" FontWeight="Medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding RetryEvents, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Circuit-breaker events" FontWeight="Medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding CircuitEvents, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Adaptive concurrency" FontWeight="Medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding AdaptiveEvents, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+            </StackPanel>
+            <Border Classes="hsep" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <StackPanel Spacing="4"><TextBlock Text="Items" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Items, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.OtelItemsMin}" Maximum="{x:Static models:DemoLimits.OtelItemsMax}" Increment="10" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.OtelConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="14">
+        <!-- Waterfall -->
+        <Border Classes="card" Padding="0">
+          <Grid ColumnDefinitions="220,*">
+            <!-- Recent traces -->
+            <StackPanel Margin="14,12" Spacing="8">
+              <TextBlock Text="Recent traces" Classes="muted" FontSize="11" />
+              <TextBlock Text="No trace yet — press Run" Classes="muted" FontSize="11" IsVisible="{Binding HasNoTraces}" />
+              <ItemsControl ItemsSource="{Binding RecentTraces}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:OtelTraceRow">
+                    <Border Classes="inset" Classes.indigo-box="{Binding IsSelected}" Padding="8,7" Margin="0,0,0,6">
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding Name}" Classes="mono-sm semibold" />
+                        <TextBlock Text="{Binding Meta}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+            <Border Grid.Column="0" Classes="vsep" HorizontalAlignment="Right" />
+
+            <!-- Waterfall -->
+            <Grid Grid.Column="1" Margin="14,12">
+              <Grid RowDefinitions="Auto,*,Auto">
+                <Grid ColumnDefinitions="210,380">
+                  <TextBlock Text="Span" Classes="muted" FontSize="11" />
+                  <Grid Grid.Column="1" ColumnDefinitions="Auto,*,*,*,*,Auto" Margin="4,0,0,0">
+                    <TextBlock Text="0 ms" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Grid.Column="1" Text="{Binding AxisLabel1}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding AxisLabel2}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Text="{Binding AxisLabel3}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Text="{Binding AxisLabelEnd}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                  </Grid>
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                  <StackPanel Spacing="2">
+                    <ItemsControl ItemsSource="{Binding SpanRows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:OtelSpanRow">
+                          <Grid ColumnDefinitions="210,380" Height="26">
+                            <TextBlock Text="{Binding Name}" Classes="mono-xs" Classes.semibold="{Binding IsRootRow}" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <Canvas Grid.Column="1" Width="380" Height="24" Margin="4,0,0,0">
+                              <Border Canvas.Left="{Binding Left}" Canvas.Top="{Binding Top}" Width="{Binding Width}" Height="8" CornerRadius="3" Classes="span-ok" Classes.span-warn="{Binding IsWarn}" Classes.span-error="{Binding IsError}" />
+                              <TextBlock Canvas.Left="{Binding StatusLeft}" Canvas.Top="3" Text="{Binding StatusText}" Classes="mono-xs status-ok" Classes.status-warn="{Binding IsStatusWarn}" Classes.status-error="{Binding IsStatusError}" />
+                              <Border Canvas.Left="{Binding MarkerLeft}" Canvas.Top="8" Width="6" Height="6" Classes="span-marker" Classes.span-marker-error="{Binding IsStatusError}" IsVisible="{Binding HasMarker}" RenderTransform="rotate(45deg)" />
+                              <TextBlock Canvas.Left="{Binding MarkerTextLeft}" Canvas.Top="3" Text="{Binding MarkerText}" Classes="mono-xs warning" IsVisible="{Binding HasMarker}" />
+                            </Canvas>
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding MoreSpansText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,6,0,0" />
+                  </StackPanel>
+                </ScrollViewer>
+              </Grid>
+            </Grid>
+          </Grid>
+        </Border>
+
+        <!-- Details -->
+        <Border Grid.Row="1" Classes="card" Height="208">
+          <TabControl Classes="details" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
+            <TabItem Header="Span details">
+              <Grid ColumnDefinitions="*,*" Margin="14,8,14,8" ColumnSpacing="20">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{Binding SelectedSpanTitle}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <ItemsControl ItemsSource="{Binding SpanTags}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:OtelTagRow">
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,3,0,0">
+                          <TextBlock Text="{Binding Key}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="mono-sm" Classes.error="{Binding IsError}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <Border Grid.Column="1" Classes="vsep" HorizontalAlignment="Left" Margin="-10,0,0,0" />
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding SpanEventsList}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,2" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </TabItem>
+            <TabItem Header="Metrics bridge">
+              <StackPanel Margin="14,8" Spacing="2">
+                <Grid ColumnDefinitions="240,*" Margin="0,2"><TextBlock Text="rivulet.items.started" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="{Binding MetricsStartedText}" Classes="mono-sm semibold" /></Grid>
+                <Grid ColumnDefinitions="240,*" Margin="0,2"><TextBlock Text="rivulet.items.completed" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="{Binding MetricsCompletedText}" Classes="mono-sm semibold" /></Grid>
+                <Grid ColumnDefinitions="240,*" Margin="0,2"><TextBlock Text="rivulet.retries.total" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="{Binding MetricsRetriesText}" Classes="mono-sm semibold" /></Grid>
+                <Grid ColumnDefinitions="240,*" Margin="0,2"><TextBlock Text="rivulet.failures.total" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="{Binding MetricsFailuresText}" Classes="mono-sm semibold" /></Grid>
+                <Grid ColumnDefinitions="240,*" Margin="0,2"><TextBlock Text="rivulet.error.rate" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="{Binding MetricsErrorRateText}" Classes="mono-sm semibold" /></Grid>
+              </StackPanel>
+            </TabItem>
+            <TabItem Header="Code">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
+                  <TextBlock Classes="mono-sm" Text="{Binding CodeSnippet}" TextWrapping="NoWrap" />
+                </Border>
+              </ScrollViewer>
+            </TabItem>
+          </TabControl>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

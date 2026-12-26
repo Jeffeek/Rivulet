@@ -27,6 +27,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Rivulet.Pipeline.Tests" />
+    <InternalsVisibleTo Include="Rivulet.Lab" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Rivulet.Core\Rivulet.Core.csproj" />

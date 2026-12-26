@@ -54,6 +54,7 @@
     <Project Path="src/Rivulet.Sql/Rivulet.Sql.csproj" />
     <Project Path="src/Rivulet.Testing/Rivulet.Testing.csproj" />
     <Project Path="src/Rivulet.Pipeline/Rivulet.Pipeline.csproj" />
+    <Project Path="src/Rivulet.Lab/Rivulet.Lab.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Rivulet.Base.Tests/Rivulet.Base.Tests.csproj" />

@@ -101,7 +101,7 @@ internal sealed class AdaptiveConcurrencyController : IAsyncDisposable
     /// <summary>
     ///     Samples performance metrics and adjusts concurrency.
     /// </summary>
-    private void SampleAndAdjust()
+    internal void SampleAndAdjust()
     {
         if (_disposed) return;
 
@@ -115,8 +115,8 @@ internal sealed class AdaptiveConcurrencyController : IAsyncDisposable
 
             if (_options.TargetLatency.HasValue && _latencySamples.Count > 0)
             {
-                var avgLatency = _latencySamples.Average();
-                if (avgLatency > _options.TargetLatency.Value.TotalMilliseconds) shouldDecrease = true;
+                var medianLatency = CalculateMedian(_latencySamples);
+                if (medianLatency > _options.TargetLatency.Value.TotalMilliseconds) shouldDecrease = true;
             }
 
             var oldConcurrency = _currentConcurrency;
@@ -153,6 +153,19 @@ internal sealed class AdaptiveConcurrencyController : IAsyncDisposable
             _failureCount = 0;
             _latencySamples.Clear();
         }
+    }
+
+    /// <summary>
+    ///     Calculates the median (p50) latency in milliseconds.
+    /// </summary>
+    private static double CalculateMedian(List<double> samples)
+    {
+        samples.Sort();
+        var middle = samples.Count / 2;
+
+        return samples.Count % 2 == 0
+            ? (samples[middle - 1] + samples[middle]) / 2.0
+            : samples[middle];
     }
 
     /// <summary>

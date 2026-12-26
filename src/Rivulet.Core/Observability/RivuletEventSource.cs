@@ -4,9 +4,10 @@ namespace Rivulet.Core.Observability;
 
 /// <summary>
 ///     EventSource for exposing Rivulet.Core runtime metrics via EventCounters.
-///     Provides zero-cost monitoring when not actively listening.
+///     Provides low-overhead monitoring when not actively listening.
 /// </summary>
 /// <remarks>
+///     Provides low-overhead monitoring using lock-free atomic counters.
 ///     Metrics are exposed as EventCounters and can be monitored using:
 ///     - dotnet-counters: dotnet-counters monitor --process-id [PID] --counters Rivulet.Core
 ///     - Application Insights

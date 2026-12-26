@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/readme_logo.png" alt="Rivulet Logo" width="600">
+  <img src="assets/demonstration.gif" alt="Rivulet Demo" width="1280">
 </div>
 
 <div align="center">
@@ -483,7 +483,7 @@ await foreach (var result in dataStream.BatchParallelStreamAsync(
 Monitor parallel operations with built-in metrics via .NET EventCounters and optional callbacks for custom monitoring systems:
 
 ```csharp
-// Zero-cost monitoring with EventCounters (always enabled)
+// Low-overhead monitoring with EventCounters (always enabled)
 // Monitor with: dotnet-counters monitor --process-id <PID> --counters Rivulet.Core
 var results = await items.SelectParallelAsync(ProcessAsync, options);
 
@@ -521,12 +521,13 @@ var results = await urls.SelectParallelAsync(
 - **ItemsCompleted**: Total items completed successfully
 - **TotalRetries**: Cumulative retry attempts across all items
 - **TotalFailures**: Total failed items (after all retries)
-- **ThrottleEvents**: Backpressure events when queue is full
+- **ThrottleEvents**: Times the producer had to wait for input-channel space
+- **DrainEvents**: Times the pipeline began draining queued items after input completed
 - **ItemsPerSecond**: Current throughput rate
 - **ErrorRate**: Failure rate (TotalFailures / ItemsStarted)
 - **Elapsed**: Time since operation started
 
-**EventCounters (zero-cost monitoring):**
+**EventCounters (low-overhead monitoring):**
 ```bash
 # Monitor in real-time with dotnet-counters
 dotnet-counters monitor --process-id <PID> --counters Rivulet.Core
@@ -542,7 +543,7 @@ dotnet-counters monitor --process-id <PID> --counters Rivulet.Core
 
 **Key Features:**
 
-- **Zero-cost when not monitored**: EventCounters have minimal overhead
+- **Low overhead when not monitored**: EventCounters use lock-free atomic counters
 - **Thread-safe**: Uses lock-free Interlocked operations
 - **Callback isolation**: Exceptions in callbacks don't break operations
 - **Integrates with all operators**: SelectParallelAsync, SelectParallelStreamAsync, ForEachParallelAsync, BatchParallel*
@@ -629,7 +630,7 @@ var results = await urls.SelectParallelAsync(
         }
     });
 
-// Time-based failure tracking (percentage within window)
+// Time-window failure counting (opens when 10 failures occur within 60 seconds)
 var results = await requests.SelectParallelAsync(
     async (req, ct) => await apiClient.SendAsync(req, ct),
     new ParallelOptionsRivulet
@@ -677,7 +678,7 @@ var results = await urls.SelectParallelAsync(
             MinConcurrency = 1,                             // Lower bound
             MaxConcurrency = 32,                            // Upper bound
             InitialConcurrency = 8,                         // Starting point (optional)
-            TargetLatency = TimeSpan.FromMilliseconds(100), // Target p50 latency
+            TargetLatency = TimeSpan.FromMilliseconds(100), // Target median (p50) latency
             MinSuccessRate = 0.95,                          // 95% success rate threshold
             SampleInterval = TimeSpan.FromSeconds(1),       // How often to adjust
             OnConcurrencyChange = async (old, @new) =>

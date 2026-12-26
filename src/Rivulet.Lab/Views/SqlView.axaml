@@ -1,0 +1,199 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
+             xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
+             xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
+             x:Class="Rivulet.Lab.Views.SqlView"
+             x:DataType="vm:SqlViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.pool-on"><Setter Property="Background" Value="{DynamicResource SecondaryBrush}" /></Style>
+    <Style Selector="Border.pool-off"><Setter Property="Background" Value="{DynamicResource NeutralTintBrush}" /></Style>
+  </UserControl.Styles>
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <views:WorkbenchHeader />
+
+    <Border Grid.Row="1" Classes="card" Height="84">
+      <Grid ColumnDefinitions="1.15*,1.15*,1.15*,.95*">
+        <StackPanel Margin="14,10" Spacing="3">
+          <TextBlock Text="Statements" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding StatementsText}" Classes="value" /><TextBlock Text="{Binding Isolation}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="1" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="1" Margin="14,10" Spacing="3">
+          <TextBlock Text="Pool connections" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding PoolConnections}" Classes="value cyan" /><TextBlock Text="{Binding PoolCaption}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="2" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="2" Margin="14,10" Spacing="3">
+          <TextBlock Text="Throughput" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding ThroughputText}" Classes="value" FontSize="20" /><TextBlock Text="{Binding TimeoutCaption}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="3" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="3" Margin="14,10" Spacing="3">
+          <TextBlock Text="Errors" Classes="muted" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding Errors}" Classes="value error" /><TextBlock Text="{Binding ErrorMode}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="300,*" ColumnSpacing="16">
+      <Border Classes="card config" IsEnabled="{Binding IsStopped}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="16,14" Spacing="10">
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="SQL config" Classes="section" /><TextBlock Grid.Column="1" Text="ADO.NET" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /></Grid>
+            <StackPanel Spacing="5">
+              <TextBlock Text="Mode" Classes="medium" FontSize="12" />
+              <Border Classes="soft" Padding="3">
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="2">
+                  <Button Classes="seg" Classes.selected="{Binding IsQueries}" Content="Queries" Command="{Binding SetModeCommand}" CommandParameter="Queries" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Column="1" Classes="seg" Classes.selected="{Binding IsCommands}" Content="Commands" Command="{Binding SetModeCommand}" CommandParameter="Commands" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  <Button Grid.Column="2" Classes="seg" Classes.selected="{Binding IsBulk}" Content="Bulk" Command="{Binding SetModeCommand}" CommandParameter="Bulk" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                </Grid>
+              </Border>
+            </StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Provider" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding Providers}" SelectedItem="{Binding Provider, Mode=TwoWay}" /></StackPanel>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <StackPanel Spacing="4"><TextBlock Text="Cmd timeout · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding CommandTimeout, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.CommandTimeoutMinSeconds}" Maximum="{x:Static models:DemoLimits.CommandTimeoutMaxSeconds}" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.ArrayConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
+            </Grid>
+            <StackPanel Spacing="4"><TextBlock Text="IsolationLevel" Classes="medium" FontSize="12" /><ComboBox ItemsSource="{Binding IsolationLevels}" SelectedItem="{Binding Isolation, Mode=TwoWay}" /></StackPanel>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="UseTransaction" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding UseTransaction, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+            <StackPanel Spacing="4"><TextBlock Text="ErrorMode" Classes="medium" FontSize="12" /><ComboBox ItemsSource="{Binding ErrorModes}" SelectedItem="{Binding ErrorMode, Mode=TwoWay}" /></StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="14">
+        <Border Classes="card" Padding="16,12">
+          <Grid RowDefinitions="Auto,*" RowSpacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <TextBlock Text="Database flow" Classes="section" />
+                <controls:FlowPulse Width="70" Height="6" Active="{Binding IsFlowing}" Speed="{Binding RowsPerSecond}" Stroke="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Text="{Binding FlowQueryText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </Grid>
+            <Grid Grid.Row="1" ColumnDefinitions="190,*,170" ColumnSpacing="12">
+              <!-- Pool -->
+              <Border Classes="inset" Padding="12,10">
+                <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+                  <TextBlock Text="Connection pool" Classes="muted" FontSize="11" />
+                  <TextBlock Grid.Row="1" Classes="value cyan" Margin="0,8,0,0" Text="{Binding PoolLarge}" />
+                  <TextBlock Grid.Row="2" Text="{Binding WaitingText}" Classes="mono-xs warning" Margin="0,6,0,0" />
+                  <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding PoolSlots}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <UniformGrid Columns="8" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SqlPoolSlot">
+                          <Border Height="14" CornerRadius="3" Margin="2" Classes="pool-on" Classes.pool-off="{Binding IsIdle}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                  <Border Grid.Row="4" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4"><TextBlock Text="{Binding ProviderBadge}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" /></Border>
+                </Grid>
+              </Border>
+              <!-- Query lanes -->
+              <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding LaneRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SqlStatementRow">
+                      <Border Classes="inset" Classes.cyan-box="{Binding IsRun}" Classes.worker-warn="{Binding IsWarn}" Classes.worker-fail="{Binding IsFail}" Padding="10,8" Margin="0,0,0,5">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <TextBlock Text="{Binding Key}" Classes="mono-xs" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding Outcome}" Classes="mono-xs success" IsVisible="{Binding IsOk}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding Outcome}" Classes="mono-xs warning" IsVisible="{Binding IsWarn}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding Outcome}" Classes="mono-xs error" IsVisible="{Binding IsFail}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Text="{Binding Outcome}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsQueued}" VerticalAlignment="Center" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+              <!-- Result stream -->
+              <Border Grid.Column="2" Classes="inset" Padding="12,10">
+                <Grid RowDefinitions="Auto,*,Auto">
+                  <TextBlock Text="Result stream" Classes="muted" FontSize="11" />
+                  <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="4">
+                    <TextBlock Text="Rows materialized" Classes="muted" FontSize="11" />
+                    <TextBlock Text="{Binding RowsMaterializedText}" Classes="value success" FontSize="20" />
+                    <TextBlock Text="Avg query latency" Classes="muted" FontSize="11" Margin="0,4,0,0" />
+                    <TextBlock Text="{Binding LatencyText}" Classes="mono-sm semibold" />
+                  </StackPanel>
+                  <TextBlock Grid.Row="2" Text="DbDataReader streamed" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                </Grid>
+              </Border>
+            </Grid>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Classes="card" Height="208">
+          <TabControl Classes="details" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
+            <TabItem>
+              <TabItem.Header><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Errors" /><Border Classes="pill" Background="{DynamicResource ErrorTintBrush}" Padding="6,1"><TextBlock Text="{Binding Errors}" Classes="mono-xs error" FontWeight="SemiBold" /></Border></StackPanel></TabItem.Header>
+              <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="110,220,*" Margin="12,6,12,10"><TextBlock Text="Param" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Exception" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Detail" Classes="muted" FontSize="11" /></Grid>
+                <TextBlock Grid.Row="1" Text="No SQL errors in this run." Classes="muted" IsVisible="{Binding HasNoErrors}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding ErrorRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DbErrorRow">
+                      <Border BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="12,0" Height="32" controls:Motion.Enter="True"><Grid ColumnDefinitions="110,220,*"><TextBlock Text="{Binding Key}" Classes="mono-sm" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Exception}" Classes="mono-sm error" VerticalAlignment="Center" /><TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" /></Grid></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </TabItem>
+            <TabItem Header="Statements">
+              <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="110,190,120,140,160" Margin="14,8,14,4"><TextBlock Text="Param" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="Command" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Duration" Classes="muted" FontSize="11" /><TextBlock Grid.Column="3" Text="Connection" Classes="muted" FontSize="11" /><TextBlock Grid.Column="4" Text="Outcome" Classes="muted" FontSize="11" /></Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding StatementsList}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SqlStatementRow">
+                        <Grid ColumnDefinitions="110,190,120,140,160" Margin="14,2">
+                          <TextBlock Text="{Binding Key}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="1" Text="{Binding Command}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="2" Text="{Binding DurationText}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="3" Text="{Binding Connection}" Classes="mono-sm" />
+                          <TextBlock Grid.Column="4" Text="{Binding Outcome}" Classes="mono-sm" Classes.success="{Binding IsOk}" Classes.warning="{Binding IsWarn}" Classes.error="{Binding IsFail}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+            <TabItem Header="Pool">
+              <StackPanel Margin="14,8" Spacing="6">
+                <ProgressBar Value="{Binding PoolConnections}" Maximum="{Binding PoolMax}" />
+                <TextBlock Text="{Binding PoolTabSummary}" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="Rivulet acquires a connection per item and releases it back to the pool; waiting items backpressure on the pool rather than opening extra connections." Classes="muted" TextWrapping="Wrap" />
+              </StackPanel>
+            </TabItem>
+            <TabItem Header="Code">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
+                  <TextBlock Classes="mono-sm" Text="{Binding CodeSnippet}" TextWrapping="NoWrap" />
+                </Border>
+              </ScrollViewer>
+            </TabItem>
+          </TabControl>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

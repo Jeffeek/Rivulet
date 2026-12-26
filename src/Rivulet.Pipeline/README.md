@@ -82,6 +82,15 @@ var pipeline = PipelineBuilder.Create<string>("ResilientPipeline")
     .Build();
 ```
 
+`WithRetries` defaults to `BackoffStrategy.ExponentialJitter` when no strategy is supplied.
+
+## Stage Options and Pipeline Defaults
+
+`StageOptions.ParallelOptions` is merged with `PipelineOptions.DefaultStageOptions` property by property:
+only properties explicitly assigned on the stage override the pipeline defaults, and unassigned properties
+(including callbacks, retries, circuit breaker, and rate limiting) are inherited. Assigning `null` explicitly
+clears a default. If `ParallelOptions` is omitted entirely, the pipeline defaults are used as-is.
+
 ## Documentation
 
 See the [full documentation](https://rivulet2.readthedocs.io/) for detailed guides and API reference.

@@ -1,0 +1,212 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
+             xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
+             xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
+             x:Class="Rivulet.Lab.Views.DiagnosticsView"
+             x:DataType="vm:DiagnosticsViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.pill-warn"><Setter Property="Background" Value="{DynamicResource WarningTintBrush}" /></Style>
+    <Style Selector="TextBlock.warn-text"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+  </UserControl.Styles>
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
+    <views:WorkbenchHeader />
+
+    <Border Grid.Row="1" Classes="card" Height="84">
+      <Grid ColumnDefinitions="1.2*,*,*,1.2*">
+        <StackPanel Margin="14,10" Spacing="3">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Started" Classes="muted" />
+            <TextBlock Grid.Column="1" Text="{Binding Concurrency, StringFormat='{}{0} workers'}" Classes="mono-xs cyan" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding Started}" Classes="value" />
+            <TextBlock Text="items-started" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="1" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="1" Margin="14,10" Spacing="3">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Completed" Classes="muted" />
+            <TextBlock Grid.Column="1" Text="{Binding CompletedPercentText}" Classes="mono-xs success" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding CompletedText}" Classes="value success" />
+            <TextBlock Text="items-completed" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="2" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="2" Margin="14,10" Spacing="3">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Retries &amp; Throttles" Classes="muted" />
+            <TextBlock Grid.Column="1" Text="{Binding RateSummary}" Classes="mono-xs warning" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding Retries}" Classes="value warning" />
+            <TextBlock Text="{Binding RetriesThrottlesText}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+        <Border Grid.Column="3" Classes="vsep" Margin="0,12" />
+        <StackPanel Grid.Column="3" Margin="14,10" Spacing="3">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Failures" Classes="muted" />
+            <TextBlock Grid.Column="1" Text="{Binding HealthyThresholdText}" Classes="mono-xs success" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+            <TextBlock Text="{Binding Failures}" Classes="value error" />
+            <TextBlock Text="{Binding ErrorRateText}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="2" ColumnDefinitions="300,*" ColumnSpacing="16">
+      <!-- Config -->
+      <Border Classes="card config" IsEnabled="{Binding IsStopped}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="16,14" Spacing="10">
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+              <StackPanel Spacing="4"><TextBlock Text="Items" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Items, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.DiagnosticsItemsMin}" Maximum="{x:Static models:DemoLimits.DiagnosticsItemsMax}" Increment="10" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.DiagnosticsConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
+            </Grid>
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Failure rate" Classes="medium" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding FailureRate, StringFormat='{}{0:0}%'}" Classes="mono-sm semibold" /></Grid>
+              <Slider Value="{Binding FailureRate, Mode=TwoWay}" Minimum="0" Maximum="50" TickFrequency="1" />
+            </StackPanel>
+            <Border Classes="hsep" />
+            <TextBlock Text="Listeners" Classes="section" />
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="ConsoleListener" FontWeight="Medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding IsConsoleOn, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+              <Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="FileListener" FontWeight="Medium" FontSize="12" /><TextBlock Text="{Binding FilesizeText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel><ToggleSwitch Grid.Column="1" IsChecked="{Binding IsFileOn, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+              <Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="StructuredJsonListener" FontWeight="Medium" FontSize="12" /><TextBlock Text="{Binding JsonFileText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel><ToggleSwitch Grid.Column="1" IsChecked="{Binding IsJsonOn, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+              <Grid ColumnDefinitions="*,Auto"><TextBlock Text="PrometheusExporter" FontWeight="Medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding IsPrometheusOn, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+              <Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="MetricsAggregator" FontWeight="Medium" FontSize="12" /><TextBlock Text="{Binding AggregationWindowSeconds, StringFormat='window {0} s'}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel><ToggleSwitch Grid.Column="1" IsChecked="{Binding IsAggregatorOn, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
+            </StackPanel>
+            <Border Classes="hsep" />
+            <TextBlock Text="Health thresholds" Classes="section" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Max error rate · %" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding MaxErrorRate, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.ErrorRateMinPercent}" Maximum="{x:Static models:DemoLimits.ErrorRateMaxPercent}" Increment="1" FormatString="0" /></Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Max failure count" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding MaxFailureCount, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.FailureCountMin}" Maximum="{x:Static models:DemoLimits.FailureCountMax}" Increment="10" FormatString="0" /></Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Poll interval · ms" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding PollIntervalMs, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.PollIntervalMinMs}" Maximum="{x:Static models:DemoLimits.PollIntervalMaxMs}" Increment="100" FormatString="0" /></Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="14">
+        <Grid ColumnDefinitions="1.55*,*" ColumnSpacing="14">
+          <!-- Listener flow -->
+          <Border Classes="card" Padding="16,12">
+            <Grid RowDefinitions="Auto,*,Auto,*" RowSpacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="RivuletEventSource → Listeners" Classes="section" />
+                <TextBlock Grid.Column="1" Text="{Binding PollIntervalText}" Classes="mono-xs cyan" />
+              </Grid>
+              <WrapPanel Grid.Row="1" Orientation="Horizontal" ItemSpacing="6" LineSpacing="6" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Border Classes="inset" Padding="8,4"><TextBlock Classes="mono-xs" Text="{Binding Started, StringFormat='items-started: {0}'}" controls:Motion.FlashOnChange="True" /></Border>
+                <Border Classes="inset" Padding="8,4"><TextBlock Classes="mono-xs success" Text="{Binding Completed, StringFormat='items-completed: {0}'}" controls:Motion.FlashOnChange="True" /></Border>
+                <Border Classes="inset" Padding="8,4"><TextBlock Classes="mono-xs warning" Text="{Binding Retries, StringFormat='total-retries: {0}'}" controls:Motion.FlashOnChange="True" /></Border>
+                <Border Classes="inset" Padding="8,4"><TextBlock Classes="mono-xs error" Text="{Binding Failures, StringFormat='total-failures: {0}'}" controls:Motion.FlashOnChange="True" /></Border>
+                <Border Classes="inset" Padding="8,4"><TextBlock Classes="mono-xs warning" Text="{Binding Throttles, StringFormat='throttle-events: {0}'}" controls:Motion.FlashOnChange="True" /></Border>
+                <Border Classes="inset" Padding="8,4"><TextBlock Classes="mono-xs" Text="{Binding DrainEvents, StringFormat='drain-events: {0}'}" controls:Motion.FlashOnChange="True" /></Border>
+              </WrapPanel>
+              <Border Grid.Row="2" Classes="inset indigo-box" Padding="10,8" VerticalAlignment="Center">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <Ellipse Classes="dot" Fill="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="DiagnosticsBuilder" Classes="mono-sm semibold cyan" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding SinksText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+              <ItemsControl Grid.Row="3" ItemsSource="{Binding ListenerCards}" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="2" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ListenerCardRow">
+                    <Border Classes="inset" Padding="10,7" Margin="3">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel><TextBlock Text="{Binding Name}" Classes="semibold" FontSize="12" /><TextBlock Text="{Binding Caption}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></StackPanel>
+                        <Ellipse Grid.Column="1" Classes="dot" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsOn}" VerticalAlignment="Center" />
+                        <Ellipse Grid.Column="1" Classes="dot" Fill="{DynamicResource NeutralBrush}" IsVisible="{Binding IsOff}" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Grid>
+          </Border>
+
+          <!-- Health -->
+          <Border Grid.Column="1" Classes="card" Padding="16,12">
+            <Grid RowDefinitions="Auto,*,Auto,Auto">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="RivuletHealthCheck" Classes="section" />
+                <Border Grid.Column="1" Classes="pill health-pill" Classes.pill-error="{Binding IsUnhealthy}" Classes.pill-warn="{Binding IsDegraded}" Padding="8,3">
+                  <StackPanel Orientation="Horizontal" Spacing="4"><PathIcon Data="{StaticResource IconCheckCircle}" Classes="success-icon" Classes.error-icon="{Binding IsUnhealthy}" Width="11" Height="11" /><TextBlock Text="{Binding HealthText}" FontSize="11" Classes="success-icon" Classes.warn-text="{Binding IsDegraded}" Classes.error-text="{Binding IsUnhealthy}" FontWeight="Medium" /></StackPanel>
+                </Border>
+              </Grid>
+              <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="10">
+                <StackPanel Spacing="4">
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Error rate" Classes="muted" /><TextBlock Grid.Column="1" Text="{Binding ErrorRateGaugeText}" Classes="mono-xs semibold" /></Grid>
+                  <ProgressBar Classes="thin" Value="{Binding ErrorRateGaugeValue}" Maximum="{Binding ErrorRateGaugeMax}" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Failures" Classes="muted" /><TextBlock Grid.Column="1" Text="{Binding FailureGaugeText}" Classes="mono-xs semibold" /></Grid>
+                  <ProgressBar Classes="thin" Value="{Binding FailureGaugeValue}" Maximum="{Binding FailureGaugeMax}" />
+                </StackPanel>
+              </StackPanel>
+              <Border Grid.Row="2" Classes="hsep" Margin="0,4,0,10" />
+              <StackPanel Grid.Row="3" Spacing="6">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="12">
+                  <TextBlock Text="{Binding AggregatorTitle}" Classes="muted" FontSize="11" />
+                  <TextBlock Grid.Column="1" Text="Min" Classes="muted" FontSize="11" />
+                  <TextBlock Grid.Column="2" Text="Avg" Classes="muted" FontSize="11" />
+                  <TextBlock Grid.Column="3" Text="Max" Classes="muted" FontSize="11" />
+                  <TextBlock Grid.Column="4" Text="Cur" Classes="muted" FontSize="11" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding AggregatorRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AggregatorRow">
+                      <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="12" Margin="0,2">
+                        <TextBlock Text="{Binding Metric}" Classes="mono-sm" />
+                        <TextBlock Grid.Column="1" Text="{Binding Min}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="2" Text="{Binding Avg}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="3" Text="{Binding Max}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Column="4" Text="{Binding Cur}" Classes="mono-xs semibold cyan" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- Details -->
+        <Border Grid.Row="1" Classes="card" Height="208">
+          <TabControl Classes="details" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
+            <TabItem Header="Prometheus">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <TextBlock Text="{Binding PrometheusPreview}" Classes="mono-sm" Margin="14,8,14,12" Foreground="{DynamicResource TextSecondaryBrush}" />
+              </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Console">
+              <ScrollViewer VerticalScrollBarVisibility="Auto"><TextBlock Classes="mono-sm" Margin="14,8" Foreground="{DynamicResource TextSecondaryBrush}" Text="{Binding ConsolePreview}" /></ScrollViewer>
+            </TabItem>
+            <TabItem Header="JSON">
+              <ScrollViewer VerticalScrollBarVisibility="Auto"><Border Classes="inset" Margin="12,8" Padding="12,8"><TextBlock Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" Text="{Binding JsonPreview}" /></Border></ScrollViewer>
+            </TabItem>
+            <TabItem Header="Code">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <Border Classes="inset" Margin="12,6,12,12" Padding="12,10">
+                  <TextBlock Classes="mono-sm" Text="{Binding CodeSnippet}" TextWrapping="NoWrap" />
+                </Border>
+              </ScrollViewer>
+            </TabItem>
+          </TabControl>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,0 +1,41 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:views="clr-namespace:Rivulet.Lab.Views"
+             x:Class="Rivulet.Lab.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <FontFamily x:Key="UiFont">avares://Rivulet.Lab/Assets/Fonts#IBM Plex Sans</FontFamily>
+    <FontFamily x:Key="DisplayFont">avares://Rivulet.Lab/Assets/Fonts#Space Grotesk</FontFamily>
+    <FontFamily x:Key="MonoFont">avares://Rivulet.Lab/Assets/Fonts#JetBrains Mono</FontFamily>
+
+    <StreamGeometry x:Key="IconStop">M6 6h12v12H6z</StreamGeometry>
+    <StreamGeometry x:Key="IconPalette">M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z</StreamGeometry>
+    <StreamGeometry x:Key="IconArrowRight">M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z</StreamGeometry>
+    <StreamGeometry x:Key="IconCheckCircle">M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z</StreamGeometry>
+    <StreamGeometry x:Key="IconChevronRight">M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z</StreamGeometry>
+  </Application.Resources>
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:OverviewViewModel"><views:OverviewView /></DataTemplate>
+    <DataTemplate DataType="vm:AppearanceViewModel"><views:AppearanceView /></DataTemplate>
+    <DataTemplate DataType="vm:CoreViewModel"><views:CoreView /></DataTemplate>
+    <DataTemplate DataType="vm:PipelineViewModel"><views:PipelineView /></DataTemplate>
+    <DataTemplate DataType="vm:DiagnosticsViewModel"><views:DiagnosticsView /></DataTemplate>
+    <DataTemplate DataType="vm:OpenTelemetryViewModel"><views:OpenTelemetryView /></DataTemplate>
+    <DataTemplate DataType="vm:CsvViewModel"><views:CsvView /></DataTemplate>
+    <DataTemplate DataType="vm:HttpViewModel"><views:HttpView /></DataTemplate>
+    <DataTemplate DataType="vm:IoViewModel"><views:IoView /></DataTemplate>
+    <DataTemplate DataType="vm:SqlViewModel"><views:SqlView /></DataTemplate>
+    <DataTemplate DataType="vm:SqlServerViewModel"><views:SqlServerView /></DataTemplate>
+    <DataTemplate DataType="vm:PostgreSqlViewModel"><views:PostgreSqlView /></DataTemplate>
+    <DataTemplate DataType="vm:MySqlViewModel"><views:MySqlView /></DataTemplate>
+    <DataTemplate DataType="vm:PollyViewModel"><views:PollyView /></DataTemplate>
+    <DataTemplate DataType="vm:HostingViewModel"><views:HostingView /></DataTemplate>
+    <DataTemplate DataType="vm:TestingViewModel"><views:TestingView /></DataTemplate>
+  </Application.DataTemplates>
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://Rivulet.Lab/Styles/LabStyles.axaml" />
+    <StyleInclude Source="avares://Rivulet.Lab/Styles/Motion.axaml" />
+  </Application.Styles>
+</Application>
