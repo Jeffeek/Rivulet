@@ -24,7 +24,6 @@ public sealed class ListenerCardRow(string name, string caption, bool isOn)
 
 public sealed partial class DiagnosticsViewModel : DemoViewModelBase
 {
-    private int _tick;
     private readonly Queue<double> _throughputSamples = new();
     private readonly Queue<double> _latencySamples = new();
     private readonly Queue<double> _activeSamples = new();
@@ -181,7 +180,6 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
-        _tick = 0;
         Started = 0;
         Completed = 0;
         Retries = 0;
@@ -203,46 +201,46 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
     protected override void OnStarted()
     {
         OnReset();
+        BeginRun();
         NotifyComputed();
     }
 
     protected override void OnTick()
     {
-        if (Completed >= Items)
+        var monitor = Monitor;
+        if (monitor is null)
         {
             FinishRun();
             return;
         }
 
-        _tick++;
-        if (_tick % 2 != 0) return;
+        Started = monitor.Started;
+        Completed = monitor.Completed;
+        Retries = monitor.Retries;
+        Throttles = monitor.Throttles;
+        DrainEvents = monitor.DrainEvents;
+        Failures = monitor.ErrorCount;
+        ActiveWorkers = monitor.Active;
+        AggregatorItemsPerSec = monitor.Throughput;
 
-        var step = Math.Min(Items - Completed, Math.Max(1, Concurrency / 2));
-        Completed += step;
-        Started = Math.Min(Items, Completed + (Completed < Items ? Math.Min(Concurrency, Items - Completed) : 0));
-        ActiveWorkers = Completed >= Items ? 0 : Math.Min(Concurrency, Math.Max(1, Math.Min(Started - Completed + 1, Concurrency)));
-        var faultEvery = Math.Max(2, (int)Math.Round(100.0 / Math.Max(1, FailureRate)));
-        var shouldFault = FailureRate > 0 && Completed >= faultEvery && Completed / faultEvery > Failures && Failures < Items;
-        if (shouldFault)
-        {
-            Failures++;
-            Retries += 1 + (Completed % 2);
-        }
-
-        if (FailureRate > 0 && Throttles < Math.Max(1, Concurrency / 2) && Completed % Math.Max(5, faultEvery * 2) == 0 && Completed < Items)
-            Throttles++;
-        AggregatorItemsPerSec = Completed / Math.Max(0.1, ElapsedSeconds);
-
-        var window = Math.Max(1, AggregationWindowSeconds * 5);
+        var window = Math.Max(1, AggregationWindowSeconds * 10);
         Enqueue(_throughputSamples, AggregatorItemsPerSec, window);
-        Enqueue(_latencySamples, 18 + ((Completed % 7) * 2.5) + (120.0 / Math.Max(1, Concurrency)), window);
+        if (monitor.Completed + monitor.ErrorCount > 0)
+            Enqueue(_latencySamples, monitor.AverageLatencyMs, window);
         Enqueue(_activeSamples, ActiveWorkers, window);
 
         UpdateAggregatorRows();
-        if (Completed >= Items && DrainEvents == 0)
-            DrainEvents = 1;
-        if (Completed >= Items)
+
+        if (monitor.IsCompleted)
+        {
+            ActiveWorkers = 0;
+            Enqueue(_activeSamples, ActiveWorkers, window);
+            UpdateAggregatorRows();
+            NotifyComputed();
             FinishRun();
+            return;
+        }
+
         NotifyComputed();
     }
 
@@ -378,8 +376,8 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
     // ReSharper restore UnusedParameterInPartialMethod
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunDiagnosticsAsync(
-            ct,
+        RunMonitoredAsync((token, monitor) => DemoExecutor.RunDiagnosticsAsync(
+            token,
             new DiagnosticsRunOptions(
                 Items,
                 Concurrency,
@@ -395,7 +393,6 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
                 FilePath,
                 RotateMb,
                 JsonPath,
-                PollIntervalMs
-            )
-        );
+                PollIntervalMs),
+            monitor), ct);
 }

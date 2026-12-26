@@ -35,9 +35,10 @@ internal static class DemoSpec
 
     // HTTP
     public const int HttpFileCount = 6;
-    public const int HttpDownloadTotalMb = 208;
     public const int HttpDownloadPayloadRepeats = 1024;
     public const int HttpRetryBaseDelayMs = 10;
+    public const int HttpClientTimeoutSeconds = 10;
+    public const int HttpTimeoutPaddingMs = 1000;
     public const int HttpRetryAfterSeconds429 = 1;
     public const int HttpRetryAfterSeconds503 = 0;
     public const string DefaultHttpClientName = "api";
@@ -53,10 +54,17 @@ internal static class DemoSpec
     public const int SqlStatementCount = 40;
     public const int SqlBulkBatchSize = 25;
     public const int SqlBulkRowCount = 100;
+    // Synthetic CSV row size used only to render the simulated MySqlBulkLoader file sizes.
+    public const int MySqlCsvBytesPerRow = 168;
     public const int SqlServerTotalRows = 100_000;
     public const int PostgreSqlTotalRows = 100_000;
     public const int MySqlTotalRows = 50_000;
     public const int SqlProviderBatchSize = 5000;
+    public const int ProviderBaseDelayMs = 4;
+    public const int ProviderOptionPenaltyMs = 1;
+    public const int ProviderMaxConcurrencyPenaltyMs = 4;
+    public const int ProviderMaxDelayMs = 20;
+    public const int ProviderFailingBatchIndex = 1;
     public const int MySqlFileCount = 8;
 
     // Diagnostics
@@ -93,6 +101,8 @@ internal static class DemoSpec
     public const int HostingUnhealthyFailureThreshold = 10;
     public const int HostingRunMs = 60;
     public const int HostingDrainTimeoutSeconds = 2;
+    public const int HostingItemCount = 60;
+    public const int HostingItemDelayMs = 1;
     public const string DefaultHostingProfile = "HighThroughput";
     public const string DefaultHostingWorkerService = "ParallelWorkerService<DataItem, ProcessedItem>";
     public const string DefaultHostingConfigurationSource = "appsettings.json";

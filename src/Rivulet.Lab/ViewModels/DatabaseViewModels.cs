@@ -12,40 +12,6 @@ public sealed record DbErrorRow(string Key, string Exception, string Detail);
 
 public sealed record MappingRow(string Source, string Destination);
 
-internal readonly record struct ProviderBatchSlice(
-    int Index,
-    int Rows,
-    bool Committed,
-    bool Streaming,
-    bool Failed
-);
-
-internal static class ProviderBatchSlices
-{
-    public static IEnumerable<ProviderBatchSlice> Window(
-        int current,
-        int totalBatches,
-        int totalRows,
-        int batchSize,
-        int windowPadding,
-        int failedBatch
-    )
-    {
-        var from = Math.Max(1, current - 2);
-        var to = Math.Min(totalBatches, Math.Max(current + 2, from + windowPadding));
-        for (var b = from; b <= to; b++)
-        {
-            var rows = Math.Min(batchSize, totalRows - ((b - 1) * batchSize));
-            yield return new ProviderBatchSlice(
-                b,
-                rows,
-                b <= current,
-                b == current + 1,
-                b == failedBatch);
-        }
-    }
-}
-
 public sealed class SqlPoolSlot
 {
     public bool IsActive { get; init; }
@@ -106,11 +72,9 @@ public sealed record FormatOptionRow(
 
 public sealed partial class SqlViewModel : DemoViewModelBase
 {
-    private int _tick;
+    private int _renderedCompletions;
+    private int _renderedErrors;
     private long _rowsMaterialized;
-    private double _latencySum;
-    private int _latencyCount;
-    private readonly HashSet<int> _emittedErrors = [];
 
     [ObservableProperty]
     private int _statements;
@@ -143,7 +107,7 @@ public sealed partial class SqlViewModel : DemoViewModelBase
     public override string ScreenSubtitle => "Connection-pool-aware parallel DbConnection execution against a real in-memory SQLite database with per-item retries.";
 
     // ReSharper disable once MemberCanBeMadeStatic.Global
-    public int TotalStatements => DemoSpec.SqlStatementCount;
+    public int TotalStatements => Mode == "Bulk" ? Math.Max(1, DemoSpec.SqlBulkRowCount / DemoSpec.SqlBulkBatchSize) : DemoSpec.SqlStatementCount;
     public string StatementsText => $"{Statements} / {TotalStatements}";
     public bool IsQueries => Mode == "Queries";
     public bool IsCommands => Mode == "Commands";
@@ -152,14 +116,16 @@ public sealed partial class SqlViewModel : DemoViewModelBase
     public bool HasNoErrors => Errors == 0;
     public string ThroughputText => string.Format(CultureInfo.InvariantCulture, "{0:0} rows/s", RowsPerSecond);
     public int PoolMax => Math.Clamp(Concurrency, 1, 32);
-    public int Waiting => Statements > 0 && Statements < TotalStatements ? Math.Max(0, Math.Min(Concurrency, TotalStatements - Statements) - PoolConnections) : 0;
+    public int Waiting => Math.Max(0, TotalStatements - (Monitor?.Started ?? 0));
     public string PoolSummary => $"{PoolConnections}  {PoolMax} max · {Waiting} waiting";
     public string PoolLarge => $"Active {PoolConnections} /\nPool {PoolMax}";
     public string PoolCaption => $"{PoolMax} max · {Waiting} waiting";
     public string TimeoutCaption => $"{CommandTimeout} s timeout";
     public string WaitingText => $"Waiting: {Waiting}";
     public string RowsMaterializedText => _rowsMaterialized.ToString("N0", CultureInfo.InvariantCulture);
-    public string LatencyText => _latencyCount > 0 ? string.Format(CultureInfo.InvariantCulture, "{0:0.0} ms", _latencySum / _latencyCount) : "—";
+    public string LatencyText => Monitor is { Completed: > 0 } monitor
+        ? string.Format(CultureInfo.InvariantCulture, "{0:0.0} ms", monitor.AverageLatencyMs)
+        : "—";
     public string PoolTabSummary => $"Active {PoolConnections} · Idle {PoolMax - PoolConnections} · Waiting {Waiting} · Max pool size {PoolMax}";
 
     public string TableName => DemoSpec.SqlTableName(Provider);
@@ -232,6 +198,13 @@ public sealed partial class SqlViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(IsQueries));
         OnPropertyChanged(nameof(IsCommands));
         OnPropertyChanged(nameof(IsBulk));
+        OnPropertyChanged(nameof(TotalStatements));
+        OnPropertyChanged(nameof(StatementsText));
+        OnPropertyChanged(nameof(Waiting));
+        OnPropertyChanged(nameof(WaitingText));
+        OnPropertyChanged(nameof(PoolCaption));
+        OnPropertyChanged(nameof(PoolSummary));
+        OnPropertyChanged(nameof(PoolTabSummary));
         OnPropertyChanged(nameof(FlowQueryText));
         OnPropertyChanged(nameof(CodeSnippet));
     }
@@ -307,15 +280,13 @@ public sealed partial class SqlViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
-        _tick = 0;
+        _renderedCompletions = 0;
+        _renderedErrors = 0;
         Statements = 0;
         PoolConnections = 0;
         Errors = 0;
         RowsPerSecond = 0;
         _rowsMaterialized = 0;
-        _latencySum = 0;
-        _latencyCount = 0;
-        _emittedErrors.Clear();
         ErrorRows.Clear();
         StatementsList.Clear();
         LaneRows.Clear();
@@ -327,123 +298,94 @@ public sealed partial class SqlViewModel : DemoViewModelBase
     protected override void OnStarted()
     {
         OnReset();
-        PoolConnections = Math.Min(Concurrency, PoolMax);
-        UpdatePoolSlots();
+        BeginRun();
         NotifyComputed();
     }
 
     protected override void OnTick()
     {
-        if (Statements >= TotalStatements)
+        var monitor = Monitor;
+        if (monitor is null)
         {
             FinishRun();
             return;
         }
 
-        _tick++;
-        if (_tick % 2 != 0)
-            return;
+        Statements = Math.Min(TotalStatements, monitor.Completed + monitor.ErrorCount);
+        PoolConnections = monitor.Active;
+        _rowsMaterialized = monitor.RowsMaterialized;
+        var elapsed = monitor.Elapsed.TotalSeconds;
+        RowsPerSecond = elapsed > 0.05 ? monitor.RowsMaterialized / elapsed : 0;
 
-        Statements = Math.Min(TotalStatements, Statements + 1);
-        var remaining = TotalStatements - Statements;
-        PoolConnections = remaining == 0 ? 0 : Math.Min(Concurrency, Math.Min(PoolMax, Math.Max(1, remaining)));
-        RowsPerSecond = 120 + (Statements * 12.2);
-        var latency = 14 + ((Statements % 7) * 2.1) + (60.0 / Math.Max(1, Concurrency));
-        _latencySum += latency;
-        _latencyCount++;
-        var rows = Mode switch
+        var completions = monitor.Completions;
+        while (_renderedCompletions < completions.Count)
+            AddRow(completions[_renderedCompletions++]);
+
+        var errors = monitor.Errors;
+        while (_renderedErrors < errors.Count)
         {
-            "Queries" => 13 + (Statements % 7),
-            "Bulk" => 2 + (Statements % 3),
-            _ => 1
-        };
-        _rowsMaterialized += rows;
-
-        string outcome;
-        string kind;
-        switch (Statements)
-        {
-            case 8 when UseTransaction && Mode != "Bulk" && _emittedErrors.Add(8):
-            {
-                Errors++;
-                outcome = "Deadlock · Retry 1/2";
-                kind = "warn";
-                ErrorRows.Add(new DbErrorRow("@id = 19", "DbException", "Deadlock victim chosen after retry attempt"));
-                if (ErrorMode == ErrorMode.FailFast)
-                {
-                    AddRow(outcome, kind, latency);
-                    FinishRun();
-                    return;
-                }
-
-                break;
-            }
-            case 20 when CommandTimeout <= 30 && _emittedErrors.Add(20):
-            {
-                Errors++;
-                outcome = $"Timeout ({CommandTimeout} s)";
-                kind = "fail";
-                ErrorRows.Add(new DbErrorRow("@id = 45", "SqlTimeoutException", $"CommandTimeout ({CommandTimeout} s) expired waiting on lock"));
-                if (ErrorMode == ErrorMode.FailFast)
-                {
-                    AddRow(outcome, kind, latency);
-                    FinishRun();
-                    return;
-                }
-
-                break;
-            }
-            default:
-                outcome = Mode switch
-                {
-                    "Queries" => $"{rows} rows",
-                    "Bulk" => $"{rows} rows affected",
-                    _ => $"{rows} row affected{(UseTransaction ? " · tx" : "")}"
-                };
-                kind = "ok";
-            break;
+            var e = errors[_renderedErrors++];
+            ErrorRows.Insert(0, new DbErrorRow($"@id = {e.ItemIndex + 1}", e.ExceptionType, e.Message));
         }
 
-        AddRow(outcome, kind, latency);
+        Errors = monitor.ErrorCount + monitor.Fallbacks;
+
+        UpdatePoolSlots();
+        RebuildLanes();
         NotifyComputed();
-        if (Statements >= TotalStatements)
+
+        if (monitor.IsCompleted)
+        {
+            PoolConnections = 0;
+            UpdatePoolSlots();
             FinishRun();
+        }
     }
 
-    private void AddRow(string outcome, string kind, double latency)
+    private void AddRow(DemoCompletionSnapshot completion)
     {
+        var kind = completion.Failed ? "fail" : completion.Attempts > 1 ? "warn" : "ok";
+        var outcome = completion.Failed
+            ? "Failed"
+            : completion.Attempts > 1
+                ? $"Retried ({completion.Attempts} attempts)"
+                : Mode switch
+                {
+                    "Bulk" => "batch committed",
+                    _ => "completed"
+                };
         StatementsList.Insert(0,
             new SqlStatementRow
             {
-                Key = $"@id = {18 + Statements}",
+                Key = $"@id = {completion.Index + 1}",
                 Command = Mode switch
                 {
                     "Queries" => $"SELECT {TableName}",
                     "Commands" => $"INSERT {TableName}",
                     _ => $"BULK {TableName}"
                 },
-                DurationText = string.Format(CultureInfo.InvariantCulture, "{0:0} ms", latency),
-                Connection = $"conn #{(Statements % Math.Max(1, PoolMax)) + 1}",
+                DurationText = string.Format(CultureInfo.InvariantCulture, "{0:0} ms", completion.DurationMs),
+                Connection = $"conn #{(completion.Index % Math.Max(1, PoolMax)) + 1}",
                 Outcome = outcome,
                 Kind = kind
             });
         while (StatementsList.Count > 40)
             StatementsList.RemoveAt(StatementsList.Count - 1);
-        RebuildLanes();
     }
 
     private void RebuildLanes()
     {
         LaneRows.Clear();
         foreach (var row in StatementsList.Take(5)) LaneRows.Add(row);
-        if (LaneRows.Count >= 5 || StatementsList.Count <= 0 || Statements >= TotalStatements)
+        var started = Monitor?.Started ?? Statements;
+        if (LaneRows.Count >= 5 || Monitor is null || Monitor.IsCompleted)
             return;
 
         for (var i = LaneRows.Count; i < 5; i++)
         {
             LaneRows.Add(new SqlStatementRow
             {
-                Key = $"@id = {18 + Statements + i + 1}",
+                Key = $"@id = {started + i + 1}",
                 Command = Mode == "Queries" ? $"SELECT {TableName}" : $"INSERT {TableName}",
                 DurationText = "queued",
                 Connection = "—",
@@ -467,8 +409,8 @@ public sealed partial class SqlViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunSqlAsync(
-            ct,
+        RunMonitoredAsync((token, monitor) => DemoExecutor.RunSqlAsync(
+            token,
             new SqlRunOptions(
                 Provider,
                 Mode,
@@ -476,13 +418,13 @@ public sealed partial class SqlViewModel : DemoViewModelBase
                 Concurrency,
                 Isolation,
                 UseTransaction,
-                ErrorMode)
-        );
+                ErrorMode),
+            monitor), ct);
 }
 
 public sealed partial class SqlServerViewModel : DemoViewModelBase
 {
-    private readonly HashSet<int> _emittedErrors = [];
+    private int _renderedErrors;
 
     [ObservableProperty]
     private int _rowsLoaded;
@@ -521,12 +463,14 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
     public bool IsIDataReader => SourceType == "IDataReader";
     public string EmptyStateText => $"No bulk-copy errors across {Batches} batches ({CommittedRows} rows committed).";
     public string BulkOptionsText => $"TABLOCK · {(KeepIdentity ? "KeepIdentity" : "no KeepIdentity")} ·\n{(CheckConstraints ? "CheckConstraints" : "no CheckConstraints")} · timeout {Timeout} s";
-    public int Batches => RowsLoaded == 0 ? 0 : (RowsLoaded + BatchSize - 1) / Math.Max(1, BatchSize);
+    public int Batches => Monitor is null ? 0 : Monitor.Completed + Monitor.ErrorCount;
     public string BatchesText => Batches.ToString(CultureInfo.InvariantCulture);
-    public int ActiveStreams => RowsLoaded >= TotalRows ? 0 : Math.Min(Concurrency, Math.Max(1, TotalBatches - Batches));
+    public int ActiveStreams => Monitor?.Active ?? 0;
     public int TotalBatches => (int)Math.Ceiling(TotalRows / (double)Math.Max(1, BatchSize));
     public string BatchCaption => $"{ActiveStreams} active · {BatchSize / 1000.0:0.#}k/batch";
-    public string ThroughputText => RowsLoaded == 0 ? "0 rows/s" : string.Format(CultureInfo.InvariantCulture, "{0:N0} rows/s", RowsLoaded / Math.Max(0.1, ElapsedSeconds));
+    public string ThroughputText => RowsLoaded == 0 || Monitor is null
+        ? "0 rows/s"
+        : string.Format(CultureInfo.InvariantCulture, "{0:N0} rows/s", RowsLoaded / Math.Max(0.1, Monitor.Elapsed.TotalSeconds));
     public string ErrorsText => Errors.ToString(CultureInfo.InvariantCulture);
     public string ErrorsCaption => Errors > 0 ? $"{Errors} failed batch{(Errors == 1 ? "" : "es")}" : RowsLoaded > 0 ? "clean run" : "no errors";
     public string StreamsCaption => $"{Concurrency} streams";
@@ -636,58 +580,32 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
     }
     // ReSharper restore UnusedParameterInPartialMethod
 
-    private void RebuildBatches()
+    private void RebuildBatches() => RebuildBatches(Monitor);
+
+    private void RebuildBatches(DemoRunMonitor? monitor)
     {
         BatchRows.Clear();
         SourceBatchRows.Clear();
-        if (RowsLoaded == 0 && TotalBatches > 0)
+        var current = monitor is null ? 0 : Math.Min(TotalBatches, monitor.Completed + monitor.ErrorCount);
+        var from = Math.Max(1, current - 1);
+        var to = Math.Min(TotalBatches, Math.Max(current + 3, from + 3));
+        for (var b = from; b <= to; b++)
         {
-            for (var b = 1; b <= Math.Min(3, TotalBatches); b++)
-            {
-                var rowsText = Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize)).ToString("N0", CultureInfo.InvariantCulture);
-                BatchRows.Add(new ProviderBatchRow
-                {
-                    Label = $"Batch #{b:00}",
-                    TypeText = $"stream {((b - 1) % Math.Max(1, Concurrency)) + 1}",
-                    RowsText = rowsText,
-                    ElapsedText = "queued",
-                    StateText = "Queued",
-                    Kind = "queued"
-                });
-                SourceBatchRows.Add(new ProviderBatchRow
-                {
-                    Label = $"Batch #{b:00}",
-                    TypeText = "rows",
-                    RowsText = rowsText,
-                    StateText = "Queued",
-                    Kind = "queued"
-                });
-            }
-
-            return;
-        }
-
-        var current = Batches;
-        var failedBatch = Errors > 0 ? 2 : -1;
-        foreach (var (b, rows, committed, streaming, failed) in ProviderBatchSlices.Window(
-                     current,
-                     TotalBatches,
-                     TotalRows,
-                     BatchSize,
-                     4,
-                     failedBatch
-                 ))
-        {
-            var state = failed ? "Failed" : committed ? "Committed" : streaming ? "Streaming" : "Queued";
-            var kind = failed ? "fail" : committed ? "ok" : streaming ? "run" : "queued";
+            var index = b - 1;
+            var completion = monitor?.Completions.FirstOrDefault(c => c.Index == index);
+            var failed = monitor?.Errors.FirstOrDefault(e => e.ItemIndex == index) is not null;
+            var streaming = monitor?.ActiveItems.Any(a => a.Index == index) == true;
+            var rows = Math.Min(BatchSize, TotalRows - (index * BatchSize));
+            var state = failed ? "Failed" : completion is not null ? "Committed" : streaming ? "Streaming" : "Queued";
+            var kind = failed ? "fail" : completion is not null ? "ok" : streaming ? "run" : "queued";
             var rowsText = rows.ToString("N0", CultureInfo.InvariantCulture);
             BatchRows.Add(new ProviderBatchRow
             {
                 Label = $"Batch #{b:00}",
                 TypeText = $"stream {((b - 1) % Math.Max(1, Concurrency)) + 1}",
                 RowsText = rowsText,
-                ElapsedText = committed
-                    ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 14 + ((b % 7) * 9))
+                ElapsedText = completion is not null
+                    ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", completion.DurationMs)
                     : streaming
                         ? "running"
                         : "—",
@@ -707,43 +625,47 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
+        _renderedErrors = 0;
         RowsLoaded = 0;
         Errors = 0;
-        _emittedErrors.Clear();
         ErrorRows.Clear();
         SelectedTab = 0;
-        RebuildBatches();
+        RebuildBatches(null);
         NotifyComputed();
     }
 
-    protected override void OnStarted() => OnReset();
+    protected override void OnStarted()
+    {
+        OnReset();
+        BeginRun();
+    }
 
     protected override void OnTick()
     {
-        if (RowsLoaded >= TotalRows)
+        var monitor = Monitor;
+        if (monitor is null)
         {
             FinishRun();
             return;
         }
 
-        var optionFactor = (CheckConstraints ? 0.9 : 1.0) * (KeepIdentity ? 0.95 : 1.0) * (Timeout < 10 ? 0.8 : 1.0);
-        var step = (int)Math.Max(100, BatchSize * Math.Max(1, Concurrency) / 5.0 * optionFactor);
-        RowsLoaded = Math.Min(TotalRows, RowsLoaded + step);
-        if (IsIDataReader && RowsLoaded >= Math.Min(BatchSize * 2, TotalRows / 4) && _emittedErrors.Add(2))
+        RowsLoaded = (int)Math.Min(int.MaxValue, monitor.RowsMaterialized);
+        var errors = monitor.Errors;
+        while (_renderedErrors < errors.Count)
         {
-            Errors++;
-            ErrorRows.Add(new DbErrorRow("Batch #02", "InvalidOperationException", "Malformed row in IDataReader stream: column EmailAddress was DBNull"));
-            if (ErrorMode == ErrorMode.FailFast)
-            {
-                NotifyComputed();
-                FinishRun();
-                return;
-            }
+            var e = errors[_renderedErrors++];
+            ErrorRows.Insert(0, new DbErrorRow($"Batch #{e.ItemIndex + 1:00}", e.ExceptionType, e.Message));
         }
 
-        RebuildBatches();
+        Errors = monitor.ErrorCount;
+        RebuildBatches(monitor);
         NotifyComputed();
-        if (RowsLoaded >= TotalRows) FinishRun();
+
+        if (monitor.IsCompleted)
+        {
+            NotifyComputed();
+            FinishRun();
+        }
     }
 
     private void NotifyComputed()
@@ -755,8 +677,8 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunSqlServerSimulatedAsync(
-            ct,
+        RunMonitoredAsync((token, monitor) => DemoExecutor.RunSqlServerSimulatedAsync(
+            token,
             new ProviderRunOptions(
                 BatchSize,
                 Concurrency,
@@ -771,14 +693,13 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
                 TotalRows,
                 Timeout,
                 KeepIdentity,
-                CheckConstraints)
-        );
+                CheckConstraints),
+            monitor), ct);
 }
 
 public sealed partial class PostgreSqlViewModel : DemoViewModelBase
 {
-    private bool _emittedError;
-    private int _errorChunk = -1;
+    private int _renderedErrors;
 
     [ObservableProperty]
     private int _rowsLoaded;
@@ -841,12 +762,14 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
     public string ColumnsText => string.Join(", ", ParseTable().Columns);
     public bool HasErrors => Errors > 0;
     public bool HasNoErrors => Errors == 0;
-    public int Batches => RowsLoaded == 0 ? 0 : (RowsLoaded + BatchSize - 1) / Math.Max(1, BatchSize);
+    public int Batches => Monitor is null ? 0 : Monitor.Completed + Monitor.ErrorCount;
     public string BatchesText => Batches.ToString(CultureInfo.InvariantCulture);
     public int TotalBatches => (int)Math.Ceiling(TotalRows / (double)Math.Max(1, BatchSize));
-    public int ActiveImporters => RowsLoaded >= TotalRows ? 0 : Math.Min(Concurrency, Math.Max(1, TotalBatches - Batches));
+    public int ActiveImporters => Monitor?.Active ?? 0;
     public string BatchCaption => $"{ActiveImporters} active";
-    public string ThroughputText => RowsLoaded == 0 ? "0 rows/s" : string.Format(CultureInfo.InvariantCulture, "{0:N0} rows/s", RowsLoaded / Math.Max(0.1, ElapsedSeconds));
+    public string ThroughputText => RowsLoaded == 0 || Monitor is null
+        ? "0 rows/s"
+        : string.Format(CultureInfo.InvariantCulture, "{0:N0} rows/s", RowsLoaded / Math.Max(0.1, Monitor.Elapsed.TotalSeconds));
     public string ImportersCaption => $"{Concurrency} parallel importers";
     public string FormatTabHint => Format;
     public string ImporterName => Format switch { "Binary" => "NpgsqlBeginBinaryImport", "CSV" => "NpgsqlBeginTextImport", _ => "COPY FROM STDIN" };
@@ -976,29 +899,24 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
             MappingRows.Add(new MappingRow($"source.{c}", $"{TargetTable}.{c}"));
     }
 
-    private void RebuildBatches()
+    private void RebuildBatches() => RebuildBatches(Monitor);
+
+    private void RebuildBatches(DemoRunMonitor? monitor)
     {
         ChunkRows.Clear();
         BatchRows.Clear();
-        if (RowsLoaded == 0)
+        var current = monitor is null ? 0 : Math.Min(TotalBatches, monitor.Completed + monitor.ErrorCount);
+        var from = Math.Max(1, current - 1);
+        var to = Math.Min(TotalBatches, Math.Max(current + 3, from + 3));
+        for (var b = from; b <= to; b++)
         {
-            RebuildMappings();
-            return;
-        }
-
-        var current = Batches;
-        var failedBatch = Errors > 0 ? _errorChunk : -1;
-        foreach (var (b, rows, committed, streaming, failed) in ProviderBatchSlices.Window(
-                     current,
-                     TotalBatches,
-                     TotalRows,
-                     BatchSize,
-                     3,
-                     failedBatch
-                 ))
-        {
-            var state = failed ? "Failed" : committed ? "Committed" : streaming ? "Streaming" : "Queued";
-            var kind = failed ? "fail" : committed ? "ok" : streaming ? "run" : "queued";
+            var index = b - 1;
+            var completion = monitor?.Completions.FirstOrDefault(c => c.Index == index);
+            var failed = monitor?.Errors.FirstOrDefault(e => e.ItemIndex == index) is not null;
+            var streaming = monitor?.ActiveItems.Any(a => a.Index == index) == true;
+            var rows = Math.Min(BatchSize, TotalRows - (index * BatchSize));
+            var state = failed ? "Failed" : completion is not null ? "Committed" : streaming ? "Streaming" : "Queued";
+            var kind = failed ? "fail" : completion is not null ? "ok" : streaming ? "run" : "queued";
             var rowsText = rows.ToString("N0", CultureInfo.InvariantCulture);
             ChunkRows.Add(new ProviderBatchRow
             {
@@ -1013,8 +931,8 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
                 Label = $"#{b:00}",
                 TypeText = "COPY",
                 RowsText = rowsText,
-                ElapsedText = committed
-                    ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 17 + ((b % 7) * 11))
+                ElapsedText = completion is not null
+                    ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", completion.DurationMs)
                     : streaming
                         ? "running"
                         : "—",
@@ -1026,49 +944,48 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
+        _renderedErrors = 0;
         RowsLoaded = 0;
         Errors = 0;
-        _emittedError = false;
-        _errorChunk = -1;
         ErrorRows.Clear();
         SelectedTab = 0;
         RebuildMappings();
-        RebuildBatches();
+        RebuildBatches(null);
         NotifyComputed();
     }
 
-    protected override void OnStarted() => OnReset();
+    protected override void OnStarted()
+    {
+        OnReset();
+        BeginRun();
+    }
 
     protected override void OnTick()
     {
-        if (RowsLoaded >= TotalRows)
+        var monitor = Monitor;
+        if (monitor is null)
         {
             FinishRun();
             return;
         }
 
-        var weight = Format switch
+        RowsLoaded = (int)Math.Min(int.MaxValue, monitor.RowsMaterialized);
+        var errors = monitor.Errors;
+        while (_renderedErrors < errors.Count)
         {
-            "Binary" => 1.0,
-            "CSV" => 0.8, _ => 0.65
-        };
-        var step = (int)Math.Max(100, BatchSize * Math.Max(1, Concurrency) * weight / 5);
-        RowsLoaded = Math.Min(TotalRows, RowsLoaded + step);
-        if (!_emittedError && RowsLoaded >= TotalRows / 4)
-        {
-            _emittedError = true;
-            Errors++;
-            var chunk = Math.Max(1, (RowsLoaded / Math.Max(1, BatchSize)) + 1);
-            _errorChunk = chunk;
-            var (name, _) = ParseTable();
-            var tableLeaf = name.Contains('.') ? name[(name.LastIndexOf('.') + 1)..] : name;
-            ErrorRows.Add(new DbErrorRow($"Chunk #{chunk:00}", "PostgresException", $"23505: duplicate key value violates unique constraint \"{tableLeaf}_email_key\""));
+            var e = errors[_renderedErrors++];
+            ErrorRows.Insert(0, new DbErrorRow($"Chunk #{e.ItemIndex + 1:00}", e.ExceptionType, e.Message));
         }
 
-        RebuildBatches();
+        Errors = monitor.ErrorCount;
+        RebuildBatches(monitor);
         NotifyComputed();
-        if (RowsLoaded >= TotalRows)
+
+        if (monitor.IsCompleted)
+        {
+            NotifyComputed();
             FinishRun();
+        }
     }
 
     private void NotifyComputed()
@@ -1080,7 +997,7 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunPostgreSqlSimulatedAsync(ct,
+        RunMonitoredAsync((token, monitor) => DemoExecutor.RunPostgreSqlSimulatedAsync(token,
             new ProviderRunOptions(
                 BatchSize,
                 Concurrency,
@@ -1092,14 +1009,14 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
                 Quote,
                 Header,
                 "Rows",
-                TotalRows)
-        );
+                TotalRows),
+            monitor), ct);
 }
 
 // ReSharper disable once MemberCanBeInternal
 public sealed partial class MySqlViewModel : DemoViewModelBase
 {
-    private bool _emittedError;
+    private int _renderedErrors;
     public override string PackageKey => "MySql";
     public override string PackageLabel => "Rivulet.Sql.MySql";
     public override string ScreenTitle => "Parallel MySqlBulkLoader ingestion";
@@ -1142,9 +1059,11 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
     public string TargetTable => "db." + ParseTable().Name;
     public string ActiveWorkersText => $"{ActiveWorkers} active";
     public int TotalBatches => (int)Math.Ceiling(TotalRows / (double)Math.Max(1, BatchSize));
-    public int Batches => RowsLoaded == 0 ? 0 : (RowsLoaded + BatchSize - 1) / Math.Max(1, BatchSize);
+    public int Batches => Monitor is null ? 0 : Monitor.Completed + Monitor.ErrorCount;
     public string BatchesText => Batches.ToString(CultureInfo.InvariantCulture);
-    public string ThroughputText => RowsLoaded == 0 ? "0 rows/s" : string.Format(CultureInfo.InvariantCulture, "{0:N0} rows/s", RowsLoaded / Math.Max(0.1, ElapsedSeconds));
+    public string ThroughputText => RowsLoaded == 0 || Monitor is null
+        ? "0 rows/s"
+        : string.Format(CultureInfo.InvariantCulture, "{0:N0} rows/s", RowsLoaded / Math.Max(0.1, Monitor.Elapsed.TotalSeconds));
     public string FilesCaption => IsCsvFiles ? $"{DemoSpec.MySqlFileCount} CSV files" : "in-memory CSV strings";
     public string FilesValueText => IsCsvFiles ? DemoSpec.MySqlFileCount.ToString(CultureInfo.InvariantCulture) : "0";
     public string FilesHeader => Source;
@@ -1264,47 +1183,30 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
             MappingRows.Add(new MappingRow($"csv.{c}", $"{TargetTable}.{c}"));
     }
 
-    private void RebuildBatches()
+    private void RebuildBatches() => RebuildBatches(Monitor);
+
+    private void RebuildBatches(DemoRunMonitor? monitor)
     {
         BatchRows.Clear();
-        if (RowsLoaded == 0 && TotalBatches > 0)
+        var current = monitor is null ? 0 : Math.Min(TotalBatches, monitor.Completed + monitor.ErrorCount);
+        var from = Math.Max(1, current - 1);
+        var to = Math.Min(TotalBatches, Math.Max(current + 3, from + 3));
+        for (var b = from; b <= to; b++)
         {
-            for (var b = 1; b <= Math.Min(3, TotalBatches); b++)
-            {
-                BatchRows.Add(new ProviderBatchRow
-                {
-                    Label = $"#{b:00}",
-                    TypeText = BatchSource(b),
-                    RowsText = Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize)).ToString("N0", CultureInfo.InvariantCulture),
-                    ElapsedText = "queued",
-                    StateText = "Queued",
-                    Kind = "queued"
-                });
-            }
-
-            return;
-        }
-
-        var current = Batches;
-        var errorBatch = Errors > 0 ? Math.Max(1, TotalRows / 3 / Math.Max(1, BatchSize)) : -1;
-        foreach (var (b, rows, committed, streaming, failed) in ProviderBatchSlices.Window(
-                     current,
-                     TotalBatches,
-                     TotalRows,
-                     BatchSize,
-                     3,
-                     errorBatch
-                 ))
-        {
-            var state = failed ? "1 error" : committed ? "Loaded" : streaming ? "Streaming" : "Queued";
-            var kind = failed ? "fail" : committed ? "ok" : streaming ? "run" : "queued";
+            var index = b - 1;
+            var completion = monitor?.Completions.FirstOrDefault(c => c.Index == index);
+            var failed = monitor?.Errors.FirstOrDefault(e => e.ItemIndex == index) is not null;
+            var streaming = monitor?.ActiveItems.Any(a => a.Index == index) == true;
+            var rows = Math.Min(BatchSize, TotalRows - (index * BatchSize));
+            var state = failed ? "1 error" : completion is not null ? "Loaded" : streaming ? "Streaming" : "Queued";
+            var kind = failed ? "fail" : completion is not null ? "ok" : streaming ? "run" : "queued";
             BatchRows.Add(new ProviderBatchRow
             {
                 Label = $"#{b:00}",
                 TypeText = BatchSource(b),
                 RowsText = rows.ToString("N0", CultureInfo.InvariantCulture),
-                ElapsedText = committed
-                    ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 12 + ((b % 6) * 9))
+                ElapsedText = completion is not null
+                    ? string.Format(CultureInfo.InvariantCulture, "{0:0} ms", completion.DurationMs)
                     : streaming
                         ? "running"
                         : "—",
@@ -1317,7 +1219,9 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
     private string BatchSource(int batch) =>
         IsCsvFiles ? $"users-{((batch - 1) % DemoSpec.MySqlFileCount) + 1:00}.csv" : $"in-memory chunk #{batch:00}";
 
-    private void RebuildFiles()
+    private void RebuildFiles() => RebuildFiles(Monitor);
+
+    private void RebuildFiles(DemoRunMonitor? monitor)
     {
         FileRows.Clear();
         if (IsCsvFiles)
@@ -1325,18 +1229,23 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
             const int fileCount = DemoSpec.MySqlFileCount;
             var rowsPerFile = TotalRows / fileCount;
             var batchesPerFile = (int)Math.Ceiling(rowsPerFile / (double)Math.Max(1, BatchSize));
-            var currentBatch = Batches;
-            var errorFile = Errors > 0 ? ((Math.Max(1, TotalRows / 3 / Math.Max(1, BatchSize)) - 1) % fileCount) + 1 : -1;
             for (var f = 1; f <= fileCount; f++)
             {
-                var lastBatch = f * batchesPerFile;
-                var state = f == errorFile ? "1 error" : currentBatch >= lastBatch ? "Loaded" : currentBatch >= ((f - 1) * batchesPerFile) + 1 ? "Streaming" : "Queued";
-                var kind = f == errorFile ? "fail" : currentBatch >= lastBatch ? "ok" : currentBatch >= ((f - 1) * batchesPerFile) + 1 ? "run" : "queued";
+                var first = (f - 1) * batchesPerFile;
+                var last = Math.Min(TotalBatches, f * batchesPerFile);
+                var failed = Enumerable.Range(first, Math.Max(0, last - first))
+                    .Any(i => monitor?.Errors.Any(e => e.ItemIndex == i) == true);
+                var completed = Enumerable.Range(first, Math.Max(0, last - first))
+                    .Count(i => monitor?.Completions.Any(c => c.Index == i) == true);
+                var active = Enumerable.Range(first, Math.Max(0, last - first))
+                    .Any(i => monitor?.ActiveItems.Any(a => a.Index == i) == true);
+                var state = failed ? "1 error" : completed >= last - first ? "Loaded" : completed > 0 || active ? "Streaming" : "Queued";
+                var kind = failed ? "fail" : state == "Loaded" ? "ok" : state == "Streaming" ? "run" : "queued";
                 FileRows.Add(new MySqlFileRow
                 {
                     File = $"users-{f:00}.csv",
                     Rows = rowsPerFile.ToString("N0", CultureInfo.InvariantCulture),
-                    Size = string.Format(CultureInfo.InvariantCulture, "{0:0.0} MB", rowsPerFile * 0.00016),
+                    Size = string.Format(CultureInfo.InvariantCulture, "{0:0.0} MB", rowsPerFile * DemoSpec.MySqlCsvBytesPerRow / (1024.0 * 1024.0)),
                     State = state,
                     Kind = kind
                 });
@@ -1344,19 +1253,23 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
         }
         else
         {
-            var current = Batches;
-            var from = Math.Max(1, current - 2);
-            var to = Math.Min(Math.Max(1, TotalBatches), Math.Max(current + 2, from + 3));
+            var current = monitor is null ? 0 : Math.Min(TotalBatches, monitor.Completed + monitor.ErrorCount);
+            var from = Math.Max(1, current - 1);
+            var to = Math.Min(Math.Max(1, TotalBatches), Math.Max(current + 3, from + 3));
             for (var b = from; b <= to; b++)
             {
-                var isCurrent = b == current + 1 && RowsLoaded < TotalRows;
-                var state = b <= current ? "Loaded" : isCurrent ? "Streaming" : "Queued";
-                var kind = b <= current ? "ok" : isCurrent ? "run" : "queued";
+                var index = b - 1;
+                var completion = monitor?.Completions.FirstOrDefault(c => c.Index == index);
+                var failed = monitor?.Errors.FirstOrDefault(e => e.ItemIndex == index) is not null;
+                var active = monitor?.ActiveItems.Any(a => a.Index == index) == true;
+                var state = failed ? "1 error" : completion is not null ? "Loaded" : active ? "Streaming" : "Queued";
+                var kind = failed ? "fail" : completion is not null ? "ok" : active ? "run" : "queued";
+                var rows = Math.Min(BatchSize, TotalRows - (index * BatchSize));
                 FileRows.Add(new MySqlFileRow
                 {
                     File = $"strings-batch #{b:00}",
-                    Rows = Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize)).ToString("N0", CultureInfo.InvariantCulture),
-                    Size = string.Format(CultureInfo.InvariantCulture, "{0:0.0} MB", Math.Min(BatchSize, TotalRows - ((b - 1) * BatchSize)) * 0.00016),
+                    Rows = rows.ToString("N0", CultureInfo.InvariantCulture),
+                    Size = string.Format(CultureInfo.InvariantCulture, "{0:0.0} MB", rows * DemoSpec.MySqlCsvBytesPerRow / (1024.0 * 1024.0)),
                     State = state,
                     Kind = kind
                 });
@@ -1366,52 +1279,53 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
+        _renderedErrors = 0;
         RowsLoaded = 0;
         Errors = 0;
-        _emittedError = false;
         ActiveWorkers = 0;
         ErrorRows.Clear();
         SelectedTab = 0;
         RebuildMappings();
-        RebuildBatches();
-        RebuildFiles();
+        RebuildBatches(null);
+        RebuildFiles(null);
         NotifyComputed();
     }
 
     protected override void OnStarted()
     {
         OnReset();
-        ActiveWorkers = Math.Min(Concurrency, TotalBatches);
-        OnPropertyChanged(nameof(ActiveWorkersText));
+        BeginRun();
     }
 
     protected override void OnTick()
     {
-        if (RowsLoaded >= TotalRows)
+        var monitor = Monitor;
+        if (monitor is null)
         {
             FinishRun();
             return;
         }
 
-        var weight = IsCsvFiles ? 1.0 : 0.8;
-        var step = (int)Math.Max(100, BatchSize * Math.Max(1, Concurrency) * weight / 5);
-        RowsLoaded = Math.Min(TotalRows, RowsLoaded + step);
-        ActiveWorkers = RowsLoaded >= TotalRows ? 0 : Math.Min(Concurrency, Math.Max(1, TotalBatches - Batches));
-        if (!_emittedError && RowsLoaded >= TotalRows / 3)
+        RowsLoaded = (int)Math.Min(int.MaxValue, monitor.RowsMaterialized);
+        var errors = monitor.Errors;
+        while (_renderedErrors < errors.Count)
         {
-            _emittedError = true;
-            Errors++;
-            var batchIdx = Math.Max(1, TotalRows / 3 / Math.Max(1, BatchSize));
-            var key = IsCsvFiles ? $"users-{((batchIdx - 1) % DemoSpec.MySqlFileCount) + 1:00}.csv" : $"strings-batch #{batchIdx:00}";
-            var (name, _) = ParseTable();
-            ErrorRows.Add(new DbErrorRow(key, "MySqlException", $"Duplicate entry '44192' for key '{name}.PRIMARY'"));
+            var e = errors[_renderedErrors++];
+            ErrorRows.Insert(0, new DbErrorRow($"Batch #{e.ItemIndex + 1:00}", e.ExceptionType, e.Message));
         }
 
-        RebuildBatches();
-        RebuildFiles();
+        Errors = monitor.ErrorCount;
+        ActiveWorkers = monitor.Active;
+        RebuildBatches(monitor);
+        RebuildFiles(monitor);
         NotifyComputed();
-        if (RowsLoaded >= TotalRows)
+
+        if (monitor.IsCompleted)
+        {
+            ActiveWorkers = 0;
+            NotifyComputed();
             FinishRun();
+        }
     }
 
     private void NotifyComputed()
@@ -1424,7 +1338,7 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunMySqlSimulatedAsync(ct,
+        RunMonitoredAsync((token, monitor) => DemoExecutor.RunMySqlSimulatedAsync(token,
             new ProviderRunOptions(
                 BatchSize,
                 Concurrency,
@@ -1437,6 +1351,6 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
                 false,
                 Source,
                 TotalRows,
-                LineTerminator: LineTerminator)
-        );
+                LineTerminator: LineTerminator),
+            monitor), ct);
 }

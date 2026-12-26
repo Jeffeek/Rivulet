@@ -3,6 +3,7 @@
              xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
              xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
              x:Class="Rivulet.Lab.Views.DiagnosticsView"
              x:DataType="vm:DiagnosticsViewModel">
   <UserControl.Styles>
@@ -66,8 +67,8 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="16,14" Spacing="10">
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="Items" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Items, Mode=TwoWay}" Minimum="1" Maximum="10000" Increment="10" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="64" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Items" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Items, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.DiagnosticsItemsMin}" Maximum="{x:Static models:DemoLimits.DiagnosticsItemsMax}" Increment="10" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.DiagnosticsConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
             <StackPanel Spacing="4">
               <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Failure rate" Classes="medium" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding FailureRate, StringFormat='{}{0:0}%'}" Classes="mono-sm semibold" /></Grid>
@@ -84,9 +85,9 @@
             </StackPanel>
             <Border Classes="hsep" />
             <TextBlock Text="Health thresholds" Classes="section" />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Max error rate · %" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding MaxErrorRate, Mode=TwoWay}" Minimum="0" Maximum="100" Increment="1" FormatString="0" /></Grid>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Max failure count" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding MaxFailureCount, Mode=TwoWay}" Minimum="1" Maximum="1000000" Increment="10" FormatString="0" /></Grid>
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Poll interval · ms" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding PollIntervalMs, Mode=TwoWay}" Minimum="100" Maximum="10000" Increment="100" FormatString="0" /></Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Max error rate · %" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding MaxErrorRate, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.ErrorRateMinPercent}" Maximum="{x:Static models:DemoLimits.ErrorRateMaxPercent}" Increment="1" FormatString="0" /></Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Max failure count" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding MaxFailureCount, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.FailureCountMin}" Maximum="{x:Static models:DemoLimits.FailureCountMax}" Increment="10" FormatString="0" /></Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="Poll interval · ms" Classes="muted" VerticalAlignment="Center" /><NumericUpDown Grid.Column="1" Width="132" Value="{Binding PollIntervalMs, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.PollIntervalMinMs}" Maximum="{x:Static models:DemoLimits.PollIntervalMaxMs}" Increment="100" FormatString="0" /></Grid>
           </StackPanel>
         </ScrollViewer>
       </Border>

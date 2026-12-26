@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
              xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
              x:Class="Rivulet.Lab.Views.CoreView"
@@ -81,7 +82,7 @@
                 <TextBlock Text="Workers" Classes="medium" FontSize="12" />
                 <TextBlock Text="MaxDegreeOfParallelism" Classes="muted" FontSize="11" />
               </StackPanel>
-              <NumericUpDown Grid.Column="1" Width="124" Value="{Binding Workers, Mode=TwoWay}" Minimum="1" Maximum="64" Increment="1" FormatString="0" />
+              <NumericUpDown Grid.Column="1" Width="124" Value="{Binding Workers, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.CoreMaxConcurrency}" Increment="1" FormatString="0" />
             </Grid>
 
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -107,11 +108,11 @@
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <StackPanel Spacing="5">
                 <TextBlock Text="MaxRetries" Classes="medium" FontSize="12" />
-                <NumericUpDown Value="{Binding MaxRetries, Mode=TwoWay}" Minimum="0" Maximum="10" Increment="1" FormatString="0" />
+                <NumericUpDown Value="{Binding MaxRetries, Mode=TwoWay}" Minimum="0" Maximum="{x:Static models:DemoLimits.MaxRetries}" Increment="1" FormatString="0" />
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="5">
                 <TextBlock Text="BaseDelay · ms" Classes="medium" FontSize="12" />
-                <NumericUpDown Value="{Binding BaseDelayMs, Mode=TwoWay}" Minimum="1" Maximum="10000" Increment="50" FormatString="0" />
+                <NumericUpDown Value="{Binding BaseDelayMs, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.BaseDelayMinMs}" Maximum="{x:Static models:DemoLimits.BaseDelayMaxMs}" Increment="50" FormatString="0" />
               </StackPanel>
             </Grid>
 
@@ -136,8 +137,8 @@
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsRateLimitOn, Mode=TwoWay}" OnContent="" OffContent="" />
                 </Grid>
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                  <StackPanel Spacing="3"><TextBlock Text="TokensPerSecond" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding RateTokensPerSecond, Mode=TwoWay}" Minimum="1" Maximum="10000" Increment="10" FormatString="0" /></StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="BurstCapacity" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding RateBurst, Mode=TwoWay}" Minimum="1" Maximum="10000" Increment="10" FormatString="0" /></StackPanel>
+                  <StackPanel Spacing="3"><TextBlock Text="TokensPerSecond" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding RateTokensPerSecond, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.RateLimitMin}" Maximum="{x:Static models:DemoLimits.RateLimitMax}" Increment="10" FormatString="0" /></StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="BurstCapacity" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding RateBurst, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.RateLimitMin}" Maximum="{x:Static models:DemoLimits.RateLimitMax}" Increment="10" FormatString="0" /></StackPanel>
                 </Grid>
               </StackPanel>
 
@@ -154,8 +155,8 @@
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsCircuitOn, Mode=TwoWay}" OnContent="" OffContent="" />
                 </Grid>
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                  <StackPanel Spacing="3"><TextBlock Text="FailureThreshold" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding CircuitFailureThreshold, Mode=TwoWay}" Minimum="1" Maximum="1000" Increment="1" FormatString="0" /></StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="OpenTimeout · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding CircuitOpenTimeoutSeconds, Mode=TwoWay}" Minimum="1" Maximum="3600" Increment="1" FormatString="0" /></StackPanel>
+                  <StackPanel Spacing="3"><TextBlock Text="FailureThreshold" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding CircuitFailureThreshold, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.CircuitFailureThresholdMin}" Maximum="{x:Static models:DemoLimits.CircuitFailureThresholdMax}" Increment="1" FormatString="0" /></StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="OpenTimeout · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding CircuitOpenTimeoutSeconds, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.CircuitOpenTimeoutMinSeconds}" Maximum="{x:Static models:DemoLimits.CircuitOpenTimeoutMaxSeconds}" Increment="1" FormatString="0" /></StackPanel>
                 </Grid>
               </StackPanel>
 
@@ -172,8 +173,8 @@
                   <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsOrderedOutput, Mode=TwoWay}" OnContent="" OffContent="" />
                 </Grid>
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                  <StackPanel Spacing="3"><TextBlock Text="ChannelCapacity" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding ChannelCapacity, Mode=TwoWay}" Minimum="1" Maximum="100000" Increment="16" FormatString="0" /></StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="PerItemTimeout · ms" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding PerItemTimeoutMs, Mode=TwoWay}" Minimum="10" Maximum="60000" Increment="100" FormatString="0" /></StackPanel>
+                  <StackPanel Spacing="3"><TextBlock Text="ChannelCapacity" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding ChannelCapacity, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.ChannelCapacityMin}" Maximum="{x:Static models:DemoLimits.ChannelCapacityMax}" Increment="16" FormatString="0" /></StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="PerItemTimeout · ms" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding PerItemTimeoutMs, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.PerItemTimeoutMinMs}" Maximum="{x:Static models:DemoLimits.PerItemTimeoutMaxMs}" Increment="100" FormatString="0" /></StackPanel>
                 </Grid>
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Text="OnFallback" Classes="muted" FontSize="12" VerticalAlignment="Center" />

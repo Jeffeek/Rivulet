@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
              x:Class="Rivulet.Lab.Views.OpenTelemetryView"
              x:DataType="vm:OpenTelemetryViewModel">
   <UserControl.Styles>
@@ -77,8 +78,8 @@
             </StackPanel>
             <Border Classes="hsep" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="Items" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Items, Mode=TwoWay}" Minimum="1" Maximum="10000" Increment="10" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="64" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Items" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Items, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.OtelItemsMin}" Maximum="{x:Static models:DemoLimits.OtelItemsMax}" Increment="10" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.OtelConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
           </StackPanel>
         </ScrollViewer>
@@ -114,10 +115,10 @@
                   <TextBlock Text="Span" Classes="muted" FontSize="11" />
                   <Grid Grid.Column="1" ColumnDefinitions="Auto,*,*,*,*,Auto" Margin="4,0,0,0">
                     <TextBlock Text="0 ms" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <TextBlock Grid.Column="1" Text="500 ms" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="1000 ms" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
-                    <TextBlock Grid.Column="3" Text="1500 ms" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
-                    <TextBlock Grid.Column="4" Text="2000 ms" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="1" Text="{Binding AxisLabel1}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding AxisLabel2}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Text="{Binding AxisLabel3}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Text="{Binding AxisLabelEnd}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" />
                   </Grid>
                 </Grid>
 

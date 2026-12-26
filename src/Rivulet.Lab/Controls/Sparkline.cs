@@ -25,7 +25,7 @@ public sealed class Sparkline : Control
 
     public Sparkline()
     {
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) => OnFrame());
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(MotionService.SparklineFrameMs), DispatcherPriority.Render, (_, _) => OnFrame());
         _timer.Stop();
         AttachedToVisualTree += (_, _) => _attached = true;
         DetachedFromVisualTree += (_, _) =>

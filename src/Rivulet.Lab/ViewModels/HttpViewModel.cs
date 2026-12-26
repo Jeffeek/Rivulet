@@ -49,8 +49,12 @@ public sealed partial class HttpRequestRow(string path) : ObservableObject
 // ReSharper disable once MemberCanBeInternal
 public sealed partial class HttpViewModel : DemoViewModelBase
 {
-    private int _tick;
-    private const int DownloadTotalMb = DemoSpec.HttpDownloadTotalMb;
+    private int _renderedErrors;
+    private long _downloadDoneBytes;
+    private long _downloadTotalBytes;
+    private readonly Dictionary<string, int> _loggedAttempts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _loggedCompletions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _loggedResumes = new(StringComparer.OrdinalIgnoreCase);
 
     [ObservableProperty]
     private string _mode = "Requests";
@@ -115,7 +119,8 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     public bool ResumeEnabled => EnableResume;
     public bool ResumeDisabled => !EnableResume;
     public string DownloadFileName => $"{DestinationFolder.Trim('/')}/{DemoSpec.HttpDownloadFileName(1)}";
-    public string DownloadSizeText => string.Format(CultureInfo.InvariantCulture, "{0:0} MB / {1} MB", DownloadProgress * DownloadTotalMb / 100.0, DownloadTotalMb);
+    public string DownloadSizeText => string.Format(CultureInfo.InvariantCulture, "{0:0.00} MB / {1:0.00} MB",
+        _downloadDoneBytes / (1024.0 * 1024.0), _downloadTotalBytes / (1024.0 * 1024.0));
     public string DownloadPercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", DownloadProgress);
     public string ClientCaption => string.IsNullOrWhiteSpace(ClientName) ? "default client" : $"\"{ClientName}\"";
 
@@ -273,12 +278,14 @@ public sealed partial class HttpViewModel : DemoViewModelBase
 
     private static void RaiseRow(HttpRequestRow r) => r.NotifyDerived();
 
-    private static bool IsRetriable(string? statuses, int code) =>
-        DemoExecutor.ParseStatusCodes(statuses).Contains((HttpStatusCode)code);
-
     protected override void OnReset()
     {
-        _tick = 0;
+        _renderedErrors = 0;
+        _downloadDoneBytes = 0;
+        _downloadTotalBytes = 0;
+        _loggedAttempts.Clear();
+        _loggedCompletions.Clear();
+        _loggedResumes.Clear();
         Throughput = 0;
         RequestsCompleted = 0;
         ActiveRequests = 0;
@@ -294,121 +301,196 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     protected override void OnStarted()
     {
         OnReset();
-        ActiveRequests = Math.Min(Concurrency, TotalRequests);
-        OnPropertyChanged(nameof(ActiveText));
-        OnPropertyChanged(nameof(BoardCaption));
+        BeginRun();
     }
 
     protected override void OnTick()
     {
-        if (RequestsCompleted >= TotalRequests)
+        var monitor = Monitor;
+        if (monitor is null)
         {
             FinishRun();
             return;
         }
 
-        _tick++;
-        if (_tick % 3 != 0)
-            return;
+        var attempts = monitor.HttpAttempts;
+        LogNewAttempts(attempts);
 
-        var index = RequestsCompleted;
-        RequestsCompleted = Math.Min(TotalRequests, RequestsCompleted + 1);
-        ActiveRequests = RequestsCompleted >= TotalRequests ? 0 : Math.Min(Concurrency, TotalRequests - RequestsCompleted);
-        Throughput = RequestsCompleted / Math.Max(0.1, ElapsedSeconds);
-
-        if (index < BoardRows.Count)
-            CompleteRow(BoardRows[index]);
-
-        DownloadProgress = Math.Min(100, RequestsCompleted * 100.0 / Math.Max(1, TotalRequests));
-
-        // Mark remaining queued rows as running when there is capacity.
-        for (var i = RequestsCompleted; i < BoardRows.Count; i++)
+        var errors = monitor.Errors;
+        while (_renderedErrors < errors.Count)
         {
-            var row = BoardRows[i];
-            if (row.Kind != "pending" || i - RequestsCompleted >= ActiveRequests)
-                continue;
-
-            row.Kind = "run";
-            row.Meta = "In flight";
-            row.StatusText = "Running";
-            RaiseRow(row);
+            var e = errors[_renderedErrors++];
+            var path = e.ItemIndex >= 0 && e.ItemIndex < BoardRows.Count ? BoardRows[e.ItemIndex].Path : "—";
+            ErrorRows.Insert(0, new HttpErrorRow(
+                $"GET {path}",
+                e.ExceptionType,
+                e.Message,
+                e.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture)));
         }
 
-        OnPropertyChanged(nameof(ActiveText));
-        OnPropertyChanged(nameof(BoardCaption));
-        if (RequestsCompleted >= TotalRequests)
+        Errors = errors.Count;
+        Retried = attempts.Count(static a => a.Attempt > 1);
+        ActiveRequests = monitor.Active;
+        Throughput = monitor.Throughput;
+        RequestsCompleted = Math.Min(TotalRequests, monitor.Completed + monitor.ErrorCount);
+
+        if (IsDownloads)
+            UpdateDownloadRows(monitor);
+        else
+            UpdateRequestRows(monitor, attempts);
+
+        if (monitor.IsCompleted)
+        {
+            ActiveRequests = 0;
             FinishRun();
+        }
     }
 
-    private void CompleteRow(HttpRequestRow row)
+    private void LogNewAttempts(IReadOnlyList<DemoHttpAttemptSnapshot> attempts)
     {
-        var now = DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture);
-        if (IsDownloads)
+        foreach (var attempt in attempts)
         {
-            var resumed = EnableResume && Retried == 0 && row.Path.EndsWith(DemoSpec.HttpDownloadFileName(1), StringComparison.Ordinal);
-            row.Kind = "ok";
-            row.Meta = resumed ? "206 Partial · resumed" : "200 OK";
-            row.StatusText = "200 OK";
-            RaiseRow(row);
-            RetryLog.Insert(0, $"[{now}] GET {row.Path} · {(resumed ? "Range resume (206 Partial Content)" : "200 OK")} · {DownloadSizeText}");
-            TrimLog();
-            return;
+            var seen = _loggedAttempts.GetValueOrDefault(attempt.Path);
+            if (attempt.Attempt <= seen) continue;
+
+            _loggedAttempts[attempt.Path] = attempt.Attempt;
+            var status = attempt.StatusCode == 0 ? "ERR" : attempt.StatusCode.ToString(CultureInfo.InvariantCulture);
+            var retryAfter = attempt.RetryAfter is { } after ? $" · Retry-After {after}s" : string.Empty;
+            RetryLog.Insert(0, string.Format(CultureInfo.InvariantCulture, "[{0}] GET {1} · attempt {2} · {3}{4} · {5:0} ms",
+                attempt.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture),
+                attempt.Path, attempt.Attempt, status, retryAfter, attempt.ElapsedMs));
         }
 
-        if (row.Path.Contains("items/3", StringComparison.Ordinal) || row.Path.Contains("items/4", StringComparison.Ordinal))
+        TrimLog();
+    }
+
+    private void UpdateRequestRows(DemoRunMonitor monitor, IReadOnlyList<DemoHttpAttemptSnapshot> attempts)
+    {
+        var completions = monitor.Completions;
+        var errors = monitor.Errors;
+        foreach (var (row, index) in BoardRows.Select(static (r, i) => (r, i)))
         {
-            var code = row.Path.Contains("items/3", StringComparison.Ordinal) ? 429 : 503;
-            var retriable = IsRetriable(RetriableStatuses, code);
-            if (retriable && Retries > 0)
+            var pathAttempts = attempts.Where(a => string.Equals(a.Path, row.Path, StringComparison.OrdinalIgnoreCase)).ToList();
+            var failed = errors.Any(e => e.ItemIndex == index);
+            var completed = completions.Any(c => c.Index == index && !c.Failed);
+            var active = monitor.ActiveItems.Any(a => a.Index == index);
+            var last = pathAttempts.Count > 0 ? pathAttempts[^1] : null;
+
+            if (failed)
             {
-                Retried++;
-                row.Kind = "warn";
-                row.StatusText = code == 429 ? "429 → 200 OK" : "503 → 200 OK";
-                row.Meta = code == 429
-                    ? $"Attempt 2/{Retries + 1} · Retry-After {DemoSpec.HttpRetryAfterSeconds429}s"
-                    : $"Attempt 2/{Retries + 1} · Retry-After {DemoSpec.HttpRetryAfterSeconds503}s";
-                RetryLog.Insert(0, $"[{now}] {row.Path} · {code} Retry-After · attempt 1/{Retries + 1} sleeping · then 200 OK");
+                row.Kind = "fail";
+                row.StatusText = last is { StatusCode: not 0 } ? StatusLabel(last.StatusCode) : "Failed";
+                row.Meta = last is not null
+                    ? string.Format(CultureInfo.InvariantCulture, "Attempt {0} · {1:0} ms", last.Attempt, last.ElapsedMs)
+                    : "Failed";
+            }
+            else if (completed && last is not null)
+            {
+                row.Kind = pathAttempts.Count > 1 ? "warn" : "ok";
+                row.StatusText = pathAttempts.Count > 1
+                    ? string.Join(" → ", pathAttempts.Select(static a => a.StatusCode == 200 ? "200" : StatusLabel(a.StatusCode)))
+                    : StatusLabel(last.StatusCode);
+                var retryAfter = pathAttempts.FirstOrDefault(static a => a.RetryAfter is not null)?.RetryAfter;
+                row.Meta = retryAfter is not null
+                    ? string.Format(CultureInfo.InvariantCulture, "Attempt {0} · Retry-After {1}s · {2:0} ms", last.Attempt, retryAfter, last.ElapsedMs)
+                    : string.Format(CultureInfo.InvariantCulture, "{0:0} ms", last.ElapsedMs);
+            }
+            else if (active || last is not null)
+            {
+                row.Kind = "run";
+                row.StatusText = last is { StatusCode: not 0 } ? StatusLabel(last.StatusCode) : "Running";
+                row.Meta = last is not null
+                    ? string.Format(CultureInfo.InvariantCulture, "Attempt {0} · {1:0} ms", last.Attempt, last.ElapsedMs)
+                    : "In flight";
             }
             else
             {
-                Errors++;
-                row.Kind = "fail";
-                row.StatusText = code == 429 ? "429 Too Many Requests" : "503 Service Unavailable";
-                row.Meta = retriable ? "Retries exhausted" : "Non-retriable status";
-                ErrorRows.Insert(0,
-                    new HttpErrorRow(
-                        $"GET {row.Path}",
-                        "HttpRequestException",
-                        retriable
-                            ? $"HTTP {code} after {Retries} retries exhausted → OnHttpErrorAsync"
-                            : $"HTTP {code} is not in RetriableStatusCodes",
-                        now));
-                RetryLog.Insert(0, $"[{now}] {row.Path} · {code} · {row.Meta} → OnHttpErrorAsync");
+                row.Kind = "pending";
+                row.StatusText = "Queued";
+                row.Meta = "—";
             }
 
             RaiseRow(row);
-            TrimLog();
-            return;
         }
-
-        if (row.Path.Contains("items/5", StringComparison.Ordinal))
-        {
-            Errors++;
-            row.Kind = "fail";
-            row.StatusText = "Timeout";
-            row.Meta = $"{DemoExecutor.HttpRequestTimeoutMs:N0} ms";
-            ErrorRows.Insert(0, new HttpErrorRow($"GET {row.Path}", "TaskCanceledException", $"Request exceeded {DemoExecutor.HttpRequestTimeoutMs:N0} ms RequestTimeout → OnHttpErrorAsync", now));
-            RetryLog.Insert(0, $"[{now}] {row.Path} · Timeout {DemoExecutor.HttpRequestTimeoutMs:N0} ms · retries exhausted → OnHttpErrorAsync");
-            RaiseRow(row);
-            TrimLog();
-            return;
-        }
-
-        row.Kind = "ok";
-        row.StatusText = "200 OK";
-        row.Meta = string.Format(CultureInfo.InvariantCulture, "{0:0} ms", 42 + ((row.Path.Length * 7) % 80));
-        RaiseRow(row);
     }
+
+    private void UpdateDownloadRows(DemoRunMonitor monitor)
+    {
+        var downloads = monitor.Downloads;
+        long done = 0;
+        long total = 0;
+        var activeItems = monitor.ActiveItems;
+        foreach (var (row, index) in BoardRows.Select(static (r, i) => (r, i)))
+        {
+            var download = downloads.FirstOrDefault(d => string.Equals(d.Path, row.Path, StringComparison.OrdinalIgnoreCase));
+            if (download is null)
+            {
+                row.Kind = activeItems.Any(a => a.Index == index) ? "run" : "pending";
+                row.StatusText = row.Kind == "run" ? "Downloading" : "Queued";
+                row.Meta = "—";
+                RaiseRow(row);
+                continue;
+            }
+
+            done += download.Bytes;
+            total += download.TotalBytes ?? download.Bytes;
+
+            if (download.Completed)
+            {
+                row.Kind = "ok";
+                row.StatusText = download.Resumed ? "206 Partial" : "200 OK";
+                row.Meta = string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB · {1}",
+                    download.Bytes / 1024.0,
+                    download.Resumed ? $"resumed @ {download.ResumeOffset}" : "fresh");
+                if (_loggedCompletions.Add(row.Path))
+                {
+                    RetryLog.Insert(0, string.Format(CultureInfo.InvariantCulture, "[{0}] GET {1} · {2} · {3:0.0} KB{4}",
+                        DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture),
+                        row.Path,
+                        row.StatusText,
+                        download.Bytes / 1024.0,
+                        download.Resumed ? $" · Range resume offset {download.ResumeOffset}" : string.Empty));
+                }
+            }
+            else if (download.Bytes > 0 || activeItems.Any(a => a.Index == index))
+            {
+                row.Kind = "run";
+                row.StatusText = "Downloading";
+                row.Meta = download.TotalBytes is { } t
+                    ? string.Format(CultureInfo.InvariantCulture, "{0:0.0} / {1:0.0} KB", download.Bytes / 1024.0, t / 1024.0)
+                    : string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB", download.Bytes / 1024.0);
+                if (download.Resumed && _loggedResumes.Add(row.Path))
+                {
+                    RetryLog.Insert(0, string.Format(CultureInfo.InvariantCulture, "[{0}] GET {1} · Range resume from {2} bytes",
+                        DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture), row.Path, download.ResumeOffset));
+                }
+            }
+            else
+            {
+                row.Kind = "pending";
+                row.StatusText = "Queued";
+                row.Meta = "—";
+            }
+
+            RaiseRow(row);
+        }
+
+        _downloadDoneBytes = done;
+        _downloadTotalBytes = total;
+        DownloadProgress = total > 0 ? Math.Min(100, done * 100.0 / total) : 0;
+        OnPropertyChanged(nameof(DownloadSizeText));
+        OnPropertyChanged(nameof(DownloadPercentText));
+        TrimLog();
+    }
+
+    private static string StatusLabel(int code) => code switch
+    {
+        0 => "Failed",
+        200 => "200 OK",
+        429 => "429 Too Many Requests",
+        503 => "503 Service Unavailable",
+        _ => code.ToString(CultureInfo.InvariantCulture)
+    };
 
     private void TrimLog()
     {
@@ -417,8 +499,8 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunHttpAsync(
-            cancellationToken,
+        RunMonitoredAsync((ct, monitor) => DemoExecutor.RunHttpAsync(
+            ct,
             new HttpRunOptions(
                 Concurrency,
                 Retries,
@@ -429,7 +511,6 @@ public sealed partial class HttpViewModel : DemoViewModelBase
                 ClientName,
                 Endpoints,
                 RetriableStatuses,
-                DestinationFolder
-            )
-        );
+                DestinationFolder),
+            monitor), cancellationToken);
 }

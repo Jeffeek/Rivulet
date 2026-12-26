@@ -3,6 +3,7 @@
              xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
              xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
              x:Class="Rivulet.Lab.Views.SqlServerView"
              x:DataType="vm:SqlServerViewModel">
   <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
@@ -54,12 +55,12 @@
               </Border>
             </StackPanel>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="BatchSize" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding BatchSize, Mode=TwoWay}" Minimum="100" Maximum="100000" Increment="500" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Timeout · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Timeout, Mode=TwoWay}" Minimum="1" Maximum="600" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="BatchSize" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding BatchSize, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.SqlBatchSizeMin}" Maximum="{x:Static models:DemoLimits.SqlBatchSizeMax}" Increment="500" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Timeout · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Timeout, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.CommandTimeoutMinSeconds}" Maximum="{x:Static models:DemoLimits.CommandTimeoutMaxSeconds}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,Auto"><TextBlock Text="KeepIdentity" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding KeepIdentity, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
             <Grid ColumnDefinitions="*,Auto"><TextBlock Text="CheckConstraints" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding CheckConstraints, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
-            <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="32" Increment="1" FormatString="0" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.ArrayConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
             <StackPanel Spacing="4"><TextBlock Text="ErrorMode" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding ErrorModes}" SelectedItem="{Binding ErrorMode, Mode=TwoWay}" /></StackPanel>
           </StackPanel>
         </ScrollViewer>

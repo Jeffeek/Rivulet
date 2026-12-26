@@ -65,15 +65,11 @@ internal sealed class CoreEventRow(
 
 internal sealed partial class CoreViewModel : DemoViewModelBase
 {
-    private int _tickCounter;
-    private int _enqueued;
-    private int _backoffWorkers;
-    private int _consecutiveFailures;
-    private bool _circuitOpen;
-    private double _circuitOpenedAt;
-    private int _halfOpenSuccesses;
+    private int _activeRetrying;
+    private string _observedCircuitState = "Closed";
+    private int _renderedErrorCount;
     private readonly List<double> _history = [];
-    private readonly HashSet<int> _emittedErrorItems = [];
+    private readonly HashSet<DemoEventSnapshot> _eventKeys = [];
 
     private const int TotalItems = DemoSpec.CoreItems;
     private const int FailEveryTransient = DemoSpec.CoreFailEveryTransient;
@@ -174,7 +170,7 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
     public string ProgressText => string.Format(CultureInfo.InvariantCulture, "{0} / {1} · {2:0.0}%", Completed, Total, PercentComplete);
     public string EtaElapsedText => $"ETA {EtaText} · {ElapsedText}";
     public string ActiveText => $"{ActiveWorkers} / {Workers}";
-    public string ActiveDetail => $"{Math.Max(0, ActiveWorkers - _backoffWorkers)} active · {_backoffWorkers} backoff";
+    public string ActiveDetail => $"{Math.Max(0, ActiveWorkers - _activeRetrying)} active · {_activeRetrying} backoff";
     public string ThroughputText => string.Format(CultureInfo.InvariantCulture, "{0:0.0} items/s", Throughput);
     public string P95Text => $"p95 {P95} ms";
     public string ErrorPercentText => string.Format(CultureInfo.InvariantCulture, "{0:0.0}% fail", Total > 0 ? Errors * 100.0 / Total : 0);
@@ -182,14 +178,12 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
     public string RetriesText => $"{Retries} retries";
     public string WorkersLabel => $"MaxDegreeOfParallelism = {Workers}";
     public string QueueText => $"{QueueDepth} / {ChannelCapacity}";
-    public string ProducerRemaining => $"{Math.Max(0, Total - _enqueued)} remaining";
+    public string ProducerRemaining => $"{Math.Max(0, Total - (Monitor?.Started ?? 0))} remaining";
     public string QueueMoreText => $"+{Math.Max(0, QueueDepth - 3)} queued";
-    public string CircuitText => !IsCircuitOn ? "Off" : _circuitOpen ? "Open" : _halfOpenSuccesses > 0 || IsHalfOpen ? "HalfOpen" : "Closed";
-    public bool IsCircuitClosed => IsCircuitOn && !_circuitOpen && !IsHalfOpen;
-    public bool IsCircuitOpen => IsCircuitOn && _circuitOpen;
-    public bool IsCircuitHalfOpen => IsCircuitOn && IsHalfOpen;
-    private bool IsHalfOpen => IsCircuitOn && _openTimeoutElapsed;
-    private bool _openTimeoutElapsed;
+    public string CircuitText => !IsCircuitOn ? "Off" : _observedCircuitState;
+    public bool IsCircuitClosed => IsCircuitOn && string.Equals(_observedCircuitState, "Closed", StringComparison.OrdinalIgnoreCase);
+    public bool IsCircuitOpen => IsCircuitOn && string.Equals(_observedCircuitState, "Open", StringComparison.OrdinalIgnoreCase);
+    public bool IsCircuitHalfOpen => IsCircuitOn && _observedCircuitState.StartsWith("Half", StringComparison.OrdinalIgnoreCase);
     public string OrderedText => IsOrderedOutput ? "true" : "false";
     public string ErrorTabHeader => $"Errors {Errors}";
     public string BaseDelayText => $"{BaseDelayMs} ms";
@@ -263,16 +257,11 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
-        _tickCounter = 0;
-        _enqueued = 0;
-        _backoffWorkers = 0;
-        _consecutiveFailures = 0;
-        _circuitOpen = false;
-        _openTimeoutElapsed = false;
-        _circuitOpenedAt = 0;
-        _halfOpenSuccesses = 0;
+        _activeRetrying = 0;
+        _observedCircuitState = "Closed";
+        _renderedErrorCount = 0;
         _history.Clear();
-        _emittedErrorItems.Clear();
+        _eventKeys.Clear();
         Completed = 0;
         ActiveWorkers = 0;
         Throughput = 0;
@@ -298,14 +287,9 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
     protected override void OnStarted()
     {
         OnReset();
+        BeginRun();
         ClockText = DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture);
-        _enqueued = Math.Min(Total, ChannelCapacity);
-        ActiveWorkers = Math.Min(Workers, Total);
         TokenBucket = IsRateLimitOn ? RateBurst : 0;
-        if (IsHooksEnabled)
-            EventRows.Insert(0, new CoreEventRow(ClockText, "OnStartItemAsync", "#1", "Worker W1 picked item from bounded channel"));
-        UpdateLiveWorkers();
-        UpdateQueue();
         NotifyComputed();
     }
 
@@ -319,23 +303,20 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
             WorkersList.Add(new CoreWorker($"+{Workers - shown}", "more"));
     }
 
-    private void UpdateLiveWorkers()
+    private void UpdateLiveWorkers(IReadOnlyList<DemoActiveItemSnapshot> activeItems)
     {
         WorkersList.Clear();
         var shown = Math.Min(Workers, 12);
         for (var i = 0; i < shown; i++)
         {
-            if (i < ActiveWorkers)
+            if (i < activeItems.Count)
             {
-                var item = Math.Min(Total, Completed + ActiveWorkers + 1 + i);
-                var isRetry = _backoffWorkers > 0 && i == 0;
-                var isThrottled = IsRateLimitOn && TokenBucket <= 0 && i == 1 && ActiveWorkers > 1;
-                if (isRetry && IsHooksEnabled)
-                    WorkersList.Add(new CoreWorker($"W{i + 1}", $"#{item}", $"Retry {Math.Min(MaxRetries, 1)}/{MaxRetries + 1} · {BaseDelayMs} ms", "warn"));
-                else if (isThrottled)
-                    WorkersList.Add(new CoreWorker($"W{i + 1}", $"#{item}", "Throttled", "warn"));
+                var active = activeItems[i];
+                if (active.Retrying && IsHooksEnabled)
+                    WorkersList.Add(new CoreWorker($"W{i + 1}", $"#{active.Index + 1}",
+                        $"Retry {active.Attempts}/{MaxRetries + 1} · {BaseDelayMs} ms", "warn"));
                 else
-                    WorkersList.Add(new CoreWorker($"W{i + 1}", $"#{item}", "Running", "run"));
+                    WorkersList.Add(new CoreWorker($"W{i + 1}", $"#{active.Index + 1}", "Running", "run"));
             }
             else
                 WorkersList.Add(new CoreWorker($"W{i + 1}"));
@@ -345,186 +326,67 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
             WorkersList.Add(new CoreWorker($"+{Workers - shown} more"));
     }
 
-    private void UpdateQueue() => QueueDepth = Math.Max(0, Math.Min(ChannelCapacity, _enqueued - Completed - ActiveWorkers));
-
     protected override void OnTick()
     {
-        if (Completed >= Total)
+        var monitor = Monitor;
+        if (monitor is null)
         {
             FinishRun();
             return;
         }
 
-        _tickCounter++;
         ClockText = DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture);
+        var activeItems = monitor.ActiveItems;
+        _activeRetrying = activeItems.Count(static a => a.Retrying);
+        _observedCircuitState = monitor.CircuitState;
 
-        var remaining = Total - Completed;
-        var effectiveWorkers = Math.Max(1, Workers);
-        if (IsAdaptiveOn)
-            effectiveWorkers = Math.Clamp((int)Math.Round(Workers * (0.75 + (0.25 * Math.Sin(_tickCounter * 0.25)))), 1, Workers);
-        var budget = Math.Min(remaining, Math.Max(1, (int)Math.Ceiling(effectiveWorkers / 2.0)));
-        budget = Math.Min(budget, Math.Max(0, _enqueued - Completed));
-        if (budget == 0 && _enqueued < Total)
-        {
-            _enqueued = Math.Min(Total, _enqueued + Math.Max(1, Workers));
-            budget = Math.Min(Total - Completed, Math.Min(effectiveWorkers, _enqueued - Completed));
-        }
-
-        var processed = 0;
-        for (var step = 0; step < budget; step++)
-        {
-            var itemNo = Completed + 1;
-
-            // Circuit breaker progression: Closed → Open → HalfOpen → Closed.
-            if (_circuitOpen && IsCircuitOn)
-            {
-                if (ElapsedSeconds - _circuitOpenedAt >= CircuitOpenTimeoutSeconds)
-                {
-                    _circuitOpen = false;
-                    _openTimeoutElapsed = true;
-                }
-            }
-
-            if (itemNo % FailEveryPermanent == 0)
-            {
-                Errors++;
-                _consecutiveFailures++;
-                const string ex = "InvalidOperationException…";
-                var outcome = IsFallbackEnabled ? "OnFallback returned" : "Terminal failure";
-                AddErrorRow(itemNo, ex, outcome, transient: false);
-                if (IsHooksEnabled)
-                    EventRows.Insert(0, new CoreEventRow(ClockText, "OnErrorAsync", $"#{itemNo}", ex + " (transient=false)"));
-            }
-            else if (itemNo % FailEveryTransient == 0)
-            {
-                if (IsHalfOpen)
-                {
-                    _halfOpenSuccesses++;
-                    if (_halfOpenSuccesses >= 2)
-                    {
-                        _openTimeoutElapsed = false;
-                        _halfOpenSuccesses = 0;
-                        _consecutiveFailures = 0;
-                    }
-                }
-                else if (IsCircuitOn && _circuitOpen)
-                {
-                    Errors++;
-                    AddErrorRow(itemNo, "CircuitBreakerOpenException…", "Circuit open — fail fast", transient: true, outcomeWarn: false);
-                    if (IsHooksEnabled)
-                        EventRows.Insert(0, new CoreEventRow(ClockText, "OnErrorAsync", $"#{itemNo}", "CircuitBreakerOpenException (transient=false)"));
-                }
-                else if (MaxRetries > 0)
-                {
-                    Retries += Math.Min(MaxRetries, 1);
-                    if (IsHooksEnabled)
-                    {
-                        EventRows.Insert(0, new CoreEventRow(ClockText, "OnErrorAsync", $"#{itemNo}", "HttpRequestException… (transient=true)"));
-                        EventRows.Insert(0, new CoreEventRow(ClockText, "OnRetryAsync", $"#{itemNo}", $"Attempt 2 / {MaxRetries + 1} · backoff {BaseDelayMs} ms"));
-                    }
-
-                    _consecutiveFailures++;
-                }
-                else
-                {
-                    Errors++;
-                    _consecutiveFailures++;
-                    AddErrorRow(itemNo, "HttpRequestException…", "Retries exhausted", transient: true);
-                    if (IsHooksEnabled)
-                        EventRows.Insert(0, new CoreEventRow(ClockText, "OnErrorAsync", $"#{itemNo}", "HttpRequestException… (transient=true)"));
-                }
-            }
-            else if (IsHalfOpen)
-            {
-                _halfOpenSuccesses++;
-                if (_halfOpenSuccesses >= 2)
-                {
-                    _openTimeoutElapsed = false;
-                    _halfOpenSuccesses = 0;
-                    _consecutiveFailures = 0;
-                }
-            }
-
-            if (IsCircuitOn && !_circuitOpen && !IsHalfOpen && _consecutiveFailures >= CircuitFailureThreshold)
-            {
-                _circuitOpen = true;
-                _circuitOpenedAt = ElapsedSeconds;
-            }
-
-            Completed++;
-            processed++;
-
-            if (!IsFailFast || Errors <= 0)
-                continue;
-
-            AddResultToken(itemNo);
-            break;
-        }
-
-        if (IsFailFast && Errors > 0)
-        {
-            FinishRun();
-            ElapsedText = TimeSpan.FromSeconds(ElapsedSeconds).ToString(TimeFormats.Elapsed, CultureInfo.InvariantCulture);
-            Throughput = Completed / Math.Max(0.1, ElapsedSeconds);
-            P95 = Completed > 0 ? 120 + (int)(Throughput * 1.5) : 0;
-            ActiveWorkers = 0;
-            UpdateQueue();
-            _backoffWorkers = 0;
-            UpdateLiveWorkers();
-            NotifyComputed();
-            return;
-        }
-
-        // Producer refills the bounded channel up to ChannelCapacity.
-        var room = ChannelCapacity - Math.Max(0, _enqueued - Completed - Math.Min(effectiveWorkers, Math.Max(0, Total - Completed)));
-        if (room > 0 && _enqueued < Total)
-            _enqueued = Math.Min(Total, _enqueued + Math.Min(room, Math.Max(1, Workers)));
-
-        ActiveWorkers = Math.Min(Math.Min(Workers, effectiveWorkers), Math.Max(0, Total - Completed));
-        _backoffWorkers = _consecutiveFailures > 0 && MaxRetries > 0 && !_circuitOpen && _tickCounter % 3 != 0
-            ? Math.Min(1, Math.Max(0, ActiveWorkers - 1))
+        Errors = monitor.ErrorCount + monitor.Fallbacks;
+        Completed = Math.Min(Total, monitor.Completed + monitor.ErrorCount);
+        Retries = monitor.Retries;
+        ActiveWorkers = monitor.Active;
+        QueueDepth = Math.Max(0, Total - monitor.Started);
+        Backpressure = monitor.Throttles;
+        Throughput = monitor.Throughput;
+        P95 = (int)Math.Round(monitor.P95LatencyMs, MidpointRounding.AwayFromZero);
+        TokenBucket = IsRateLimitOn
+            ? Math.Min(RateBurst, Math.Max(0, (int)Math.Round(RateTokensPerSecond - monitor.Throughput)))
             : 0;
-        ActiveWorkers = Math.Max(0, ActiveWorkers - _backoffWorkers);
 
-        UpdateQueue();
-        Throughput = Completed / Math.Max(0.1, ElapsedSeconds);
-        P95 = Completed > 0 ? 120 + (int)(Throughput * 1.5) : 0;
-
-        if (IsRateLimitOn)
+        if (IsHooksEnabled)
         {
-            var refill = RateTokensPerSecond * 0.1;
-            var before = TokenBucket;
-            var after = Math.Clamp(before + refill - processed, 0, RateBurst);
-            TokenBucket = (int)Math.Round(after);
-            if (after < 1 && processed > 0)
-            {
-                Backpressure++;
-                if (IsHooksEnabled)
-                    EventRows.Insert(0, new CoreEventRow(ClockText, "OnThrottleAsync", "—", $"Token bucket exhausted ({RateTokensPerSecond:0}/s) — producer throttled"));
-            }
-        }
-        else
-            TokenBucket = 0;
-
-        if (processed > 0 && Completed % Math.Max(1, Workers / 2) == 0)
-        {
-            AddResultToken(Completed);
-            if (IsHooksEnabled)
-                EventRows.Insert(0, new CoreEventRow(ClockText, "OnCompleteItemAsync", $"#{Completed}", $"Completed in {Math.Max(12, P95 / 4)} ms"));
+            foreach (var ev in monitor.Events)
+                if (_eventKeys.Add(ev))
+                    EventRows.Insert(0, new CoreEventRow(
+                        ev.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture),
+                        ev.Hook,
+                        ev.ItemIndex is { } idx ? $"#{idx + 1}" : "—",
+                        ev.Detail));
+            while (EventRows.Count > 50)
+                EventRows.RemoveAt(EventRows.Count - 1);
         }
 
-        UpdateLiveWorkers();
-        var desiredTokens = new List<string>(3);
-        for (var i = 0; i < Math.Min(3, Math.Max(0, QueueDepth)); i++)
+        var errors = monitor.Errors;
+        while (_renderedErrorCount < errors.Count)
+            AddErrorRow(errors[_renderedErrorCount++]);
+
+        UpdateLiveWorkers(activeItems);
+
+        var desiredQueue = new List<string>(3);
+        for (var i = 0; i < 3; i++)
         {
-            var next = Math.Min(Total, Completed + ActiveWorkers + i + 1);
-            if (next <= Total && next > Completed) desiredTokens.Add($"#{next} · Queued");
+            var next = monitor.Started + i + 1;
+            if (next > Total) break;
+            desiredQueue.Add($"#{next} · Queued");
         }
 
-        SyncTokens(QueuedTokens, desiredTokens);
+        SyncTokens(QueuedTokens, desiredQueue);
 
-        ElapsedText = TimeSpan.FromSeconds(ElapsedSeconds).ToString(TimeFormats.Elapsed, CultureInfo.InvariantCulture);
-        var left = Math.Max(0, Total - Completed);
+        ResultTokens.Clear();
+        foreach (var completion in monitor.Completions.Reverse().Where(static c => !c.Failed).Take(3))
+            ResultTokens.Add(string.Format(CultureInfo.InvariantCulture, "#{0} · {1:0.0} ms", completion.Index + 1, completion.DurationMs));
+
+        ElapsedText = TimeSpan.FromSeconds(monitor.Elapsed.TotalSeconds).ToString(TimeFormats.Elapsed, CultureInfo.InvariantCulture);
+        var left = Math.Max(0, Total - (monitor.Completed + monitor.ErrorCount));
         EtaText = Throughput > 0.1 ? TimeSpan.FromSeconds(left / Throughput).ToString(TimeFormats.Elapsed, CultureInfo.InvariantCulture) : "--:--";
 
         if (Throughput > 0)
@@ -534,17 +396,17 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
             ThroughputHistory = _history.ToArray();
         }
 
-        NotifyComputed();
-
-        if (Completed < Total)
+        if (monitor.IsCompleted)
+        {
+            ActiveWorkers = 0;
+            QueueDepth = 0;
+            UpdateLiveWorkers([]);
+            NotifyComputed();
+            FinishRun();
             return;
+        }
 
-        ActiveWorkers = 0;
-        _backoffWorkers = 0;
-        QueueDepth = 0;
-        UpdateLiveWorkers();
         NotifyComputed();
-        FinishRun();
     }
 
     private static void SyncTokens(IList<string> target, IReadOnlyList<string> desired)
@@ -562,38 +424,22 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
             target.Add(desired[i]);
     }
 
-    private void AddResultToken(int itemNo)
+    private void AddErrorRow(DemoErrorSnapshot e)
     {
-        var result = string.Format(CultureInfo.InvariantCulture, "#{0} · {1} ms", itemNo, Math.Max(12, P95 / 4));
-        ResultTokens.Insert(0, result);
-        while (ResultTokens.Count > 3)
-            ResultTokens.RemoveAt(ResultTokens.Count - 1);
-    }
-
-    private void AddErrorRow(
-        int itemNo,
-        string exception,
-        string outcome,
-        bool transient,
-        bool outcomeWarn = true
-    )
-    {
-        if (!_emittedErrorItems.Add(itemNo)) return;
-
-        var target = "https://api.contoso-telemetry.internal/items/" + itemNo;
-        var outcomeCyan = !transient && IsFallbackEnabled;
+        var itemNo = e.ItemIndex + 1;
+        var exception = $"{e.ExceptionType}: {e.Message}";
+        var outcome = e.IsFallback ? "OnFallback returned" : e.IsTransient ? "Retries exhausted" : "Terminal failure";
         ErrorRows.Insert(
             0,
             new CoreErrorRow(
                 $"#{itemNo}",
-                $"{Math.Min(MaxRetries, 2)} / {MaxRetries + 1}",
+                $"{e.Attempt} / {MaxRetries + 1}",
                 exception,
-                target,
+                $"{SelectedOperator} · #{itemNo}",
                 outcome,
-                outcomeWarn && !outcomeCyan,
-                outcomeCyan,
-                ClockText)
-        );
+                !e.IsFallback,
+                e.IsFallback,
+                e.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture)));
         while (ErrorRows.Count > 50)
             ErrorRows.RemoveAt(ErrorRows.Count - 1);
     }
@@ -764,8 +610,8 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunCoreAsync(
-            cancellationToken,
+        RunMonitoredAsync((ct, monitor) => DemoExecutor.RunCoreAsync(
+            ct,
             new CoreRunOptions(
                 Workers,
                 MaxRetries,
@@ -784,6 +630,6 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
                 SelectedOperator,
                 PerItemTimeoutMs,
                 IsFallbackEnabled,
-                IsHooksEnabled)
-        );
+                IsHooksEnabled),
+            monitor), cancellationToken);
 }

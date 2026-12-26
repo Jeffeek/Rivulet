@@ -3,6 +3,7 @@
              xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
              xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
              x:Class="Rivulet.Lab.Views.TestingView"
              x:DataType="vm:TestingViewModel">
   <UserControl.Styles>
@@ -45,17 +46,17 @@
             <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Scenario config" Classes="section" /><TextBlock Grid.Column="1" Text="Rivulet.Testing" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /></Grid>
             <StackPanel Spacing="4"><TextBlock Text="Test scenario" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding Scenarios}" SelectedItem="{Binding Scenario, Mode=TwoWay}" /></StackPanel>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="Items" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Items, Mode=TwoWay}" Minimum="1" Maximum="10000" Increment="10" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Max conc." Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding MaxConcurrency, Mode=TwoWay}" Minimum="1" Maximum="64" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Items" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Items, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.TestingItemsMin}" Maximum="{x:Static models:DemoLimits.TestingItemsMax}" Increment="10" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Max conc." Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding MaxConcurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.TestingConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="Virtual delay · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding VirtualDelaySeconds, Mode=TwoWay}" Minimum="1" Maximum="3600" Increment="1" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Artificial delay · ms" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding ArtificialDelayMs, Mode=TwoWay}" Minimum="0" Maximum="5000" Increment="5" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Virtual delay · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding VirtualDelaySeconds, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.VirtualDelayMinSeconds}" Maximum="{x:Static models:DemoLimits.VirtualDelayMaxSeconds}" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Artificial delay · ms" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding ArtificialDelayMs, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.ArtificialDelayMinMs}" Maximum="{x:Static models:DemoLimits.ArtificialDelayMaxMs}" Increment="5" FormatString="0" /></StackPanel>
             </Grid>
             <StackPanel Spacing="4"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding FailureRateBadge, StringFormat='ChaosInjector ({0})'}" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding ChaosEnabled, Mode=TwoWay}" OnContent="" OffContent="" /></Grid><Slider Value="{Binding FailureRatePercent, Mode=TwoWay}" Minimum="0" Maximum="100" TickFrequency="5" /></StackPanel>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="FakeChannel cap" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding FakeChannelCapacity, Mode=TwoWay}" Minimum="1" Maximum="1000" Increment="1" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Asserter limit" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding AsserterLimit, Mode=TwoWay}" Minimum="1" Maximum="64" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="FakeChannel cap" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding FakeChannelCapacity, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.FakeChannelCapacityMin}" Maximum="{x:Static models:DemoLimits.FakeChannelCapacityMax}" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Asserter limit" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding AsserterLimit, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.AsserterLimitMin}" Maximum="{x:Static models:DemoLimits.AsserterLimitMax}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
           </StackPanel>
         </ScrollViewer>
@@ -71,13 +72,7 @@
                 <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="6">
                   <Grid ColumnDefinitions="*,Auto"><TextBlock Text="VirtualTimeProvider" Classes="mono-sm cyan semibold" /><Border Grid.Column="1" Classes="pill" Background="{DynamicResource SecondaryTintBrush}" Padding="7,2"><TextBlock Text="{Binding VirtualClockPill}" Classes="mono-xs cyan" /></Border></Grid>
                   <TextBlock Grid.Row="1" Text="{Binding ClockText}" Classes="value" FontSize="26" VerticalAlignment="Center" controls:Motion.FlashOnChange="True" />
-                  <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6">
-                    <Button Classes="outline sm" Content="+1 s" Command="{Binding AdvanceClockCommand}" CommandParameter="+1" />
-                    <Button Classes="outline sm" Content="+10 s" Command="{Binding AdvanceClockCommand}" CommandParameter="+10" />
-                    <Button Classes="outline sm" Content="+1 m" Command="{Binding AdvanceClockCommand}" CommandParameter="+60" />
-                    <Button Classes="primary sm" Content="Advance to next event" Command="{Binding AdvanceClockCommand}" CommandParameter="next" Margin="16,0,0,0" />
-                  </StackPanel>
-                  <TextBlock Grid.Row="3" Text="Time advances instantly — no real delay waited." Classes="muted" FontSize="11" />
+                  <TextBlock Grid.Row="2" Text="Virtual delays are advanced by the test run itself — no real delay waited." Classes="muted" FontSize="11" TextWrapping="Wrap" />
                 </Grid>
               </Border>
               <!-- ChaosInjector -->

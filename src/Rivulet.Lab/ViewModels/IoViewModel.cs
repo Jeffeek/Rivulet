@@ -23,9 +23,10 @@ public sealed class IoWorkerRow(string name) : WorkerLaneRow(name);
 // ReSharper disable once MemberCanBeInternal
 public sealed partial class IoViewModel : DemoViewModelBase
 {
-    private int _tick;
-    private bool _sharingFaultEmitted;
-    private bool _jsonFaultEmitted;
+    private int _renderedErrors;
+    private long _bytesProcessed;
+    private readonly HashSet<string> _loggedFiles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _loggedFailures = new(StringComparer.OrdinalIgnoreCase);
 
     [ObservableProperty]
     private string _operation = "Transform";
@@ -103,7 +104,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
             : $"{LatestFileName} overwritten in place";
 
     public string LatestFileName => FileName(Math.Max(1, Transformed));
-    public string BytesWrittenText => string.Format(CultureInfo.InvariantCulture, "{0:0.0} MB", Transformed * 0.62);
+    public string BytesWrittenText => string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB", _bytesProcessed / 1024.0);
     public string CompletedFilesText => Transformed.ToString(CultureInfo.InvariantCulture);
 
     public string OperationVerb => Operation switch
@@ -146,7 +147,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
                 "    }",
                 "};",
                 op,
-                $"// write mode: {(AtomicWrite ? "atomic tmp → File.Move(replace)" : "direct overwrite")} (demo simulation)");
+                $"// write mode: {(AtomicWrite ? "atomic tmp → File.Move(replace)" : "direct overwrite")}");
         }
     }
 
@@ -247,9 +248,10 @@ public sealed partial class IoViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
-        _tick = 0;
-        _sharingFaultEmitted = false;
-        _jsonFaultEmitted = false;
+        _renderedErrors = 0;
+        _bytesProcessed = 0;
+        _loggedFiles.Clear();
+        _loggedFailures.Clear();
         Transformed = 0;
         Throughput = 0;
         ActiveWorkers = 0;
@@ -269,74 +271,87 @@ public sealed partial class IoViewModel : DemoViewModelBase
         WorkerRows.Clear();
         var shown = Math.Min(Math.Max(1, Concurrency), 6);
         for (var i = 0; i < shown; i++) WorkerRows.Add(new IoWorkerRow($"W{i + 1}"));
-        UpdateRows();
+        UpdateRows([]);
     }
 
     protected override void OnStarted()
     {
         OnReset();
-        ActiveWorkers = Math.Min(Concurrency, TotalFiles);
-        UpdateRows();
+        BeginRun();
     }
 
     protected override void OnTick()
     {
-        if (Transformed >= TotalFiles)
+        var monitor = Monitor;
+        if (monitor is null)
         {
             FinishRun();
             return;
         }
 
-        _tick++;
-        if (_tick % 2 != 0) return;
-
-        Transformed = Math.Min(TotalFiles, Transformed + 1);
-        ActiveWorkers = Transformed >= TotalFiles ? 0 : Math.Min(Concurrency, TotalFiles - Transformed);
-        Throughput = Math.Max(
-            0.4,
-            0.8 * Math.Max(1, ActiveWorkers) * (Operation switch
-            {
-                "Delete" => 2.0,
-                "Read" => 1.4,
-                _ => 1.0
-            }));
-
-        if (!_sharingFaultEmitted && Transformed >= DemoSpec.IoSharingFaultFile)
+        var files = monitor.Files;
+        var errors = monitor.Errors;
+        while (_renderedErrors < errors.Count)
         {
-            _sharingFaultEmitted = true;
-            Errors++;
-            var file = Path.Combine(SourceDir, FileName(DemoSpec.IoSharingFaultFile));
-            var detail = Retries > 0
-                ? $"Simulated fault: sharing violation persisted after {Retries} retries (locked by external process)"
-                : "Simulated fault: sharing violation (no retries configured; file locked by external process)";
-            ErrorRows.Add(new IoErrorRow(file, "IOException", detail));
-            OnPropertyChanged(nameof(ErrorsDetail));
-            AddOutput($"{file} ← simulated fault: sharing violation");
+            var e = errors[_renderedErrors++];
+            var name = e.ItemIndex >= 0 && e.ItemIndex < TotalFiles ? FileName(e.ItemIndex + 1) : "—";
+            ErrorRows.Add(new IoErrorRow(Path.Combine(SourceDir, name), e.ExceptionType, e.Message));
         }
 
-        if (!_jsonFaultEmitted && Transformed >= 14)
-        {
-            _jsonFaultEmitted = true;
-            Errors++;
-            var file = Path.Combine(SourceDir, FileName(14));
-            ErrorRows.Add(new IoErrorRow(file, "JsonException", "Simulated fault: unexpected end of file at line 182"));
-            OnPropertyChanged(nameof(ErrorsDetail));
-            AddOutput($"{file} ← simulated fault: failed to parse JSON");
-        }
+        Errors = errors.Count;
+        ActiveWorkers = monitor.Active;
+        _bytesProcessed = files.Sum(static f => f.Bytes);
+        var seconds = monitor.Elapsed.TotalSeconds;
+        Throughput = seconds > 0.05 ? _bytesProcessed / (1024.0 * 1024.0) / seconds : 0;
 
-        if (Transformed >= 18)
-        {
-            var file = FileName(Transformed);
-            var outPath = Path.Combine(TargetDir, file);
-            AddOutput(AtomicWrite
-                ? $"{outPath} ← written atomically (tmp → File.Move overwrite) · 0.62 MB"
-                : $"{outPath} ← overwritten directly · 0.62 MB");
-        }
+        Transformed = CountCompletedLogicalFiles(files);
+        UpdateRows(files);
+        LogFileActivity(files);
 
-        UpdateRows();
-        OnPropertyChanged(nameof(DestinationCommitText));
-        if (Transformed >= TotalFiles)
+        if (monitor.IsCompleted)
+        {
+            ActiveWorkers = 0;
+            UpdateRows(files);
             FinishRun();
+        }
+    }
+
+    private int CountCompletedLogicalFiles(IReadOnlyList<DemoFileSnapshot> files)
+    {
+        var count = 0;
+        for (var i = 0; i < TotalFiles; i++)
+        {
+            var name = FileName(i + 1);
+            if (files.Any(f => string.Equals(Path.GetFileName(f.Path), name, StringComparison.OrdinalIgnoreCase) && (f.Completed || f.Failed)))
+                count++;
+        }
+
+        return count;
+    }
+
+    private void LogFileActivity(IReadOnlyList<DemoFileSnapshot> files)
+    {
+        foreach (var file in files)
+        {
+            var name = Path.GetFileName(file.Path);
+            var displayPath = Operation is "Read" or "Delete"
+                ? Path.Combine(SourceDir, name)
+                : Path.Combine(TargetDir, name);
+
+            if (file.Failed && _loggedFailures.Add(file.Path))
+            {
+                AddOutput($"{displayPath} ← failed after {Retries} retries");
+                continue;
+            }
+
+            if (!file.Completed || !_loggedFiles.Add(file.Path))
+                continue;
+
+            var size = string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB", file.Bytes / 1024.0);
+            AddOutput(AtomicWrite
+                ? $"{displayPath} ← written atomically (tmp → File.Move overwrite) · {size}"
+                : $"{displayPath} ← overwritten directly · {size}");
+        }
     }
 
     private void AddOutput(string line)
@@ -345,60 +360,67 @@ public sealed partial class IoViewModel : DemoViewModelBase
         while (OutputRows.Count > 20) OutputRows.RemoveAt(OutputRows.Count - 1);
     }
 
-    private void UpdateRows()
+    private void UpdateRows(IReadOnlyList<DemoFileSnapshot> files)
     {
         for (var i = 0; i < GlobRows.Count; i++)
         {
             var row = GlobRows[i];
-            var num = i + 1;
-            var isDone = num <= Transformed;
-            var isActive = !isDone && num <= Transformed + ActiveWorkers;
-            row.IsDone = isDone;
-            row.IsActive = isActive;
-            row.IsQueued = !isDone && !isActive;
-            row.StateText = isDone ? "Done" : isActive ? "In flight" : "Queued";
+            var name = FileName(i + 1);
+            var matches = files
+                .Where(f => string.Equals(Path.GetFileName(f.Path), name, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var failed = matches.Any(static f => f.Failed);
+            var done = matches.Any(static f => f.Completed);
+            var active = matches.Any(static f => f.Active);
+            row.IsDone = done || failed;
+            row.IsActive = active && !row.IsDone;
+            row.IsQueued = !row.IsDone && !row.IsActive;
+            row.StateText = failed ? "Failed" : row.IsDone ? "Done" : row.IsActive ? "In flight" : "Queued";
         }
 
-        var activeFiles = Enumerable.Range(Transformed + 1, Math.Max(0, Math.Min(ActiveWorkers, TotalFiles - Transformed))).Select(FileName).ToList();
+        var activeFiles = files
+            .Where(static f => f.Active)
+            .Select(static f => Path.GetFileName(f.Path))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         for (var j = 0; j < WorkerRows.Count; j++)
         {
             var worker = WorkerRows[j];
-            if (Transformed >= TotalFiles || activeFiles.Count == 0 || j >= Concurrency)
+            if (activeFiles.Count == 0 || j >= Concurrency)
             {
                 worker.File = "—";
-                worker.Progress = Transformed >= TotalFiles ? 100 : 0;
+                worker.Progress = 0;
                 worker.IsActive = false;
                 worker.IsWarn = false;
                 continue;
             }
 
             var file = activeFiles[j % activeFiles.Count];
-            var progress = (((Transformed * 13) + (j * 17)) % 95) + 5;
             worker.File = file;
-            worker.Progress = progress;
+            worker.Progress = 0;
             worker.IsActive = true;
-            worker.IsWarn = file == FileName(DemoSpec.IoSharingFaultFile) && Retries == 0;
+            worker.IsWarn = false;
         }
 
         FileDetailRows.Clear();
-        var from = Math.Max(1, Transformed - 1);
-        for (var num = from; num <= Math.Min(TotalFiles, from + 1); num++)
+        foreach (var file in files.OrderByDescending(static f => f.StartedAt).Take(2))
         {
-            var path = Path.Combine(SourceDir, FileName(num));
-            var stage = num <= Transformed ? OperationVerb : num <= Transformed + ActiveWorkers ? "in flight" : "queued";
+            var stage = file.Failed
+                ? "failed"
+                : file.Completed ? OperationVerb + "ed"
+                : file.Active ? "in flight"
+                : "queued";
             FileDetailRows.Add(new IoFileDetailRow(
-                    path,
-                    string.Format(CultureInfo.InvariantCulture, "{0:0.00} MB", 0.5 + ((num % 5) * 0.07)),
-                    stage,
-                    string.Format(CultureInfo.InvariantCulture, "{0} ms", 32 + (num * 3))
-                )
-            );
+                Path.Combine(Operation is "Read" or "Delete" ? SourceDir : TargetDir, Path.GetFileName(file.Path)),
+                string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB", file.Bytes / 1024.0),
+                stage,
+                string.Format(CultureInfo.InvariantCulture, "{0:0} ms", file.ElapsedMs)));
         }
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunIoAsync(
-            cancellationToken,
+        RunMonitoredAsync((ct, monitor) => DemoExecutor.RunIoAsync(
+            ct,
             new IoRunOptions(
                 Operation,
                 Concurrency,
@@ -408,7 +430,6 @@ public sealed partial class IoViewModel : DemoViewModelBase
                 GlobPattern,
                 SourceDir,
                 TargetDir,
-                AtomicWrite
-            )
-        );
+                AtomicWrite),
+            monitor), cancellationToken);
 }

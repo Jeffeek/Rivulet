@@ -118,10 +118,10 @@
             </Button>
             <StackPanel IsVisible="{Binding IsResilienceExpanded}" Spacing="6" Margin="0,2,0,6">
               <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                <StackPanel Spacing="3"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding PipelineRetries, Mode=TwoWay}" Minimum="0" Maximum="20" Increment="1" FormatString="0" /></StackPanel>
-                <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="Circuit breaker" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding CircuitBreakerThreshold, Mode=TwoWay}" Minimum="1" Maximum="1000" Increment="1" FormatString="0" /></StackPanel>
+                <StackPanel Spacing="3"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding PipelineRetries, Mode=TwoWay}" Minimum="0" Maximum="{x:Static models:DemoLimits.PipelineRetriesMax}" Increment="1" FormatString="0" /></StackPanel>
+                <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="Circuit breaker" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding CircuitBreakerThreshold, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.CircuitFailureThresholdMin}" Maximum="{x:Static models:DemoLimits.CircuitFailureThresholdMax}" Increment="1" FormatString="0" /></StackPanel>
               </Grid>
-              <StackPanel Spacing="3"><TextBlock Text="Rate limit · per second" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding RateLimitPerSecond, Mode=TwoWay}" Minimum="1" Maximum="100000" Increment="10" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="3"><TextBlock Text="Rate limit · per second" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding RateLimitPerSecond, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.PipelineRateLimitMax}" Increment="10" FormatString="0" /></StackPanel>
             </StackPanel>
           </StackPanel>
         </ScrollViewer>

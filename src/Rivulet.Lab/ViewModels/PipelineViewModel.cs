@@ -10,8 +10,7 @@ namespace Rivulet.Lab.ViewModels;
 // ReSharper disable once MemberCanBeInternal
 public sealed partial class PipelineViewModel : DemoViewModelBase
 {
-    private int _tickCounter;
-    private readonly HashSet<int> _emittedErrors = [];
+    private int _renderedStageErrors;
 
     [ObservableProperty]
     private int _completed;
@@ -284,8 +283,7 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
-        _tickCounter = 0;
-        _emittedErrors.Clear();
+        _renderedStageErrors = 0;
         Completed = 0;
         Throughput = 0;
         EtaText = "--:--";
@@ -305,8 +303,7 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
 
     private void ResetState()
     {
-        _tickCounter = 0;
-        _emittedErrors.Clear();
+        _renderedStageErrors = 0;
         Completed = 0;
         Throughput = 0;
         EtaText = "--:--";
@@ -325,6 +322,7 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
             s.BufferedAfter = 0;
             s.IsActive = false;
             s.IsDrained = false;
+            s.IsBottleneck = false;
         }
 
         UpdateStageMetrics();
@@ -334,65 +332,52 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
     protected override void OnStarted()
     {
         ResetState();
-        BufferCount = Math.Min(BufferCapacity, 8);
+        BeginRun();
         EnsureLastFlags();
         NotifyComputed();
     }
 
     protected override void OnTick()
     {
-        if (Completed >= Total)
+        var monitor = Monitor;
+        if (monitor is null)
         {
             FinishRun();
             return;
         }
 
-        _tickCounter++;
-        var elapsed = ElapsedSeconds;
-        var bottleneck = Stages.FirstOrDefault(static s => s.IsBottleneck) ?? Stages.FirstOrDefault();
-        var bottleneckCap = Math.Max(1, bottleneck?.Concurrency ?? 4);
-        var step = Math.Max(1, bottleneckCap);
-        Completed = Math.Min(Total, Completed + step);
-        Throughput = Completed / Math.Max(0.1, elapsed);
-        EtaText = TimeSpan.FromSeconds(Math.Max(0, Total - Completed) / Math.Max(1, Throughput)).ToString(TimeFormats.Elapsed, CultureInfo.InvariantCulture);
-        ElapsedText = TimeSpan.FromSeconds(elapsed).ToString(TimeFormats.Elapsed, CultureInfo.InvariantCulture);
+        var snapshots = monitor.Stages.ToDictionary(static s => s.Name, StringComparer.Ordinal);
+        UpdateStageMetrics(monitor, snapshots);
 
-        for (var e = 1; e <= 2; e++)
+        var stageErrors = monitor.StageErrors;
+        while (_renderedStageErrors < stageErrors.Count)
         {
-            var at = e == 1 ? 12 : 48;
-            if (Completed < at || !_emittedErrors.Add(e) || Stages.Count <= 0)
-                continue;
-
-            Errors++;
-            var stage1 = Stages[0].Name;
-            var stage2 = Stages.Count > 1 ? Stages[1].Name : stage1;
-            ErrorRows.Insert(0,
-                e == 1
-                    ? new PipelineErrorRow(
-                        stage1,
-                        "#87",
-                        "HttpRequestException",
-                        $"404 Not Found after {PipelineRetries} retries · https://feeds.example.com/rss/87",
-                        DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture)
-                    )
-                    : new PipelineErrorRow(
-                        stage2,
-                        "#114",
-                        "JsonException",
-                        "Unexpected token '<' at byte 0 (HTML error page returned)",
-                        DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture)
-                    )
-            );
+            var e = stageErrors[_renderedStageErrors++];
+            ErrorRows.Insert(0, new PipelineErrorRow(
+                e.Stage,
+                $"#{e.Index + 1}",
+                e.ExceptionType,
+                e.Message,
+                e.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture)));
+            while (ErrorRows.Count > 50)
+                ErrorRows.RemoveAt(ErrorRows.Count - 1);
         }
 
-        UpdateStageMetrics();
+        Errors = stageErrors.Count;
 
+        var lastSnapshot = Stages.Count > 0 ? snapshots.GetValueOrDefault(Stages[^1].Name) : null;
+        Completed = Math.Min(Total, (int)(lastSnapshot?.ItemsOut ?? 0));
+        Throughput = lastSnapshot?.Throughput ?? 0;
+        var elapsed = monitor.Elapsed.TotalSeconds;
+        ElapsedText = TimeSpan.FromSeconds(elapsed).ToString(TimeFormats.Elapsed, CultureInfo.InvariantCulture);
+        var left = Math.Max(0, Total - Completed);
+        EtaText = Throughput > 0.1 ? TimeSpan.FromSeconds(left / Throughput).ToString(TimeFormats.Elapsed, CultureInfo.InvariantCulture) : "--:--";
         BufferCount = BufferRows.Count > 0 ? BufferRows.Max(static b => b.Buffered) : 0;
-        if (Completed < Total && Completed % 5 == 0)
-            Throughput *= (0.98 + (0.02 * Math.Sin(_tickCounter * 0.3)));
 
         NotifyComputed();
-        if (Completed < Total) return;
+
+        if (!monitor.IsCompleted)
+            return;
 
         foreach (var s in Stages)
         {
@@ -403,55 +388,67 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
         FinishRun();
     }
 
-    private void UpdateStageMetrics()
+    private void UpdateStageMetrics() => UpdateStageMetrics(null, null);
+
+    private void UpdateStageMetrics(DemoRunMonitor? monitor)
+    {
+        UpdateStageMetrics(monitor, monitor?.Stages.ToDictionary(static s => s.Name, StringComparer.Ordinal));
+    }
+
+    private void UpdateStageMetrics(
+        DemoRunMonitor? monitor,
+        IReadOnlyDictionary<string, DemoStageSnapshot>? snapshots
+    )
     {
         StageMetrics.Clear();
         BufferRows.Clear();
 
-        var plan = BuildStageCounts(Completed);
-        var elapsed = ElapsedSeconds;
-        var stageThroughputs = new double[Stages.Count];
-        var stageUtils = new double[Stages.Count];
+        var maxUtil = 0.0;
+        var maxUtilIndex = -1;
+        var utils = new double[Stages.Count];
         for (var i = 0; i < Stages.Count; i++)
         {
-            stageThroughputs[i] = elapsed > 0.05 ? plan[i].Out / elapsed : 0;
-            stageUtils[i] = ComputeUtilization(Stages[i], stageThroughputs[i]);
+            if (snapshots is not null && snapshots.TryGetValue(Stages[i].Name, out var snapshot))
+                utils[i] = snapshot.Utilization;
         }
 
-        var maxUtilIndex = -1;
-        var maxUtil = 0.0;
         for (var i = 0; i < Stages.Count; i++)
         {
-            if (!(stageUtils[i] > maxUtil))
+            if (!(utils[i] > maxUtil))
                 continue;
 
-            maxUtil = stageUtils[i];
+            maxUtil = utils[i];
             maxUtilIndex = i;
         }
 
         for (var i = 0; i < Stages.Count; i++)
         {
             var s = Stages[i];
-            var (inCount, outCount) = plan[i];
-            var util = stageUtils[i];
-            var avg = ComputeAvgLatency(s);
-            var p95 = avg * 2.3;
-            var isBusiest = maxUtilIndex == i && Throughput > 0;
-            if (Throughput > 0)
-                s.IsBottleneck = isBusiest && Stages.Count > 1;
+            DemoStageSnapshot? snapshot = null;
+            if (snapshots is not null && snapshots.TryGetValue(s.Name, out var found))
+                snapshot = found;
+            var inCount = snapshot is not null ? (int)snapshot.ItemsIn : 0;
+            var outCount = snapshot is not null ? (int)snapshot.ItemsOut : 0;
+            var util = snapshot?.Utilization ?? 0;
+            var isBusiest = maxUtilIndex == i && maxUtil > 0;
+            s.IsBottleneck = isBusiest && Stages.Count > 1;
             s.InCount = inCount;
             s.OutCount = outCount;
-            s.Throughput = stageThroughputs[i];
+            s.Throughput = snapshot?.Throughput ?? 0;
             s.Utilization = util;
-            s.AvgLatencyMs = avg;
-            s.P95Ms = p95;
-            s.IsActive = Completed is < Total and > 0 && i <= Math.Max(0, (int)((double)Completed / Total * Stages.Count));
-            s.IsDrained = Completed >= Total || (Completed > 0 && !s.IsActive);
+            s.AvgLatencyMs = snapshot?.AvgLatencyMs ?? 0;
+            s.P95Ms = snapshot?.P95Ms ?? 0;
+            s.IsActive = snapshot is { Active: > 0 };
+            s.IsDrained = monitor?.IsCompleted == true
+                          || snapshot is { Started: > 0, Active: 0 } && snapshot.Started == snapshot.Completed + snapshot.Failed;
             s.IsLast = i == Stages.Count - 1;
             s.BufferCapacityAfter = BufferCapacity;
             if (!s.IsLast)
             {
-                var buffered = (int)Math.Min(BufferCapacity, Math.Round(Throughput * (s.IsBottleneck ? 0.22 : 0.09)));
+                var downstreamStarted = snapshots is not null && snapshots.TryGetValue(Stages[i + 1].Name, out var downstream)
+                    ? downstream.Started
+                    : 0;
+                var buffered = Math.Clamp(outCount - downstreamStarted, 0, BufferCapacity);
                 s.BufferedAfter = buffered;
                 BufferRows.Add(new PipelineBufferRow($"{s.Name} → {Stages[i + 1].Name}", buffered, BufferCapacity));
             }
@@ -470,46 +467,6 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
         }
 
         NotifySelection();
-    }
-
-    private List<(int In, int Out)> BuildStageCounts(int completed)
-    {
-        var result = new List<(int In, int Out)>(Stages.Count);
-        var current = completed;
-        for (var i = 0; i < Stages.Count; i++)
-        {
-            var s = Stages[i];
-            var input = current;
-            int output;
-            if (i == 0) output = (int)Math.Round(input * (1 - (Math.Min(1, Errors) / Math.Max(1.0, Total * 2.0))));
-            else if (s.StageType == "WhereParallel") output = (int)Math.Round(input * 0.9);
-            else if (s.IsBatch) output = input / Math.Max(1, s.Concurrency);
-            else if (s.StageType == "SelectManyParallel") output = input * 2;
-            else output = input;
-            result.Add((input, output));
-            current = output;
-        }
-
-        return result;
-    }
-
-    private static double ComputeUtilization(StageItem s, double stageThroughput)
-    {
-        if (stageThroughput <= 0.01)
-            return 0;
-
-        var capacity = Math.Max(1, s.Concurrency * 18.0);
-        return Math.Min(100, stageThroughput / capacity * 100.0);
-    }
-
-    private static double ComputeAvgLatency(StageItem s)
-    {
-        if (s.IsBatch)
-            return 8;
-        if (s.StageType is "Tap" or "Buffer" or "Throttle")
-            return 4;
-
-        return 12 + (780.0 / Math.Max(1, s.Concurrency * s.Concurrency));
     }
 
     private void NotifySelection()
@@ -564,8 +521,8 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunPipelineAsync(
-            cancellationToken,
+        RunMonitoredAsync((ct, monitor) => DemoExecutor.RunPipelineAsync(
+            ct,
             new PipelineRunOptions(
                 SelectedPipeline,
                 Stages.Select(static s => new PipelineStageSpec(s.Name, s.StageType, s.Concurrency)).ToList(),
@@ -573,7 +530,6 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
                 PipelineRetries,
                 CircuitBreakerThreshold,
                 RateLimitPerSecond,
-                BufferCapacity
-            )
-        );
+                BufferCapacity),
+            monitor), cancellationToken);
 }

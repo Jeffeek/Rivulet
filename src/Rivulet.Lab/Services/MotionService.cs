@@ -12,8 +12,17 @@ namespace Rivulet.Lab.Services;
 /// <summary>Shared motion tokens and small fire-and-forget animations gated by the Appearance motion settings.</summary>
 public static class MotionService
 {
-    // Standard token used by the shared enter animation.
+    // Shared motion timing tokens (ms).
     public const int StandardMs = 180;
+    public const int PageEnterMs = 160;
+    public const int GrowMs = 160;
+    public const int FlashMs = 160;
+    public const int FlashThrottleMs = 70;
+    public const int ShakeMs = 200;
+    public const int PulseMs = 320;
+    public const int HeaderPulseMs = 140;
+    public const int FlowPulseMs = 40;
+    public const int SparklineFrameMs = 16;
 
     private static readonly Easing EaseOut = new CubicEaseOut();
     private static readonly ConditionalWeakTable<Control, FlashState> FlashStates = new();
@@ -127,21 +136,21 @@ public static class MotionService
         RunThen(BuildKeyframes(durationMs, delay, TranslateTransform.YProperty, offsetY, 0d), translate, TranslateTransform.YProperty, control, () => translate.Y = 0);
     }
 
-    public static void Flash(Control? control, double from = 0.4, int durationMs = 160)
+    public static void Flash(Control? control, double from = 0.4, int durationMs = FlashMs)
     {
         if (!Enabled || control is null)
             return;
 
         var state = FlashStates.GetOrCreateValue(control);
         var now = Environment.TickCount64;
-        if (now - state.LastTick < 70)
+        if (now - state.LastTick < FlashThrottleMs)
             return;
 
         state.LastTick = now;
         RunThen(BuildFade(from, 1, durationMs, TimeSpan.Zero), control, Visual.OpacityProperty, control, () => control.Opacity = 1);
     }
 
-    public static void ShakeX(Control? control, double amplitude = 2, int durationMs = 200)
+    public static void ShakeX(Control? control, double amplitude = 2, int durationMs = ShakeMs)
     {
         if (!Enabled || control is null)
             return;
@@ -164,7 +173,7 @@ public static class MotionService
         RunThen(anim, translate, TranslateTransform.XProperty, control, () => translate.X = 0);
     }
 
-    public static void GrowX(Control? control, int durationMs = 160, int delayMs = 0)
+    public static void GrowX(Control? control, int durationMs = GrowMs, int delayMs = 0)
     {
         if (!Enabled || control is null)
             return;
@@ -186,7 +195,7 @@ public static class MotionService
         RunThen(anim, scale, ScaleTransform.ScaleXProperty, control, () => scale.ScaleX = 1);
     }
 
-    public static void PulseOnce(Control? control, int delayMs = 0, int durationMs = 320)
+    public static void PulseOnce(Control? control, int delayMs = 0, int durationMs = PulseMs)
     {
         if (!Enabled || control is null)
             return;

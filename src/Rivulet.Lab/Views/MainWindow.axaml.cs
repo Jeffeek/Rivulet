@@ -97,7 +97,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        MotionService.PlayEnter(PageHost, offsetY: 8, durationMs: 160);
+        MotionService.PlayEnter(PageHost, offsetY: 8, durationMs: MotionService.PageEnterMs);
     }
 
     private void ToggleJumpPalette()

@@ -60,7 +60,8 @@ public sealed record CsvPreviewRow(
 
 public sealed partial class CsvViewModel : DemoViewModelBase
 {
-    private int _tick;
+    private int _renderedErrors;
+    private string _previewSignature = string.Empty;
 
     [ObservableProperty]
     private int _rowsProcessed;
@@ -91,7 +92,6 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     [ObservableProperty]
     private ErrorMode _errorMode = CsvRunOptions.Default.ErrorMode;
 
-    private readonly int[] _fileProgress = new int[DemoSpec.CsvFileCount];
     public override string PackageKey => "Csv";
     public override string PackageLabel => "Rivulet.Csv";
     public override string ScreenTitle => "Parallel CSV parse, transform and write";
@@ -258,8 +258,7 @@ public sealed partial class CsvViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
-        _tick = 0;
-        Array.Clear(_fileProgress);
+        _renderedErrors = 0;
         RowsProcessed = 0;
         ActiveWorkers = 0;
         Errors = 0;
@@ -282,164 +281,154 @@ public sealed partial class CsvViewModel : DemoViewModelBase
             WorkerRows.Add(new CsvWorkerRow($"Worker {i + 1}"));
     }
 
-    private void UpdateOutputRows()
+    private void UpdateOutputRows() => UpdateOutputRows(Monitor);
+
+    private void UpdateOutputRows(DemoRunMonitor? monitor)
     {
-        OutputRows.Clear();
+        var expected = IsParse ? 1 : InputFiles.Count;
+        if (OutputRows.Count != expected)
+        {
+            OutputRows.Clear();
+            if (IsParse)
+                OutputRows.Add(new CsvOutputRow("In-memory parsed records"));
+            else
+                for (var i = 0; i < InputFiles.Count; i++)
+                    OutputRows.Add(new CsvOutputRow(DemoSpec.CsvOutputFileName(IsTransform ? "enriched" : "copy", i + 1)));
+        }
+
         if (IsParse)
         {
-            var row = new CsvOutputRow("In-memory parsed records") { Written = RowsProcessed };
-            OutputRows.Add(row);
+            OutputRows[0].Written = RowsProcessed;
             return;
         }
 
-        for (var i = 0; i < InputFiles.Count; i++)
+        var files = monitor?.Files ?? [];
+        for (var i = 0; i < OutputRows.Count; i++)
         {
-            var name = DemoSpec.CsvOutputFileName(IsTransform ? "enriched" : "copy", i + 1);
-            var written = _fileProgress[i] - (i == DemoSpec.CsvFileCount - 1 ? Errors : 0);
-            OutputRows.Add(new CsvOutputRow(name) { Written = Math.Max(0, written) });
+            var name = OutputRows[i].Name;
+            var file = files.FirstOrDefault(f => string.Equals(Path.GetFileName(f.Path), name, StringComparison.OrdinalIgnoreCase));
+            OutputRows[i].Written = (int)Math.Min(int.MaxValue, file?.Records ?? 0);
         }
     }
 
     private void RebuildPreview()
     {
         PreviewRows.Clear();
-        var segment = IsMultiType;
-        var culture = DemoSpec.ResolveCsvCulture(Culture);
-        for (var i = 1; i <= 3; i++)
-        {
-            PreviewRows.Add(new CsvPreviewRow(
-                $"#{10040 + i}",
-                i switch { 1 => "Contoso Ltd", 2 => "Northwind", _ => "Fabrikam" },
-                (i * 117.25m).ToString(Culture == "de-DE" ? "N2" : "F2", culture),
-                segment ? i switch { 1 => "Enterprise", 2 => "SMB", _ => "Retail" } : "—"));
-        }
+        _previewSignature = string.Empty;
+    }
+
+    private void UpdatePreview(DemoRunMonitor monitor)
+    {
+        var preview = monitor.CsvPreview;
+        var signature = string.Join("|", preview.Select(static p => $"{p.OrderId},{p.Customer},{p.Total},{p.Segment}"));
+        if (string.Equals(signature, _previewSignature, StringComparison.Ordinal))
+            return;
+
+        _previewSignature = signature;
+        PreviewRows.Clear();
+        foreach (var p in preview)
+            PreviewRows.Add(new CsvPreviewRow(p.OrderId, p.Customer, p.Total, p.Segment));
     }
 
     protected override void OnStarted()
     {
         OnReset();
-        ActiveWorkers = Math.Min(Concurrency, InputFiles.Count);
-        UpdateRows();
+        BeginRun();
     }
 
     protected override void OnTick()
     {
-        if (RowsProcessed >= TotalRows)
+        var monitor = Monitor;
+        if (monitor is null)
         {
             FinishRun();
             return;
         }
 
-        _tick++;
-        if (_tick % 2 != 0)
-            return;
+        UpdateRows(monitor);
+        UpdatePreview(monitor);
 
-        var modeWeight = Mode switch
+        var errors = monitor.Errors;
+        while (_renderedErrors < errors.Count)
         {
-            "Transform" => 1.0,
-            "Parse" => 1.3,
-            _ => 0.8
-        };
-        var step = (int)Math.Max(40, 30 * Math.Max(1, Concurrency) * modeWeight);
-        RowsProcessed = Math.Min(TotalRows, RowsProcessed + step);
-
-        // Distribute progress across up to `Concurrency` files at a time.
-        var remaining = step;
-        var active = Math.Min(Concurrency, InputFiles.Count);
-        var guard = 0;
-        while (remaining > 0 && guard++ < InputFiles.Count * 4)
-        {
-            var openFiles = Enumerable.Range(0, InputFiles.Count).Where(i => _fileProgress[i] < DemoSpec.CsvRowsPerFile).Take(active).ToList();
-            if (openFiles.Count == 0)
-                break;
-
-            var share = Math.Max(1, remaining / openFiles.Count);
-            foreach (var i in openFiles)
-            {
-                var add = Math.Min(share, Math.Min(remaining, DemoSpec.CsvRowsPerFile - _fileProgress[i]));
-                _fileProgress[i] += add;
-                remaining -= add;
-                if (remaining <= 0) break;
-            }
+            var e = errors[_renderedErrors++];
+            var fileName = e.ItemIndex >= 0 && e.ItemIndex < InputFiles.Count
+                ? InputFiles[e.ItemIndex]
+                : "—";
+            ErrorRows.Add(new CsvErrorRow(fileName, "—", e.ExceptionType, e.Message));
         }
 
-        ActiveWorkers = RowsProcessed >= TotalRows ? 0 : Math.Min(Concurrency, Enumerable.Range(0, InputFiles.Count).Count(i => _fileProgress[i] < DemoSpec.CsvRowsPerFile));
+        Errors = errors.Count;
 
-        if (Errors == 0 && RowsProcessed >= 2200)
-        {
-            Errors++;
-            ErrorRows.Add(new CsvErrorRow(DemoSpec.CsvInputFileName(DemoSpec.CsvFileCount), "412", "TypeConverterException", "Cannot convert 'N/A' to Decimal at column 'TotalAmount'"));
-            if (ErrorMode == ErrorMode.FailFast)
-            {
-                UpdateRows();
-                FinishRun();
-                return;
-            }
-        }
-
-        if (Errors == 1 && RowsProcessed >= Math.Max(4000, TotalRows / 2))
-        {
-            Errors++;
-            ErrorRows.Add(new CsvErrorRow(DemoSpec.CsvInputFileName(DemoSpec.CsvFileCount), "889", "MissingFieldException", "Expected 6 fields, found 5 at line 889"));
-            if (ErrorMode == ErrorMode.FailFast)
-            {
-                UpdateRows();
-                FinishRun();
-                return;
-            }
-        }
-
-        UpdateRows();
-        if (RowsProcessed >= TotalRows) FinishRun();
+        if (monitor.IsCompleted)
+            FinishRun();
     }
 
-    private void UpdateRows()
+    private void UpdateRows(DemoRunMonitor monitor)
     {
+        var files = monitor.Files;
+        var inputFiles = files
+            .Where(f => InputFiles.Contains(Path.GetFileName(f.Path), StringComparer.OrdinalIgnoreCase))
+            .ToList();
+
+        var errorFileNames = monitor.Errors
+            .Where(static e => e.ItemIndex >= 0)
+            .Select(static e => e.ItemIndex)
+            .Where(i => i < InputFiles.Count)
+            .Select(i => InputFiles[i])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        long processed = 0;
         for (var i = 0; i < SourceRows.Count && i < InputFiles.Count; i++)
         {
             var row = SourceRows[i];
-            var processed = _fileProgress[i];
-            row.Processed = processed;
-            var hasError = i == DemoSpec.CsvFileCount - 1 && Errors > 0;
+            var file = inputFiles.FirstOrDefault(f => string.Equals(Path.GetFileName(f.Path), InputFiles[i], StringComparison.OrdinalIgnoreCase));
+            var records = (int)Math.Min(int.MaxValue, file?.Records ?? 0);
+            var hasError = file?.Failed == true || errorFileNames.Contains(InputFiles[i]);
+            if (file?.Records is { } count) processed += count;
+            row.Processed = records;
             row.HasError = hasError;
-            row.IsDone = processed >= DemoSpec.CsvRowsPerFile;
-            row.IsActive = processed is > 0 and < DemoSpec.CsvRowsPerFile;
-            row.IsQueued = processed == 0;
-            row.StateText = row.IsDone ? (hasError ? $"{Errors} errors" : "Done") : row.IsActive ? "Writing" : "Queued";
+            row.IsDone = file?.Completed == true || hasError;
+            row.IsActive = file?.Active == true && !hasError;
+            row.IsQueued = file is null || (!row.IsDone && !row.IsActive);
+            row.StateText = hasError
+                ? "Failed"
+                : row.IsActive ? "Reading / writing"
+                : row.IsDone ? "Done"
+                : "Queued";
         }
 
-        var openFiles = Enumerable.Range(0, InputFiles.Count).Where(i => _fileProgress[i] < DemoSpec.CsvRowsPerFile).ToList();
+        RowsProcessed = (int)Math.Min(int.MaxValue, processed);
+        ActiveWorkers = monitor.Active;
+
+        var activeFiles = files.Where(static f => f.Active).ToList();
         for (var j = 0; j < WorkerRows.Count; j++)
         {
             var worker = WorkerRows[j];
-            if (RowsProcessed >= TotalRows || openFiles.Count == 0 || j >= Concurrency)
+            if (monitor.IsCompleted || activeFiles.Count == 0 || j >= Concurrency)
             {
-                worker.StateText = "Done";
+                worker.StateText = "Idle";
                 worker.File = "—";
-                worker.Progress = 100;
+                worker.Progress = 0;
                 worker.IsActive = false;
                 worker.IsWarn = false;
                 continue;
             }
 
-            var fileIdx = openFiles[j % openFiles.Count];
-            var p = _fileProgress[fileIdx] * 100.0 / DemoSpec.CsvRowsPerFile;
-            var errorWarn = fileIdx == DemoSpec.CsvFileCount - 1 && Errors > 0;
-            worker.File = InputFiles[fileIdx];
-            worker.Progress = Math.Clamp(p, 0, 100);
-            worker.IsWarn = errorWarn;
+            var file = activeFiles[j % activeFiles.Count];
+            worker.File = Path.GetFileName(file.Path);
+            worker.Progress = 0;
+            worker.IsWarn = false;
             worker.IsActive = true;
-            worker.StateText = errorWarn
-                ? $"Parse ({Errors} row error{(Errors == 1 ? "" : "s")}) · {InputFiles[fileIdx]}"
-                : $"Parse → Transform → Write · {InputFiles[fileIdx]}";
+            worker.StateText = $"Active · {Path.GetFileName(file.Path)}";
         }
 
-        UpdateOutputRows();
+        UpdateOutputRows(monitor);
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunCsvAsync(
-            cancellationToken,
+        RunMonitoredAsync((ct, monitor) => DemoExecutor.RunCsvAsync(
+            ct,
             new CsvRunOptions(
                 Concurrency,
                 Retries,
@@ -450,6 +439,6 @@ public sealed partial class CsvViewModel : DemoViewModelBase
                 Encoding,
                 BufferSize,
                 ErrorMode,
-                Mode)
-        );
+                Mode),
+            monitor), cancellationToken);
 }

@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Avalonia.Media;
+using Rivulet.Lab.Models;
 using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.ViewModels;
@@ -10,9 +11,18 @@ namespace Rivulet.Lab.ViewModels;
 /// <summary>Common run/pause/reset state and timer for a package demo screen.</summary>
 public abstract partial class DemoViewModelBase : ObservableObject
 {
+    /// <summary>UI refresh interval shared by every demo screen.</summary>
+    public const int TickIntervalMs = 100;
+
     private readonly DispatcherTimer _timer;
     private readonly Stopwatch _clock = new();
     private CancellationTokenSource? _runCts;
+
+    /// <summary>Live state populated by <see cref="DemoExecutor" /> from the real library run.</summary>
+    protected DemoRunMonitor? Monitor { get; private set; }
+
+    /// <summary>Creates a fresh live-state monitor for the upcoming run.</summary>
+    protected void BeginRun() => Monitor = new DemoRunMonitor();
 
     [
         ObservableProperty,
@@ -40,7 +50,7 @@ public abstract partial class DemoViewModelBase : ObservableObject
 
     protected DemoViewModelBase()
     {
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Background, (_, _) => OnTimerTick());
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(TickIntervalMs), DispatcherPriority.Background, (_, _) => OnTimerTick());
         _timer.Stop();
     }
 
@@ -181,6 +191,33 @@ public abstract partial class DemoViewModelBase : ObservableObject
     {
         var token = RunToken;
         _ = Task.Run(() => RunLibraryDemoAsync(token), CancellationToken.None);
+    }
+
+    /// <summary>Runs the real library call bound to the current monitor and records completion/failure.</summary>
+    protected async Task RunMonitoredAsync(
+        Func<CancellationToken, DemoRunMonitor, Task> run,
+        CancellationToken cancellationToken
+    )
+    {
+        var monitor = Monitor;
+        if (monitor is null) return;
+
+        try
+        {
+            await run(cancellationToken, monitor).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Stop / navigation canceled the demo run.
+        }
+        catch (Exception ex)
+        {
+            monitor.MarkFailed(ex);
+        }
+        finally
+        {
+            monitor.MarkCompleted();
+        }
     }
 
     /// <summary>Override to pass the current configuration snapshot into the real library call.</summary>

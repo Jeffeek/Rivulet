@@ -3,6 +3,7 @@
              xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
              xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
              x:Class="Rivulet.Lab.Views.PollyView"
              x:DataType="vm:PollyViewModel">
   <UserControl.Styles>
@@ -61,16 +62,16 @@
               <Border Classes="inset cyan-box" Padding="8,6"><TextBlock Text="{Binding PipelineChain}" Classes="mono-xs cyan" /></Border>
             </StackPanel>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="Hedging delay · ms" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding HedgingDelayMs, Mode=TwoWay}" Minimum="0" Maximum="10000" Increment="10" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Max attempts" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding MaxAttempts, Mode=TwoWay}" Minimum="1" Maximum="8" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Hedging delay · ms" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding HedgingDelayMs, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.PollyHedgingDelayMinMs}" Maximum="{x:Static models:DemoLimits.PollyHedgingDelayMaxMs}" Increment="10" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Max attempts" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding MaxAttempts, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.PollyMaxAttemptsMin}" Maximum="{x:Static models:DemoLimits.PollyMaxAttemptsMax}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="32" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.ArrayConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
               <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Result retry" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding ResultRetryOptions}" SelectedItem="{Binding ResultRetry, Mode=TwoWay}" /></StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding RetryCount, Mode=TwoWay}" Minimum="0" Maximum="10" Increment="1" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Timeout · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding TimeoutSeconds, Mode=TwoWay}" Minimum="1" Maximum="60" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding RetryCount, Mode=TwoWay}" Minimum="0" Maximum="{x:Static models:DemoLimits.PollyRetryCountMax}" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Timeout · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding TimeoutSeconds, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.PollyTimeoutMinSeconds}" Maximum="{x:Static models:DemoLimits.PollyTimeoutMaxSeconds}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
             <ComboBox ItemsSource="{Binding ConversionMethods}" SelectedItem="{Binding ConversionMethod, Mode=TwoWay}" />
           </StackPanel>

@@ -3,6 +3,7 @@
              xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
              xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
              x:Class="Rivulet.Lab.Views.IoView"
              x:DataType="vm:IoViewModel">
   <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
@@ -67,8 +68,8 @@
             <Grid ColumnDefinitions="*,Auto"><TextBlock Text="CreateDirectories" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding CreateDirectories, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
             <Grid ColumnDefinitions="*,Auto"><TextBlock Text="OverwriteExisting" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding OverwriteExisting, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="32" Increment="1" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Retries, Mode=TwoWay}" Minimum="0" Maximum="10" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.ArrayConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Retries, Mode=TwoWay}" Minimum="0" Maximum="{x:Static models:DemoLimits.MaxRetries}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
           </StackPanel>
         </ScrollViewer>

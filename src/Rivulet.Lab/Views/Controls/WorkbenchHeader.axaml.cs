@@ -48,13 +48,13 @@ public partial class WorkbenchHeader : UserControl
         {
             case nameof(DemoViewModelBase.IsRunning):
             {
-                MotionService.PulseOnce(PrimaryButton, 0, 140);
+                MotionService.PulseOnce(PrimaryButton, 0, MotionService.HeaderPulseMs);
                 if (_vm?.IsRunning == true)
                 {
                     Dispatcher.UIThread.Post(() =>
                         {
                             if (_vm?.IsRunning == true)
-                                MotionService.PlayEnter(StatePill, offsetY: 4, durationMs: 140);
+                                MotionService.PlayEnter(StatePill, offsetY: 4, durationMs: MotionService.HeaderPulseMs);
                         },
                         DispatcherPriority.Background);
                 }
@@ -62,7 +62,7 @@ public partial class WorkbenchHeader : UserControl
                 break;
             }
             case nameof(DemoViewModelBase.IsPaused):
-                MotionService.PulseOnce(PauseButton, 0, 140);
+                MotionService.PulseOnce(PauseButton, 0, MotionService.HeaderPulseMs);
             break;
         }
     }

@@ -91,9 +91,9 @@ public static class Motion
         state.OneShotsApplied = true;
         var delay = Math.Max(0, GetEnterDelay(control));
         if (GetEnter(control))
-            MotionService.PlayEnter(control, 6, MotionService.StandardMs, delay);
+            MotionService.PlayEnter(control, offsetY: 6, durationMs: MotionService.StandardMs, delayMs: delay);
         if (GetGrowX(control))
-            MotionService.GrowX(control, 160, delay);
+            MotionService.GrowX(control, MotionService.GrowMs, delay);
         if (GetPulse(control))
             MotionService.PulseOnce(control, delay);
     }
@@ -112,10 +112,10 @@ public static class Motion
                 return;
 
             if (GetFlashOnChange(control))
-                MotionService.Flash(control, 0.45, 180);
+                MotionService.Flash(control, 0.45, MotionService.StandardMs);
             if (GetShakeOnTextChange(control))
                 // ReSharper disable RedundantArgumentDefaultValue
-                MotionService.ShakeX(control, 2, 200);
+                MotionService.ShakeX(control, 2, MotionService.ShakeMs);
             // ReSharper restore RedundantArgumentDefaultValue
         };
     }

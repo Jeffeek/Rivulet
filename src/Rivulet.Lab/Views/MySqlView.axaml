@@ -3,6 +3,7 @@
              xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
              xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
              x:Class="Rivulet.Lab.Views.MySqlView"
              x:DataType="vm:MySqlViewModel">
   <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
@@ -53,8 +54,8 @@
               <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Line term" Classes="muted" FontSize="11" /><TextBox Text="{Binding LineTerminator, Mode=TwoWay}" Classes="mono" /></StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="BatchSize" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding BatchSize, Mode=TwoWay}" Minimum="100" Maximum="100000" Increment="500" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="32" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="BatchSize" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding BatchSize, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.SqlBatchSizeMin}" Maximum="{x:Static models:DemoLimits.SqlBatchSizeMax}" Increment="500" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.ArrayConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
             <Border Classes="amber-box" Padding="8,6"><TextBlock Text="Server requires&#x0a;local_infile=1" Classes="mono-xs warning" /></Border>
           </StackPanel>

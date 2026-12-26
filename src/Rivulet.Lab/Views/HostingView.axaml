@@ -57,7 +57,6 @@
               <Grid ColumnDefinitions="*,Auto"><TextBlock Text="ReloadOnChange" Classes="muted" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding ReloadOnChange, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
             </StackPanel>
             <Border Classes="hsep" />
-            <Button Classes="outline" Command="{Binding PublishItemCommand}" IsEnabled="{Binding IsHostRunning}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"><StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconArrowRight}" Width="13" Height="13" /><TextBlock Text="{Binding PublishButtonText}" /></StackPanel></Button>
             <Button Classes="danger" Command="{Binding StopHostCommand}" IsEnabled="{Binding IsHostRunning}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="34"><StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconStop}" Width="11" Height="11" Foreground="{DynamicResource ErrorBrush}" /><TextBlock Text="{Binding HostButtonText}" /></StackPanel></Button>
           </StackPanel>
         </ScrollViewer>

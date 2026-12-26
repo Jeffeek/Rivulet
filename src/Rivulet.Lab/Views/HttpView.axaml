@@ -3,6 +3,7 @@
              xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
              xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
              x:Class="Rivulet.Lab.Views.HttpView"
              x:DataType="vm:HttpViewModel">
   <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
@@ -61,12 +62,12 @@
               <TextBox Text="{Binding Endpoints, Mode=TwoWay}" Classes="mono" />
             </StackPanel>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="32" Increment="1" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Retries, Mode=TwoWay}" Minimum="0" Maximum="10" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.ArrayConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Retries, Mode=TwoWay}" Minimum="0" Maximum="{x:Static models:DemoLimits.MaxRetries}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
             <StackPanel Spacing="4">
               <TextBlock Text="Rate limit · req/s" Classes="medium" FontSize="12" />
-              <NumericUpDown Value="{Binding RateLimit, Mode=TwoWay}" Minimum="1" Maximum="10000" Increment="10" FormatString="0" />
+              <NumericUpDown Value="{Binding RateLimit, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.RateLimitMin}" Maximum="{x:Static models:DemoLimits.RateLimitMax}" Increment="10" FormatString="0" />
             </StackPanel>
             <StackPanel Spacing="5" IsVisible="{Binding IsRequests}">
               <TextBlock Text="Retriable statuses" Classes="medium" FontSize="12" />

@@ -66,24 +66,30 @@ public static class DemoExecutor
 {
     public const int HttpRequestTimeoutMs = 2000;
 
-    public static async Task RunAsync(string key, CancellationToken cancellationToken, CoreRunOptions? coreOptions = null)
+    public static async Task RunAsync(
+        string key,
+        CancellationToken cancellationToken,
+        CoreRunOptions? coreOptions = null,
+        DemoRunMonitor? monitor = null
+    )
     {
+        monitor ??= new DemoRunMonitor();
         try
         {
             await (key switch
             {
                 // ReSharper disable BadListLineBreaks
-                "Core" => RunCoreAsync(cancellationToken, coreOptions ?? CoreRunOptions.Default),
-                "Pipeline" => RunPipelineAsync(cancellationToken, PipelinePresets.Resilient),
-                "Csv" => RunCsvAsync(cancellationToken, CsvRunOptions.Default),
-                "Http" => RunHttpAsync(cancellationToken, HttpRunOptions.Default),
-                "IO" => RunIoAsync(cancellationToken, IoRunOptions.Default),
-                "Sql" => RunSqlAsync(cancellationToken, SqlRunOptions.Default),
-                "Polly" => RunPollyAsync(cancellationToken, PollyRunOptions.Default),
-                "Diagnostics" => RunDiagnosticsAsync(cancellationToken, DiagnosticsRunOptions.Default),
-                "OpenTelemetry" => RunOpenTelemetryAsync(cancellationToken, OpenTelemetryRunOptions.Default),
-                "Hosting" => RunHostingAsync(cancellationToken, HostingRunOptions.Default),
-                "Testing" => RunTestingAsync(cancellationToken, TestingScenarios.RetryWithVirtualTime.ToOptions()),
+                "Core" => RunCoreAsync(cancellationToken, coreOptions ?? CoreRunOptions.Default, monitor),
+                "Pipeline" => RunPipelineAsync(cancellationToken, PipelinePresets.Resilient, monitor),
+                "Csv" => RunCsvAsync(cancellationToken, CsvRunOptions.Default, monitor),
+                "Http" => RunHttpAsync(cancellationToken, HttpRunOptions.Default, monitor),
+                "IO" => RunIoAsync(cancellationToken, IoRunOptions.Default, monitor),
+                "Sql" => RunSqlAsync(cancellationToken, SqlRunOptions.Default, monitor),
+                "Polly" => RunPollyAsync(cancellationToken, PollyRunOptions.Default, monitor),
+                "Diagnostics" => RunDiagnosticsAsync(cancellationToken, DiagnosticsRunOptions.Default, monitor),
+                "OpenTelemetry" => RunOpenTelemetryAsync(cancellationToken, OpenTelemetryRunOptions.Default, monitor),
+                "Hosting" => RunHostingAsync(cancellationToken, HostingRunOptions.Default, monitor),
+                "Testing" => RunTestingAsync(cancellationToken, TestingScenarios.RetryWithVirtualTime.ToOptions(), monitor),
                 _ => Task.CompletedTask
                 // ReSharper restore BadListLineBreaks
             }).ConfigureAwait(false);
@@ -92,62 +98,123 @@ public static class DemoExecutor
         {
             // Stop / navigation canceled the demo run.
         }
-        catch
+        catch (Exception ex)
         {
             // Provider-less sample workloads must never take down the UI; surfaced failures are part of the visual demo.
+            monitor.MarkFailed(ex);
         }
     }
 
     // ── Core ─────────────────────────────────────────────────────────────────
 
-    internal static async Task RunCoreAsync(CancellationToken ct, CoreRunOptions o)
+    internal static async Task RunCoreAsync(CancellationToken ct, CoreRunOptions o, DemoRunMonitor? monitor = null)
     {
-        var hooks = o.IsHooksEnabled;
+        monitor ??= new DemoRunMonitor();
+        bool IsTransient(Exception ex) => ex is HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable } or IOException;
         var options = new ParallelOptionsRivulet
         {
-            MaxDegreeOfParallelism = Math.Clamp(o.MaxDegreeOfParallelism, 1, 64),
+            MaxDegreeOfParallelism = DemoLimits.Clamp(o.MaxDegreeOfParallelism, DemoLimits.MinConcurrency, DemoLimits.CoreMaxConcurrency),
             ErrorMode = o.ErrorMode,
-            MaxRetries = Math.Clamp(o.MaxRetries, 0, 10),
-            BaseDelay = TimeSpan.FromMilliseconds(Math.Clamp(o.BaseDelayMs, 1, 10_000)),
+            MaxRetries = DemoLimits.Clamp(o.MaxRetries, 0, DemoLimits.MaxRetries),
+            BaseDelay = TimeSpan.FromMilliseconds(DemoLimits.Clamp(o.BaseDelayMs, DemoLimits.BaseDelayMinMs, DemoLimits.BaseDelayMaxMs)),
             BackoffStrategy = o.BackoffStrategy,
-            PerItemTimeout = TimeSpan.FromMilliseconds(Math.Clamp(o.PerItemTimeoutMs, 10, 60_000)),
-            ChannelCapacity = Math.Clamp(o.ChannelCapacity, 1, 100_000),
+            PerItemTimeout = TimeSpan.FromMilliseconds(DemoLimits.Clamp(o.PerItemTimeoutMs, DemoLimits.PerItemTimeoutMinMs, DemoLimits.PerItemTimeoutMaxMs)),
+            ChannelCapacity = DemoLimits.Clamp(o.ChannelCapacity, DemoLimits.ChannelCapacityMin, DemoLimits.ChannelCapacityMax),
             OrderedOutput = o.OrderedOutput,
-            IsTransient = static ex => ex is HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable } or IOException,
-            OnStartItemAsync = hooks ? static _ => ValueTask.CompletedTask : null,
-            OnRetryAsync = hooks ? static (_, _, _) => ValueTask.CompletedTask : null,
-            OnErrorAsync = hooks ? static (_, _) => ValueTask.FromResult(true) : null,
-            OnCompleteItemAsync = hooks ? static _ => ValueTask.CompletedTask : null,
-            OnThrottleAsync = hooks ? static _ => ValueTask.CompletedTask : null,
+            IsTransient = IsTransient,
+            OnStartItemAsync = index =>
+            {
+                monitor.ItemStarted(index);
+                return ValueTask.CompletedTask;
+            },
+            OnRetryAsync = (index, attempt, ex) =>
+            {
+                monitor.ItemRetried(index, attempt, ex);
+                return ValueTask.CompletedTask;
+            },
+            OnErrorAsync = (index, ex) =>
+            {
+                monitor.ItemFailed(index, ex, IsTransient(ex));
+                return ValueTask.FromResult(true);
+            },
+            OnCompleteItemAsync = index =>
+            {
+                monitor.ItemCompleted(index);
+                return ValueTask.CompletedTask;
+            },
+            OnThrottleAsync = count =>
+            {
+                monitor.ItemThrottled(count);
+                return ValueTask.CompletedTask;
+            },
+            OnDrainAsync = count =>
+            {
+                monitor.ItemDrained(count);
+                return ValueTask.CompletedTask;
+            },
             OnFallback = !o.IsFallbackEnabled
                 ? null
                 : o.Operator == "ForEachParallelAsync"
-                    ? static (_, _) => true
-                    : static (_, _) => 0,
+                    ? (index, ex) =>
+                    {
+                        monitor.ItemFallback(index, ex);
+                        return true;
+                    }
+                    : (index, ex) =>
+                    {
+                        monitor.ItemFallback(index, ex);
+                        return 0;
+                    },
             RateLimit = o.RateLimitEnabled
-                ? new RateLimitOptions { TokensPerSecond = Math.Max(1, o.TokensPerSecond), BurstCapacity = Math.Max(1, o.BurstCapacity) }
+                ? new RateLimitOptions
+                {
+                    TokensPerSecond = DemoLimits.Clamp(o.TokensPerSecond, DemoLimits.RateLimitMin, DemoLimits.RateLimitMax),
+                    BurstCapacity = DemoLimits.Clamp(o.BurstCapacity, DemoLimits.RateLimitMin, DemoLimits.RateLimitMax)
+                }
                 : null,
             CircuitBreaker = o.CircuitBreakerEnabled
-                ? new CircuitBreakerOptions { FailureThreshold = Math.Clamp(o.FailureThreshold, 1, 1000), OpenTimeout = TimeSpan.FromSeconds(Math.Clamp(o.OpenTimeoutSeconds, 1, 3600)) }
+                ? new CircuitBreakerOptions
+                {
+                    FailureThreshold = DemoLimits.Clamp(o.FailureThreshold, DemoLimits.CircuitFailureThresholdMin, DemoLimits.CircuitFailureThresholdMax),
+                    OpenTimeout = TimeSpan.FromSeconds(DemoLimits.Clamp(o.OpenTimeoutSeconds, DemoLimits.CircuitOpenTimeoutMinSeconds, DemoLimits.CircuitOpenTimeoutMaxSeconds)),
+                    OnStateChange = (_, newState) =>
+                    {
+                        monitor.NoteCircuitState(newState.ToString());
+                        return ValueTask.CompletedTask;
+                    }
+                }
                 : null,
             AdaptiveConcurrency = o.AdaptiveEnabled
                 ? new AdaptiveConcurrencyOptions
                 {
                     MinConcurrency = 1,
-                    MaxConcurrency = Math.Max(2, Math.Clamp(o.MaxDegreeOfParallelism, 1, 64)),
+                    MaxConcurrency = Math.Max(2, DemoLimits.Clamp(o.MaxDegreeOfParallelism, DemoLimits.MinConcurrency, DemoLimits.CoreMaxConcurrency)),
                     TargetLatency = TimeSpan.FromMilliseconds(DemoSpec.CoreAdaptiveTargetLatencyMs),
-                    MinSuccessRate = DemoSpec.CoreAdaptiveMinSuccessRate
+                    MinSuccessRate = DemoSpec.CoreAdaptiveMinSuccessRate,
+                    OnConcurrencyChange = (_, newValue) =>
+                    {
+                        monitor.NoteConcurrency(newValue);
+                        return ValueTask.CompletedTask;
+                    }
                 }
                 : null,
             Progress = new ProgressOptions
             {
                 ReportInterval = TimeSpan.FromMilliseconds(DemoSpec.CoreReportIntervalMs),
-                OnProgress = static _ => ValueTask.CompletedTask
+                OnProgress = snapshot =>
+                {
+                    monitor.NoteProgress(snapshot);
+                    return ValueTask.CompletedTask;
+                }
             },
             Metrics = new MetricsOptions
             {
                 SampleInterval = TimeSpan.FromMilliseconds(DemoSpec.CoreReportIntervalMs),
-                OnMetricsSample = static _ => ValueTask.CompletedTask
+                OnMetricsSample = snapshot =>
+                {
+                    monitor.NoteMetrics(snapshot);
+                    return ValueTask.CompletedTask;
+                }
             }
         };
 
@@ -205,23 +272,29 @@ public static class DemoExecutor
 
     // ── Pipeline ─────────────────────────────────────────────────────────────
 
-    internal static async Task RunPipelineAsync(CancellationToken ct, PipelineRunOptions o)
+    internal static async Task RunPipelineAsync(CancellationToken ct, PipelineRunOptions o, DemoRunMonitor? monitor = null)
     {
+        monitor ??= new DemoRunMonitor();
         var stages = o.Stages.Count > 0 ? o.Stages : PipelinePresets.Resilient.Stages;
         var defaults = new ParallelOptionsRivulet
         {
             MaxDegreeOfParallelism = 4,
             ErrorMode = ErrorMode.CollectAndContinue,
-            ChannelCapacity = Math.Clamp(o.BufferCapacity, 1, 100_000),
+            ChannelCapacity = DemoLimits.Clamp(o.BufferCapacity, DemoLimits.ChannelCapacityMin, DemoLimits.ChannelCapacityMax),
             IsTransient = static ex => ex is IOException or TimeoutException,
             BaseDelay = TimeSpan.FromMilliseconds(DemoSpec.PipelineRetryDelayMs),
-            MaxRetries = Math.Clamp(o.Retries, 0, 20)
+            MaxRetries = DemoLimits.Clamp(o.Retries, 0, DemoLimits.PipelineRetriesMax)
         };
 
         var builder = PipelineBuilder.Create<int>(new PipelineOptions
         {
             Name = string.IsNullOrWhiteSpace(o.Name) ? DemoSpec.DefaultPipelineName : o.Name,
-            DefaultStageOptions = defaults
+            DefaultStageOptions = defaults,
+            OnPipelineCompleteAsync = (_, result) =>
+            {
+                monitor.PipelineCompleted(result);
+                return ValueTask.CompletedTask;
+            }
         });
 
         var failedOnce = new ConcurrentDictionary<int, byte>();
@@ -229,12 +302,34 @@ public static class DemoExecutor
         foreach (var (name, stageType, concurrency) in stages)
         {
             var stageNo = stageIndex++;
+            monitor.RegisterStage(name, concurrency);
+            var stageName = name;
             var stageOptions = new StageOptions
             {
                 ParallelOptions = new ParallelOptionsRivulet(defaults)
                 {
-                    MaxDegreeOfParallelism = Math.Clamp(concurrency, 1, 64),
-                    ChannelCapacity = Math.Clamp(o.BufferCapacity, 1, 100_000)
+                    MaxDegreeOfParallelism = DemoLimits.Clamp(concurrency, DemoLimits.MinConcurrency, DemoLimits.CoreMaxConcurrency),
+                    ChannelCapacity = DemoLimits.Clamp(o.BufferCapacity, DemoLimits.ChannelCapacityMin, DemoLimits.ChannelCapacityMax),
+                    OnStartItemAsync = index =>
+                    {
+                        monitor.StageItemStarted(stageName, index);
+                        return ValueTask.CompletedTask;
+                    },
+                    OnCompleteItemAsync = index =>
+                    {
+                        monitor.StageItemCompleted(stageName, index);
+                        return ValueTask.CompletedTask;
+                    },
+                    OnRetryAsync = (index, attempt, ex) =>
+                    {
+                        monitor.StageItemRetried(stageName, index, attempt, ex);
+                        return ValueTask.CompletedTask;
+                    },
+                    OnErrorAsync = (index, ex) =>
+                    {
+                        monitor.StageItemFailed(stageName, index, ex);
+                        return ValueTask.FromResult(true);
+                    }
                 }
             };
             builder = stageType switch
@@ -251,7 +346,7 @@ public static class DemoExecutor
                     name),
                 "Tap" => builder.Tap(static (_, _) => ValueTask.CompletedTask, stageOptions, name),
                 "Buffer" => builder.Buffer(Math.Max(1, o.BufferCapacity), name),
-                "Throttle" => builder.Throttle(Math.Max(1, o.RateLimitPerSecond), null, name),
+                "Throttle" => builder.Throttle(DemoLimits.Clamp(o.RateLimitPerSecond, DemoLimits.MinConcurrency, DemoLimits.PipelineRateLimitMax), null, name),
                 _ => builder.SelectParallel(async (x, token) =>
                     {
                         await Task.Delay(DemoSpec.PipelineStageDelayMs, token).ConfigureAwait(false);
@@ -286,13 +381,15 @@ public static class DemoExecutor
 
     // ── CSV ──────────────────────────────────────────────────────────────────
 
-    internal static async Task RunCsvAsync(CancellationToken ct, CsvRunOptions o)
+    internal static async Task RunCsvAsync(CancellationToken ct, CsvRunOptions o, DemoRunMonitor? monitor = null)
     {
+        monitor ??= new DemoRunMonitor();
         var temp = TempRoot("csv");
         try
         {
             var enc = DemoSpec.ResolveCsvEncoding(o.EncodingName);
             var culture = DemoSpec.ResolveCsvCulture(o.Culture);
+            var amountFormat = o.Culture == "de-DE" ? "N2" : "F2";
 
             var files = new List<string>();
             for (var i = 0; i < DemoSpec.CsvFileCount; i++)
@@ -302,17 +399,43 @@ public static class DemoExecutor
                 if (o.Header) sb.Append("Id,Name,Amount\n");
                 for (var r = 1; r <= DemoSpec.CsvRowsPerFile; r++)
                     sb.Append(CultureInfo.InvariantCulture, $"{(i * DemoSpec.CsvRowsPerFile) + r},Customer {i + 1}-{r},{r * 10.5m}\n");
+                if (i == DemoSpec.CsvFileCount - 1)
+                {
+                    // One genuinely malformed row so the error-handling paths are exercised by real failures.
+                    sb.Append("999999,Malformed Row,N/A\n");
+                }
+
                 await File.WriteAllTextAsync(path, sb.ToString(), enc, ct).ConfigureAwait(false);
                 files.Add(path);
             }
 
             var parallelOptions = new ParallelOptionsRivulet
             {
-                MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
-                MaxRetries = Math.Clamp(o.Retries, 0, 10),
+                MaxDegreeOfParallelism = DemoLimits.Clamp(o.Concurrency, DemoLimits.MinConcurrency, DemoLimits.ArrayConcurrencyMax),
+                MaxRetries = DemoLimits.Clamp(o.Retries, 0, DemoLimits.MaxRetries),
                 OrderedOutput = o.Ordered,
                 ErrorMode = o.ErrorMode,
-                IsTransient = static ex => ex is IOException or TimeoutException
+                IsTransient = static ex => ex is IOException or TimeoutException,
+                OnStartItemAsync = index =>
+                {
+                    monitor.ItemStarted(index);
+                    return ValueTask.CompletedTask;
+                },
+                OnCompleteItemAsync = index =>
+                {
+                    monitor.ItemCompleted(index);
+                    return ValueTask.CompletedTask;
+                },
+                OnRetryAsync = (index, attempt, ex) =>
+                {
+                    monitor.ItemRetried(index, attempt, ex);
+                    return ValueTask.CompletedTask;
+                },
+                OnErrorAsync = (index, ex) =>
+                {
+                    monitor.ItemFailed(index, ex, ex is IOException or TimeoutException);
+                    return ValueTask.FromResult(true);
+                }
             };
             var fileConfiguration = new CsvFileConfiguration
             {
@@ -323,10 +446,25 @@ public static class DemoExecutor
             {
                 Culture = culture,
                 Encoding = enc,
-                BufferSize = Math.Clamp(o.BufferSize, 256, 4 * 1024 * 1024),
+                BufferSize = DemoLimits.Clamp(o.BufferSize, DemoLimits.CsvBufferMin, DemoLimits.CsvBufferMax),
                 OverwriteExisting = true,
                 FileConfiguration = fileConfiguration,
-                ParallelOptions = parallelOptions
+                ParallelOptions = parallelOptions,
+                OnFileStartAsync = path =>
+                {
+                    monitor.FileStarted(path);
+                    return ValueTask.CompletedTask;
+                },
+                OnFileCompleteAsync = (path, result) =>
+                {
+                    monitor.FileCompleted(path, result);
+                    return ValueTask.CompletedTask;
+                },
+                OnFileErrorAsync = (path, ex) =>
+                {
+                    monitor.FileFailed(path, ex);
+                    return ValueTask.CompletedTask;
+                }
             };
             var reads = files.Select(static f => new RivuletCsvReadFile<LabCsvOrder>(f, null)).ToList();
 
@@ -335,15 +473,20 @@ public static class DemoExecutor
                 case "Parse" when o.MultiType:
                 {
                     var reads2 = files.Select(static f => new RivuletCsvReadFile<LabCsvEnriched>(f, null)).ToList();
-                    _ = await CsvParallelExtensions.ParseCsvParallelGroupedAsync(reads, reads2, options, ct).ConfigureAwait(false);
+                    var grouped = await CsvParallelExtensions.ParseCsvParallelGroupedAsync(reads, reads2, options, ct).ConfigureAwait(false);
+                    AddCsvPreview(monitor, grouped.Item1.Values.SelectMany(static v => v), static (_, r) => (r.Id, r.Name, r.Amount, "—"), culture, amountFormat);
                     break;
                 }
                 case "Parse":
-                    _ = await reads.ParseCsvParallelAsync<LabCsvOrder>(options, ct).ConfigureAwait(false);
+                {
+                    var records = await reads.ParseCsvParallelAsync<LabCsvOrder>(options, ct).ConfigureAwait(false);
+                    AddCsvPreview(monitor, records, static (_, r) => (r.Id, r.Name, r.Amount, "—"), culture, amountFormat);
+                }
                 break;
                 case "Write":
                 {
                     var records = await reads.ParseCsvParallelAsync<LabCsvOrder>(options, ct).ConfigureAwait(false);
+                    AddCsvPreview(monitor, records, static (_, r) => (r.Id, r.Name, r.Amount, "—"), culture, amountFormat);
                     var chunk = Math.Max(1, records.Count / Math.Max(1, files.Count));
                     var writes = files.Select((_, i) => new RivuletCsvWriteFile<LabCsvOrder>(
                             Path.Combine(temp, DemoSpec.CsvOutputFileName("copy", i + 1)),
@@ -359,14 +502,21 @@ public static class DemoExecutor
                             Input: new RivuletCsvReadFile<LabCsvOrder>(f, null),
                             Output: new RivuletCsvWriteFile<LabCsvEnriched>(Path.Combine(temp, DemoSpec.CsvOutputFileName("enriched", i + 1)), [], null)))
                         .ToList();
+                    var previewIndex = 0;
                     await pairs.TransformCsvParallelAsync(
-                        static (o2, _) => ValueTask.FromResult(new LabCsvEnriched
+                        (o2, _) =>
                         {
-                            Id = o2.Id,
-                            Name = o2.Name.ToUpperInvariant(),
-                            Amount = o2.Amount,
-                            Segment = o2.Amount >= 100 ? "Enterprise" : "SMB"
-                        }),
+                            var enriched = new LabCsvEnriched
+                            {
+                                Id = o2.Id,
+                                Name = o2.Name.ToUpperInvariant(),
+                                Amount = o2.Amount,
+                                Segment = o2.Amount >= 100 ? "Enterprise" : "SMB"
+                            };
+                            if (Interlocked.Increment(ref previewIndex) <= 3)
+                                monitor.AddCsvPreview($"#{enriched.Id}", enriched.Name, enriched.Amount.ToString(amountFormat, culture), enriched.Segment);
+                            return ValueTask.FromResult(enriched);
+                        },
                         options,
                         ct).ConfigureAwait(false);
                     break;
@@ -379,10 +529,28 @@ public static class DemoExecutor
         }
     }
 
+    private static void AddCsvPreview(
+        DemoRunMonitor monitor,
+        IEnumerable<LabCsvOrder> records,
+        Func<int, LabCsvOrder, (int Id, string Name, decimal Amount, string Segment)> map,
+        CultureInfo culture,
+        string amountFormat
+    )
+    {
+        var index = 0;
+        foreach (var record in records)
+        {
+            if (index++ >= 3) break;
+            var (id, name, amount, segment) = map(index, record);
+            monitor.AddCsvPreview($"#{id}", name, amount.ToString(amountFormat, culture), segment);
+        }
+    }
+
     // ── HTTP ─────────────────────────────────────────────────────────────────
 
-    internal static async Task RunHttpAsync(CancellationToken ct, HttpRunOptions o)
+    internal static async Task RunHttpAsync(CancellationToken ct, HttpRunOptions o, DemoRunMonitor? monitor = null)
     {
+        monitor ??= new DemoRunMonitor();
         var port = GetFreePort();
         using var server = WireMockServer.Start(new WireMockServerSettings
         {
@@ -419,7 +587,9 @@ public static class DemoExecutor
             else if (path.Contains("items/5", StringComparison.Ordinal))
             {
                 server.Given(Request.Create().WithPath(path).UsingGet())
-                    .RespondWith(Response.Create().WithStatusCode(200).WithDelay(TimeSpan.FromMilliseconds(HttpRequestTimeoutMs + 1000)).WithBody("{\"ok\":true}"));
+                    .RespondWith(Response.Create().WithStatusCode(200)
+                        .WithDelay(TimeSpan.FromMilliseconds(HttpRequestTimeoutMs + DemoSpec.HttpTimeoutPaddingMs))
+                        .WithBody("{\"ok\":true}"));
             }
             else
             {
@@ -442,12 +612,36 @@ public static class DemoExecutor
         {
             ParallelOptions = new ParallelOptionsRivulet
             {
-                MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
-                MaxRetries = Math.Clamp(o.Retries, 0, 10),
+                MaxDegreeOfParallelism = DemoLimits.Clamp(o.Concurrency, DemoLimits.MinConcurrency, DemoLimits.ArrayConcurrencyMax),
+                MaxRetries = DemoLimits.Clamp(o.Retries, 0, DemoLimits.MaxRetries),
                 BaseDelay = TimeSpan.FromMilliseconds(DemoSpec.HttpRetryBaseDelayMs),
                 ErrorMode = ErrorMode.CollectAndContinue,
-                RateLimit = new RateLimitOptions { TokensPerSecond = Math.Max(1, o.RateLimit), BurstCapacity = Math.Max(1, o.RateLimit) },
-                IsTransient = static ex => ex is HttpRequestException
+                RateLimit = new RateLimitOptions
+                {
+                    TokensPerSecond = DemoLimits.Clamp(o.RateLimit, DemoLimits.RateLimitMin, DemoLimits.RateLimitMax),
+                    BurstCapacity = DemoLimits.Clamp(o.RateLimit, DemoLimits.RateLimitMin, DemoLimits.RateLimitMax)
+                },
+                IsTransient = static ex => ex is HttpRequestException,
+                OnStartItemAsync = index =>
+                {
+                    monitor.ItemStarted(index);
+                    return ValueTask.CompletedTask;
+                },
+                OnCompleteItemAsync = index =>
+                {
+                    monitor.ItemCompleted(index);
+                    return ValueTask.CompletedTask;
+                },
+                OnRetryAsync = (index, attempt, ex) =>
+                {
+                    monitor.ItemRetried(index, attempt, ex);
+                    return ValueTask.CompletedTask;
+                },
+                OnErrorAsync = (index, ex) =>
+                {
+                    monitor.ItemFailed(index, ex, ex is HttpRequestException or TaskCanceledException);
+                    return ValueTask.FromResult(true);
+                }
             },
             RequestTimeout = TimeSpan.FromMilliseconds(HttpRequestTimeoutMs),
             RetriableStatusCodes = ParseStatusCodes(o.RetriableStatuses),
@@ -456,11 +650,12 @@ public static class DemoExecutor
 
         var services = new ServiceCollection();
         services.AddHttpClient(o.ClientName,
-            c =>
-            {
-                c.Timeout = TimeSpan.FromSeconds(10);
-                c.DefaultRequestHeaders.Add("X-Client-Name", o.ClientName);
-            });
+                c =>
+                {
+                    c.Timeout = TimeSpan.FromSeconds(DemoSpec.HttpClientTimeoutSeconds);
+                    c.DefaultRequestHeaders.Add("X-Client-Name", o.ClientName);
+                })
+            .AddHttpMessageHandler(() => new DemoHttpTelemetryHandler(monitor));
 #pragma warning disable CA2007
         await using var provider = services.BuildServiceProvider();
 #pragma warning restore CA2007
@@ -489,17 +684,32 @@ public static class DemoExecutor
                     downloads.Add((uri, dest));
                 }
 
-                _ = await downloads.DownloadParallelAsync(client,
+                var results = await downloads.DownloadParallelAsync(client,
                     new StreamingDownloadOptions
                     {
                         HttpOptions = options,
                         EnableResume = o.EnableResume,
                         ValidateContentLength = o.ValidateContentLength,
                         OverwriteExisting = true,
-                        OnProgressAsync = null,
-                        OnResumeAsync = static (_, _) => ValueTask.CompletedTask
+                        OnProgressAsync = (uri, bytes, total) =>
+                        {
+                            monitor.DownloadProgress(uri, bytes, total);
+                            return ValueTask.CompletedTask;
+                        },
+                        OnResumeAsync = (uri, offset) =>
+                        {
+                            monitor.DownloadResumed(uri, offset);
+                            return ValueTask.CompletedTask;
+                        },
+                        OnCompleteAsync = (uri, destinationPath, bytes) =>
+                        {
+                            monitor.DownloadCompleted(uri, destinationPath, bytes);
+                            return ValueTask.CompletedTask;
+                        }
                     },
                     ct).ConfigureAwait(false);
+                foreach (var (uri, filePath, bytesDownloaded) in results)
+                    monitor.DownloadCompleted(uri, filePath, bytesDownloaded);
             }
             finally
             {
@@ -677,8 +887,9 @@ public static class DemoExecutor
 
     // ── IO ───────────────────────────────────────────────────────────────────
 
-    internal static async Task RunIoAsync(CancellationToken ct, IoRunOptions o)
+    internal static async Task RunIoAsync(CancellationToken ct, IoRunOptions o, DemoRunMonitor? monitor = null)
     {
+        monitor ??= new DemoRunMonitor();
         var root = TempRoot("io");
         var source = Path.Combine(root, "data");
         var destination = Path.Combine(root, "processed");
@@ -700,12 +911,47 @@ public static class DemoExecutor
             {
                 CreateDirectoriesIfNotExist = o.CreateDirectories,
                 OverwriteExisting = o.OverwriteExisting,
+                OnFileStartAsync = path =>
+                {
+                    monitor.FileStarted(path);
+                    return ValueTask.CompletedTask;
+                },
+                OnFileCompleteAsync = (path, result) =>
+                {
+                    monitor.FileCompleted(path, result);
+                    return ValueTask.CompletedTask;
+                },
+                OnFileErrorAsync = (path, ex) =>
+                {
+                    monitor.FileFailed(path, ex);
+                    return ValueTask.CompletedTask;
+                },
                 ParallelOptions = new ParallelOptionsRivulet
                 {
-                    MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
-                    MaxRetries = Math.Clamp(o.Retries, 0, 10),
+                    MaxDegreeOfParallelism = DemoLimits.Clamp(o.Concurrency, DemoLimits.MinConcurrency, DemoLimits.ArrayConcurrencyMax),
+                    MaxRetries = DemoLimits.Clamp(o.Retries, 0, DemoLimits.MaxRetries),
                     ErrorMode = ErrorMode.CollectAndContinue,
-                    IsTransient = static ex => ex is IOException or UnauthorizedAccessException
+                    IsTransient = static ex => ex is IOException or UnauthorizedAccessException,
+                    OnStartItemAsync = index =>
+                    {
+                        monitor.ItemStarted(index);
+                        return ValueTask.CompletedTask;
+                    },
+                    OnCompleteItemAsync = index =>
+                    {
+                        monitor.ItemCompleted(index);
+                        return ValueTask.CompletedTask;
+                    },
+                    OnRetryAsync = (index, attempt, ex) =>
+                    {
+                        monitor.ItemRetried(index, attempt, ex);
+                        return ValueTask.CompletedTask;
+                    },
+                    OnErrorAsync = (index, ex) =>
+                    {
+                        monitor.ItemFailed(index, ex, ex is IOException or UnauthorizedAccessException);
+                        return ValueTask.FromResult(true);
+                    }
                 }
             };
 
@@ -782,8 +1028,9 @@ public static class DemoExecutor
 
     // ── Generic SQL (real SQLite in-memory) ──────────────────────────────────
 
-    public static async Task RunSqlAsync(CancellationToken ct, SqlRunOptions o)
+    public static async Task RunSqlAsync(CancellationToken ct, SqlRunOptions o, DemoRunMonitor? monitor = null)
     {
+        monitor ??= new DemoRunMonitor();
         var dbName = $"rivulet-lab-sql-{Guid.NewGuid():N}";
         var connectionString = $"Data Source=file:{dbName}?mode=memory&cache=shared";
 #pragma warning disable CA2007
@@ -809,14 +1056,34 @@ public static class DemoExecutor
         var isolation = Enum.TryParse<IsolationLevel>(o.Isolation, true, out var iso) ? iso : IsolationLevel.ReadCommitted;
         var parallelOptions = new ParallelOptionsRivulet
         {
-            MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
+            MaxDegreeOfParallelism = DemoLimits.Clamp(o.Concurrency, DemoLimits.MinConcurrency, DemoLimits.ArrayConcurrencyMax),
             ErrorMode = o.ErrorMode,
             MaxRetries = 1,
-            IsTransient = static _ => true
+            IsTransient = static _ => true,
+            OnStartItemAsync = index =>
+            {
+                monitor.ItemStarted(index);
+                return ValueTask.CompletedTask;
+            },
+            OnCompleteItemAsync = index =>
+            {
+                monitor.ItemCompleted(index);
+                return ValueTask.CompletedTask;
+            },
+            OnRetryAsync = (index, attempt, ex) =>
+            {
+                monitor.ItemRetried(index, attempt, ex);
+                return ValueTask.CompletedTask;
+            },
+            OnErrorAsync = (index, ex) =>
+            {
+                monitor.ItemFailed(index, ex, true);
+                return ValueTask.FromResult(true);
+            }
         };
         var sqlOptions = new SqlOptions
         {
-            CommandTimeout = Math.Clamp(o.CommandTimeout, 1, 600),
+            CommandTimeout = DemoLimits.Clamp(o.CommandTimeout, DemoLimits.CommandTimeoutMinSeconds, DemoLimits.CommandTimeoutMaxSeconds),
             IsolationLevel = isolation,
             AutoManageConnection = true,
             ParallelOptions = parallelOptions
@@ -835,11 +1102,12 @@ public static class DemoExecutor
                         cmd.Parameters.Add(p);
                     })))
                     .ToList();
-                _ = await queries.ExecuteQueriesParallelAsync(
+                var results = await queries.ExecuteQueriesParallelAsync(
                     Factory,
                     static reader => reader.FieldCount > 0 && reader.Read() ? Convert.ToInt32(reader.GetValue(0), CultureInfo.InvariantCulture) : 0,
                     sqlOptions,
                     ct).ConfigureAwait(false);
+                monitor.SetRowsMaterialized(results.Sum());
                 break;
             }
             case "Commands":
@@ -847,7 +1115,8 @@ public static class DemoExecutor
                 var commands = Enumerable.Range(1, DemoSpec.SqlStatementCount).Select(i => o.UseTransaction
                     ? $"INSERT INTO {table} (Id, CustomerId, Total) VALUES ({1000 + i}, {(i % 5) + 1}, {i * 1.5}) ON CONFLICT(Id) DO UPDATE SET Total = excluded.Total"
                     : $"INSERT INTO {table} (Id, CustomerId, Total) VALUES ({(i == 20 ? 1 : 1000 + i)}, {(i % 5) + 1}, {i * 1.5})").ToList();
-                _ = await commands.ExecuteCommandsParallelAsync(Factory, sqlOptions, ct).ConfigureAwait(false);
+                var affected = await commands.ExecuteCommandsParallelAsync(Factory, sqlOptions, ct).ConfigureAwait(false);
+                monitor.SetRowsMaterialized(affected.Sum());
                 break;
             }
             default:
@@ -857,7 +1126,23 @@ public static class DemoExecutor
                 {
                     BatchSize = DemoSpec.SqlBulkBatchSize,
                     UseTransaction = o.UseTransaction,
-                    SqlOptions = sqlOptions
+                    SqlOptions = sqlOptions,
+                    OnBatchStartAsync = (_, batchNumber) =>
+                    {
+                        monitor.ItemStarted(batchNumber);
+                        return ValueTask.CompletedTask;
+                    },
+                    OnBatchCompleteAsync = (_, batchNumber, affectedRows) =>
+                    {
+                        monitor.ItemCompleted(batchNumber);
+                        monitor.AddRowsMaterialized(affectedRows);
+                        return ValueTask.CompletedTask;
+                    },
+                    OnBatchErrorAsync = (_, batchNumber, ex) =>
+                    {
+                        monitor.ItemFailed(batchNumber, ex, true);
+                        return ValueTask.CompletedTask;
+                    }
                 };
                 _ = await rows.BulkInsertAsync(
                     Factory,
@@ -887,93 +1172,155 @@ public static class DemoExecutor
 
     // ── Provider simulations (no server required) ────────────────────────────
 
-    internal static Task RunSqlServerSimulatedAsync(CancellationToken ct, ProviderRunOptions o) =>
-        SimulateProviderAsync(ct, o, "SqlServer");
+    internal static Task RunSqlServerSimulatedAsync(CancellationToken ct, ProviderRunOptions o, DemoRunMonitor? monitor = null) =>
+        SimulateProviderAsync(ct, o, "SqlServer", monitor);
 
-    internal static Task RunPostgreSqlSimulatedAsync(CancellationToken ct, ProviderRunOptions o) =>
-        SimulateProviderAsync(ct, o, "PostgreSql");
+    internal static Task RunPostgreSqlSimulatedAsync(CancellationToken ct, ProviderRunOptions o, DemoRunMonitor? monitor = null) =>
+        SimulateProviderAsync(ct, o, "PostgreSql", monitor);
 
-    internal static Task RunMySqlSimulatedAsync(CancellationToken ct, ProviderRunOptions o) =>
-        SimulateProviderAsync(ct, o, "MySql");
+    internal static Task RunMySqlSimulatedAsync(CancellationToken ct, ProviderRunOptions o, DemoRunMonitor? monitor = null) =>
+        SimulateProviderAsync(ct, o, "MySql", monitor);
 
-    private static async Task SimulateProviderAsync(CancellationToken ct, ProviderRunOptions o, string provider)
+    private static async Task SimulateProviderAsync(CancellationToken ct, ProviderRunOptions o, string provider, DemoRunMonitor? monitor = null)
     {
-        var batchSize = Math.Max(1, o.BatchSize);
+        monitor ??= new DemoRunMonitor();
+        var batchSize = DemoLimits.Clamp(o.BatchSize, DemoLimits.SqlBatchSizeMin, DemoLimits.SqlBatchSizeMax);
         var total = Math.Max(1, o.TotalRows);
         var batches = (int)Math.Ceiling(total / (double)batchSize);
         // Exercise Rivulet.Core over the simulated batch plan; keep the runtime bounded.
         var work = Math.Min(batches, 64);
-        await Enumerable.Range(0, work).SelectParallelAsync(async (i, token) =>
+        _ = await Enumerable.Range(0, work).SelectParallelAsync(async (i, token) =>
             {
-                var delayMs = provider switch
-                {
-                    "PostgreSql" => o.Format switch { "Binary" => 3, "CSV" => 5, _ => 6 },
-                    "MySql" => o.Source == "CSV strings" ? 4 : 6,
-                    _ => o.SourceType == "IDataReader" ? 5 : 3
-                };
+                var delayMs = DemoSpec.ProviderBaseDelayMs;
                 switch (provider)
                 {
                     case "PostgreSql":
                     {
-                        if (o.Header) delayMs += 1;
-                        if (o.Quote != "\"" || o.Delimiter != ",") delayMs += 1;
-                        if (!string.Equals(TableSpec.LeafName(o.Table), TableSpec.DefaultTableName, StringComparison.OrdinalIgnoreCase)) delayMs += 1;
+                        if (o.Header) delayMs += DemoSpec.ProviderOptionPenaltyMs;
+                        if (o.Quote != "\"" || o.Delimiter != ",") delayMs += DemoSpec.ProviderOptionPenaltyMs;
+                        if (!string.Equals(TableSpec.LeafName(o.Table), TableSpec.DefaultTableName, StringComparison.OrdinalIgnoreCase))
+                            delayMs += DemoSpec.ProviderOptionPenaltyMs;
                         break;
                     }
                     case "MySql":
                     {
-                        if (o.Delimiter != ",") delayMs += 1;
-                        if (o.LineTerminator is not ("\n" or "\\n")) delayMs += 1;
-                        if (!string.Equals(TableSpec.LeafName(o.Table), TableSpec.DefaultTableName, StringComparison.OrdinalIgnoreCase)) delayMs += 1;
+                        if (o.Delimiter != ",") delayMs += DemoSpec.ProviderOptionPenaltyMs;
+                        if (o.LineTerminator is not ("\n" or "\\n")) delayMs += DemoSpec.ProviderOptionPenaltyMs;
+                        if (!string.Equals(TableSpec.LeafName(o.Table), TableSpec.DefaultTableName, StringComparison.OrdinalIgnoreCase))
+                            delayMs += DemoSpec.ProviderOptionPenaltyMs;
                         break;
                     }
                     default:
                     {
-                        if (o.CheckConstraints) delayMs += 1;
-                        if (o.KeepIdentity) delayMs += 1;
-                        if (o.TimeoutSeconds < 10) delayMs += 2;
+                        if (o.CheckConstraints) delayMs += DemoSpec.ProviderOptionPenaltyMs;
+                        if (o.KeepIdentity) delayMs += DemoSpec.ProviderOptionPenaltyMs;
+                        if (o.TimeoutSeconds < 10) delayMs += DemoSpec.ProviderOptionPenaltyMs * 2;
                         break;
                     }
                 }
 
-                delayMs = Math.Clamp(delayMs + Math.Min(4, o.Concurrency / 8), 1, 20);
+                delayMs = Math.Clamp(delayMs + Math.Min(DemoSpec.ProviderMaxConcurrencyPenaltyMs, o.Concurrency / 8),
+                    1, DemoSpec.ProviderMaxDelayMs);
                 await Task.Delay(delayMs, token).ConfigureAwait(false);
-                if (provider == "SqlServer" && o.SourceType == "IDataReader" && i == 1)
+                if (provider == "SqlServer" && o.SourceType == "IDataReader" && i == DemoSpec.ProviderFailingBatchIndex)
                     throw new IOException("Malformed row in IDataReader stream");
 
                 return batchSize;
             },
             new ParallelOptionsRivulet
             {
-                MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
+                MaxDegreeOfParallelism = DemoLimits.Clamp(o.Concurrency, DemoLimits.MinConcurrency, DemoLimits.ArrayConcurrencyMax),
                 ErrorMode = o.ErrorMode,
-                IsTransient = static _ => false
+                IsTransient = static _ => false,
+                OnStartItemAsync = index =>
+                {
+                    monitor.ItemStarted(index);
+                    return ValueTask.CompletedTask;
+                },
+                OnCompleteItemAsync = index =>
+                {
+                    monitor.ItemCompleted(index);
+                    monitor.AddRowsMaterialized(Math.Min(batchSize, total - ((long)index * batchSize)));
+                    return ValueTask.CompletedTask;
+                },
+                OnRetryAsync = (index, attempt, ex) =>
+                {
+                    monitor.ItemRetried(index, attempt, ex);
+                    return ValueTask.CompletedTask;
+                },
+                OnErrorAsync = (index, ex) =>
+                {
+                    monitor.ItemFailed(index, ex, false);
+                    return ValueTask.FromResult(true);
+                }
             },
             ct).ConfigureAwait(false);
     }
 
     // ── Polly ────────────────────────────────────────────────────────────────
 
-    internal static async Task RunPollyAsync(CancellationToken ct, PollyRunOptions o)
+    internal static async Task RunPollyAsync(CancellationToken ct, PollyRunOptions o, DemoRunMonitor? monitor = null)
     {
+        monitor ??= new DemoRunMonitor();
         var items = Enumerable.Range(1, DemoSpec.PollyItems).ToList();
         var parallelOptions = new ParallelOptionsRivulet
         {
-            MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, 32),
-            MaxRetries = Math.Clamp(o.RetryCount, 0, 20),
+            MaxDegreeOfParallelism = DemoLimits.Clamp(o.Concurrency, DemoLimits.MinConcurrency, DemoLimits.ArrayConcurrencyMax),
+            MaxRetries = DemoLimits.Clamp(o.RetryCount, 0, DemoLimits.PollyRetryCountMax),
             BaseDelay = TimeSpan.FromMilliseconds(DemoSpec.PollyBaseDelayMs),
-            ErrorMode = ErrorMode.CollectAndContinue
+            ErrorMode = ErrorMode.CollectAndContinue,
+            OnStartItemAsync = index =>
+            {
+                monitor.ItemStarted(index);
+                return ValueTask.CompletedTask;
+            },
+            OnCompleteItemAsync = index =>
+            {
+                monitor.ItemCompleted(index);
+                return ValueTask.CompletedTask;
+            },
+            OnRetryAsync = (index, attempt, ex) =>
+            {
+                monitor.ItemRetried(index, attempt, ex);
+                return ValueTask.CompletedTask;
+            },
+            OnErrorAsync = (index, ex) =>
+            {
+                monitor.ItemFailed(index, ex, true);
+                return ValueTask.FromResult(true);
+            }
         };
-        var timeout = TimeSpan.FromSeconds(Math.Clamp(o.TimeoutSeconds, 1, 60));
-        var hedgeDelay = TimeSpan.FromMilliseconds(Math.Clamp(o.HedgingDelayMs, 0, 10_000));
+        var timeout = TimeSpan.FromSeconds(DemoLimits.Clamp(o.TimeoutSeconds, DemoLimits.PollyTimeoutMinSeconds, DemoLimits.PollyTimeoutMaxSeconds));
+        var hedgeDelay = TimeSpan.FromMilliseconds(DemoLimits.Clamp(o.HedgingDelayMs, DemoLimits.PollyHedgingDelayMinMs, DemoLimits.PollyHedgingDelayMaxMs));
         var attempt = 0;
+
+        Func<int, CancellationToken, ValueTask<int>> Track(Func<int, CancellationToken, ValueTask<int>> inner) =>
+            async (item, token) =>
+            {
+                var startOffsetMs = monitor.Elapsed.TotalMilliseconds;
+                var attemptNumber = monitor.PollyAttemptStarted(item);
+                try
+                {
+                    var result = await inner(item, token).ConfigureAwait(false);
+                    monitor.PollyAttemptCompleted(item, attemptNumber, startOffsetMs, "Result",
+                        result.ToString(CultureInfo.InvariantCulture));
+                    return result;
+                }
+                catch (Exception ex)
+                {
+                    monitor.PollyAttemptCompleted(item, attemptNumber, startOffsetMs,
+                        ex is OperationCanceledException ? "Canceled" : "Exception",
+                        $"{ex.GetType().Name}: {ex.Message}");
+                    throw;
+                }
+            };
 
         switch (o.IntegrationMode)
         {
             case "Hedging":
                 _ = await items.SelectParallelWithHedgingAsync(
-                    SlowFetch,
-                    Math.Max(1, o.MaxAttempts),
+                    Track(SlowFetch),
+                    DemoLimits.Clamp(o.MaxAttempts, DemoLimits.PollyMaxAttemptsMin, DemoLimits.PollyMaxAttemptsMax),
                     hedgeDelay,
                     parallelOptions,
                     ct).ConfigureAwait(false);
@@ -983,13 +1330,13 @@ public static class DemoExecutor
                 var n = 0;
                 var retryCode = o.ResultRetry switch { "HTTP 503" => 503, "TimeoutException" => 408, _ => 429 };
                 _ = await items.SelectParallelWithResultRetryAsync(
-                    async (_, token) =>
+                    Track(async (_, token) =>
                     {
                         await Task.Delay(DemoSpec.PollyResultWorkDelayMs, token).ConfigureAwait(false);
                         return Interlocked.Increment(ref n) % 4 == 0 ? retryCode : 200;
-                    },
+                    }),
                     r => o.ResultRetry == "Any transient error" ? r != 200 : r == retryCode,
-                    Math.Clamp(o.RetryCount, 0, 20),
+                    DemoLimits.Clamp(o.RetryCount, 0, DemoLimits.PollyRetryCountMax),
                     TimeSpan.FromMilliseconds(DemoSpec.PollyRetryDelayMs),
                     parallelOptions,
                     ct).ConfigureAwait(false);
@@ -1005,14 +1352,14 @@ public static class DemoExecutor
                     _ => parallelOptions.ToPollyRetryPipeline()
                 };
                 _ = await items.SelectParallelWithPolicyAsync(
-                    async (i, token) =>
+                    Track(async (i, token) =>
                     {
                         await Task.Delay(DemoSpec.PollyConvertWorkDelayMs, token).ConfigureAwait(false);
                         if (i % 7 == 0 && Interlocked.Increment(ref attempt) % 2 == 1)
                             throw new IOException("transient");
 
                         return i * 3;
-                    },
+                    }),
                     pipeline,
                     parallelOptions,
                     ct).ConfigureAwait(false);
@@ -1023,21 +1370,21 @@ public static class DemoExecutor
                 var pipeline = new ResiliencePipelineBuilder()
                     .AddRetry(new global::Polly.Retry.RetryStrategyOptions
                     {
-                        MaxRetryAttempts = Math.Clamp(o.RetryCount, 0, 20),
+                        MaxRetryAttempts = DemoLimits.Clamp(o.RetryCount, 0, DemoLimits.PollyRetryCountMax),
                         Delay = TimeSpan.FromMilliseconds(DemoSpec.PollyRetryDelayMs),
                         ShouldHandle = new PredicateBuilder().Handle<Exception>()
                     })
                     .AddTimeout(timeout)
                     .Build();
                 _ = await items.SelectParallelWithPolicyAsync(
-                    async (i, token) =>
+                    Track(async (i, token) =>
                     {
                         await Task.Delay(DemoSpec.PollyConvertWorkDelayMs, token).ConfigureAwait(false);
                         if (i % 5 == 0 && Interlocked.Increment(ref attempt) % 2 == 1)
                             throw o.ResultRetry == "TimeoutException" ? new TimeoutException("policy timeout") : new HttpRequestException($"transient {o.ResultRetry}");
 
                         return i * 3;
-                    },
+                    }),
                     pipeline,
                     parallelOptions,
                     ct).ConfigureAwait(false);
@@ -1056,8 +1403,9 @@ public static class DemoExecutor
 
     // ── Diagnostics ──────────────────────────────────────────────────────────
 
-    public static async Task RunDiagnosticsAsync(CancellationToken ct, DiagnosticsRunOptions o)
+    public static async Task RunDiagnosticsAsync(CancellationToken ct, DiagnosticsRunOptions o, DemoRunMonitor? monitor = null)
     {
+        monitor ??= new DemoRunMonitor();
         var baseDir = Path.Combine(AppContext.BaseDirectory, "lab-temp", "diagnostics");
         Directory.CreateDirectory(baseDir);
         var filePath = ResolvePath(baseDir, o.FilePath, DemoSpec.DefaultMetricsLogPath);
@@ -1076,21 +1424,23 @@ public static class DemoExecutor
         PrometheusExporter? exporter = null;
         if (o.Prometheus) builder.AddPrometheusExporter(out exporter);
         if (o.Aggregator)
-            builder.AddMetricsAggregator(TimeSpan.FromSeconds(Math.Clamp(o.AggregationWindowSeconds, 1, 60)), static _ => { });
+            builder.AddMetricsAggregator(
+                TimeSpan.FromSeconds(DemoLimits.Clamp(o.AggregationWindowSeconds, DemoLimits.DiagnosticsAggregationWindowMinSeconds, DemoLimits.DiagnosticsAggregationWindowMaxSeconds)),
+                static _ => { });
         if (o.Prometheus && exporter is not null)
         {
             builder.AddHealthCheck(exporter,
                 new RivuletHealthCheckOptions
                 {
-                    ErrorRateThreshold = Math.Clamp(o.MaxErrorRate, 0, 100) / 100.0,
-                    FailureCountThreshold = Math.Max(0, o.MaxFailureCount)
+                    ErrorRateThreshold = DemoLimits.Clamp(o.MaxErrorRate, DemoLimits.ErrorRateMinPercent, DemoLimits.ErrorRateMaxPercent) / 100.0,
+                    FailureCountThreshold = DemoLimits.Clamp(o.MaxFailureCount, DemoLimits.FailureCountMin, DemoLimits.FailureCountMax)
                 });
         }
 
         builder.Build();
 
         var failEvery = Math.Max(2, (int)Math.Round(100.0 / Math.Max(1, o.FailureRate)));
-        await Enumerable.Range(1, Math.Clamp(o.Items, 1, DemoSpec.DiagnosticsMaxItems)).SelectParallelAsync(
+        await Enumerable.Range(1, DemoLimits.Clamp(o.Items, DemoLimits.DiagnosticsItemsMin, DemoLimits.DiagnosticsItemsMax)).SelectParallelAsync(
             async (i, token) =>
             {
                 await Task.Delay(DemoSpec.DiagnosticsWorkDelayMs, token).ConfigureAwait(false);
@@ -1100,19 +1450,47 @@ public static class DemoExecutor
             },
             new ParallelOptionsRivulet
             {
-                MaxDegreeOfParallelism = Math.Clamp(o.Concurrency, 1, DemoSpec.DiagnosticsMaxConcurrency),
+                MaxDegreeOfParallelism = DemoLimits.Clamp(o.Concurrency, DemoLimits.MinConcurrency, DemoLimits.DiagnosticsConcurrencyMax),
                 MaxRetries = 1,
                 ErrorMode = ErrorMode.BestEffort,
                 IsTransient = static _ => true,
+                OnStartItemAsync = index =>
+                {
+                    monitor.ItemStarted(index);
+                    return ValueTask.CompletedTask;
+                },
+                OnCompleteItemAsync = index =>
+                {
+                    monitor.ItemCompleted(index);
+                    return ValueTask.CompletedTask;
+                },
+                OnRetryAsync = (index, attempt, ex) =>
+                {
+                    monitor.ItemRetried(index, attempt, ex);
+                    return ValueTask.CompletedTask;
+                },
+                OnErrorAsync = (index, ex) =>
+                {
+                    monitor.ItemFailed(index, ex, true);
+                    return ValueTask.FromResult(true);
+                },
                 Progress = new ProgressOptions
                 {
-                    ReportInterval = TimeSpan.FromMilliseconds(Math.Clamp(o.PollIntervalMs, 100, 10_000)),
-                    OnProgress = static _ => ValueTask.CompletedTask
+                    ReportInterval = TimeSpan.FromMilliseconds(DemoLimits.Clamp(o.PollIntervalMs, DemoLimits.PollIntervalMinMs, DemoLimits.PollIntervalMaxMs)),
+                    OnProgress = snapshot =>
+                    {
+                        monitor.NoteProgress(snapshot);
+                        return ValueTask.CompletedTask;
+                    }
                 },
                 Metrics = new MetricsOptions
                 {
-                    SampleInterval = TimeSpan.FromMilliseconds(Math.Clamp(o.PollIntervalMs, 100, 10_000)),
-                    OnMetricsSample = static _ => ValueTask.CompletedTask
+                    SampleInterval = TimeSpan.FromMilliseconds(DemoLimits.Clamp(o.PollIntervalMs, DemoLimits.PollIntervalMinMs, DemoLimits.PollIntervalMaxMs)),
+                    OnMetricsSample = snapshot =>
+                    {
+                        monitor.NoteMetrics(snapshot);
+                        return ValueTask.CompletedTask;
+                    }
                 }
             },
             ct).ConfigureAwait(false);
@@ -1123,16 +1501,19 @@ public static class DemoExecutor
 
     // ── OpenTelemetry ────────────────────────────────────────────────────────
 
-    public static async Task RunOpenTelemetryAsync(CancellationToken ct, OpenTelemetryRunOptions o)
+    public static async Task RunOpenTelemetryAsync(CancellationToken ct, OpenTelemetryRunOptions o, DemoRunMonitor? monitor = null)
     {
+        monitor ??= new DemoRunMonitor();
         var operation = string.IsNullOrWhiteSpace(o.Operation) ? "FetchUrls" : o.Operation;
-        var concurrency = Math.Clamp(o.Concurrency, 1, 64);
-        var itemsCount = Math.Clamp(o.Items, 1, 10_000);
+        var concurrency = DemoLimits.Clamp(o.Concurrency, DemoLimits.MinConcurrency, DemoLimits.OtelConcurrencyMax);
+        var itemsCount = DemoLimits.Clamp(o.Items, DemoLimits.OtelItemsMin, DemoLimits.OtelItemsMax);
 
         using var listener = new ActivityListener();
         listener.ShouldListenTo = static source => source.Name == "Rivulet.Core";
         listener.Sample = static (ref _) => ActivitySamplingResult.AllDataAndRecorded;
         listener.SampleUsingParentId = static (ref _) => ActivitySamplingResult.AllDataAndRecorded;
+        listener.ActivityStarted = monitor.OtelActivityStarted;
+        listener.ActivityStopped = monitor.OtelActivityStopped;
         ActivitySource.AddActivityListener(listener);
 
         var baseOptions = new ParallelOptionsRivulet
@@ -1142,6 +1523,26 @@ public static class DemoExecutor
             BaseDelay = TimeSpan.FromMilliseconds(DemoSpec.OtelBaseDelayMs),
             ErrorMode = ErrorMode.BestEffort,
             IsTransient = static ex => ex is IOException or HttpRequestException,
+            OnStartItemAsync = index =>
+            {
+                monitor.ItemStarted(index);
+                return ValueTask.CompletedTask;
+            },
+            OnCompleteItemAsync = index =>
+            {
+                monitor.ItemCompleted(index);
+                return ValueTask.CompletedTask;
+            },
+            OnRetryAsync = (index, attempt, ex) =>
+            {
+                monitor.ItemRetried(index, attempt, ex);
+                return ValueTask.CompletedTask;
+            },
+            OnErrorAsync = (index, ex) =>
+            {
+                monitor.ItemFailed(index, ex, ex is IOException or HttpRequestException);
+                return ValueTask.FromResult(true);
+            },
             CircuitBreaker = o.CircuitEvents
                 ? new CircuitBreakerOptions { FailureThreshold = 1, SuccessThreshold = 1, OpenTimeout = TimeSpan.FromMilliseconds(DemoSpec.OtelCircuitOpenMs) }
                 : null,
@@ -1182,8 +1583,9 @@ public static class DemoExecutor
 
     // ── Hosting ──────────────────────────────────────────────────────────────
 
-    public static async Task RunHostingAsync(CancellationToken ct, HostingRunOptions o)
+    public static async Task RunHostingAsync(CancellationToken ct, HostingRunOptions o, DemoRunMonitor? monitor = null)
     {
+        monitor ??= new DemoRunMonitor();
         var high = HostingProfiles.HighThroughput;
         var low = HostingProfiles.LowLatency;
         var profile = HostingProfiles.For(o.Profile).Name;
@@ -1225,7 +1627,7 @@ public static class DemoExecutor
         Task workerTask;
         if (o.WorkerService.StartsWith(nameof(ParallelBackgroundService<>), StringComparison.OrdinalIgnoreCase))
         {
-            var worker = new DemoBackgroundService(logger, options);
+            var worker = new DemoBackgroundService(logger, options, monitor);
             await worker.StartAsync(ct).ConfigureAwait(false);
             workerTask = worker.ExecuteTask ?? Task.CompletedTask;
             await Task.Delay(DemoSpec.HostingRunMs, ct).ConfigureAwait(false);
@@ -1233,7 +1635,7 @@ public static class DemoExecutor
         }
         else
         {
-            var worker = new DemoWorkerService(logger, options);
+            var worker = new DemoWorkerService(logger, options, monitor);
             await worker.StartAsync(ct).ConfigureAwait(false);
             workerTask = worker.ExecuteTask ?? Task.CompletedTask;
             await Task.Delay(DemoSpec.HostingRunMs, ct).ConfigureAwait(false);
@@ -1243,93 +1645,156 @@ public static class DemoExecutor
         try { await workerTask.WaitAsync(TimeSpan.FromSeconds(DemoSpec.HostingDrainTimeoutSeconds), ct).ConfigureAwait(false); }
         catch (TimeoutException) { }
 
-        // Exercise the registered health-check path.
-        var check = new RivuletOperationHealthCheck();
-        check.RecordSuccess();
-        _ = await check.CheckHealthAsync(new HealthCheckContext(), ct).ConfigureAwait(false);
+        // Exercise the real registered health-check path.
+        var health = await provider.GetRequiredService<HealthCheckService>().CheckHealthAsync(ct).ConfigureAwait(false);
+        var description = string.Join("; ",
+            health.Entries.Select(static entry => $"{entry.Key}: {entry.Value.Description ?? entry.Value.Status.ToString()}"));
+        monitor.HostingHealth(health.Status.ToString(), description);
     }
 
-    private sealed class DemoWorkerService(ILogger logger, ParallelOptionsRivulet options)
+    private sealed class DemoWorkerService(ILogger logger, ParallelOptionsRivulet options, DemoRunMonitor monitor)
         : ParallelWorkerService<int, int>(logger, options)
     {
-        protected override IAsyncEnumerable<int> GetSourceItems(CancellationToken cancellationToken) =>
-            Enumerable.Range(1, 60).ToAsyncEnumerable();
+        protected override async IAsyncEnumerable<int> GetSourceItems(
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            for (var i = 1; i <= DemoSpec.HostingItemCount; i++)
+            {
+                monitor.HostingSourceProduced(i);
+                yield return i;
+                await Task.Yield();
+            }
+        }
 
         protected override async Task<int> ProcessAsync(int item, CancellationToken cancellationToken)
         {
-            await Task.Delay(1, cancellationToken).ConfigureAwait(false);
-            return item * 2;
+            monitor.HostingItemStarted();
+            try
+            {
+                await Task.Delay(DemoSpec.HostingItemDelayMs, cancellationToken).ConfigureAwait(false);
+                return item * 2;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                monitor.HostingItemFailed(ex);
+                throw;
+            }
+            finally
+            {
+                monitor.HostingItemCompleted();
+            }
         }
     }
 
-    private sealed class DemoBackgroundService(ILogger logger, ParallelOptionsRivulet options)
+    private sealed class DemoBackgroundService(ILogger logger, ParallelOptionsRivulet options, DemoRunMonitor monitor)
         : ParallelBackgroundService<int>(logger, options)
     {
-        protected override IAsyncEnumerable<int> GetItemsAsync(CancellationToken cancellationToken) =>
-            Enumerable.Range(1, 60).ToAsyncEnumerable();
+        protected override async IAsyncEnumerable<int> GetItemsAsync(
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            for (var i = 1; i <= DemoSpec.HostingItemCount; i++)
+            {
+                monitor.HostingSourceProduced(i);
+                yield return i;
+                await Task.Yield();
+            }
+        }
 
-        protected override async ValueTask ProcessItemAsync(int item, CancellationToken cancellationToken) =>
-            await Task.Delay(1, cancellationToken).ConfigureAwait(false);
+        protected override async ValueTask ProcessItemAsync(int item, CancellationToken cancellationToken)
+        {
+            monitor.HostingItemStarted();
+            try
+            {
+                await Task.Delay(DemoSpec.HostingItemDelayMs, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                monitor.HostingItemFailed(ex);
+                throw;
+            }
+            finally
+            {
+                monitor.HostingItemCompleted();
+            }
+        }
     }
 
     // ── Testing ──────────────────────────────────────────────────────────────
 
-    public static async Task RunTestingAsync(CancellationToken ct, TestingRunOptions o)
+    public static async Task RunTestingAsync(CancellationToken ct, TestingRunOptions o, DemoRunMonitor? monitor = null)
     {
+        monitor ??= new DemoRunMonitor();
         using var time = new VirtualTimeProvider();
-        var virtualDelay = TimeSpan.FromSeconds(Math.Clamp(o.VirtualDelaySeconds, 1, 3600));
+        var virtualDelay = TimeSpan.FromSeconds(DemoLimits.Clamp(o.VirtualDelaySeconds, DemoLimits.VirtualDelayMinSeconds, DemoLimits.VirtualDelayMaxSeconds));
         var delayTask = time.CreateDelay(virtualDelay);
         time.AdvanceTime(virtualDelay);
+        monitor.SetTestingVirtualTime(time.CurrentTime);
+        monitor.TestingEvent(time.CurrentTime, "VirtualTimeProvider", "delay", $"Advanced {virtualDelay.TotalSeconds:0}s");
         await delayTask.ConfigureAwait(false);
         if (o.Scenario == DemoSpec.DefaultTestingScenario)
         {
             var second = time.CreateDelay(virtualDelay);
             time.AdvanceTime(virtualDelay);
+            monitor.SetTestingVirtualTime(time.CurrentTime);
+            monitor.TestingEvent(time.CurrentTime, "VirtualTimeProvider", "delay", $"Advanced {virtualDelay.TotalSeconds:0}s");
             await second.ConfigureAwait(false);
         }
 
-        var itemsCount = Math.Clamp(o.Items, 1, 10_000);
-        var maxConcurrency = Math.Clamp(o.MaxConcurrency, 1, 64);
-        var chaos = new ChaosInjector(Math.Clamp(o.FailureRate, 0, 1), TimeSpan.FromMilliseconds(Math.Clamp(o.ArtificialDelayMs, 0, 5000)));
+        var itemsCount = DemoLimits.Clamp(o.Items, DemoLimits.TestingItemsMin, DemoLimits.TestingItemsMax);
+        var maxConcurrency = DemoLimits.Clamp(o.MaxConcurrency, DemoLimits.MinConcurrency, DemoLimits.TestingConcurrencyMax);
+        var chaos = new ChaosInjector(Math.Clamp(o.FailureRate, 0, 1),
+            TimeSpan.FromMilliseconds(DemoLimits.Clamp(o.ArtificialDelayMs, DemoLimits.ArtificialDelayMinMs, DemoLimits.ArtificialDelayMaxMs)));
 
         var asserter = new ConcurrencyAsserter();
+        var processed = 0;
         await Enumerable.Range(0, itemsCount).SelectParallelAsync(
             async (i, token) =>
             {
                 using (asserter.Enter())
                 {
+                    monitor.TestingConcurrency(asserter.CurrentConcurrency, asserter.MaxConcurrency);
                     try
                     {
                         await chaos.ExecuteAsync(() => Task.FromResult(i), token).ConfigureAwait(false);
                     }
                     catch (ChaosException)
                     {
-                         /* expected injected fault */
+                        /* expected injected fault */
+                        monitor.TestingFaultInjected();
+                        monitor.TestingFaultRecovered();
                     }
                 }
 
+                monitor.TestingConcurrency(asserter.CurrentConcurrency, asserter.MaxConcurrency);
+                monitor.TestingItemsChanged(Interlocked.Increment(ref processed));
                 return i;
             },
             new ParallelOptionsRivulet { MaxDegreeOfParallelism = maxConcurrency, ErrorMode = ErrorMode.BestEffort },
             ct).ConfigureAwait(false);
 
         // Real assertion outcome: the asserter must observe no more than the configured ceiling.
-        _ = asserter.MaxConcurrency <= Math.Max(1, o.AsserterLimit);
+        _ = asserter.MaxConcurrency <= DemoLimits.Clamp(o.AsserterLimit, DemoLimits.AsserterLimitMin, DemoLimits.AsserterLimitMax);
 
-        var capacity = Math.Max(1, o.FakeChannelCapacity);
+        var capacity = DemoLimits.Clamp(o.FakeChannelCapacity, DemoLimits.FakeChannelCapacityMin, DemoLimits.FakeChannelCapacityMax);
         using var channel = new FakeChannel<int>(capacity);
         var writes = o.Scenario == "Bounded channel backpressure" ? capacity * 3 : Math.Min(itemsCount, capacity * 2);
+        monitor.SetTestingPlannedWrites(writes);
         // ReSharper disable AccessToDisposedClosure
         var writer = Task.Run(async () =>
             {
                 for (var i = 0; i < writes; i++)
+                {
                     await channel.WriteAsync(i, ct).ConfigureAwait(false);
+                    monitor.TestingChannelCounts(channel.WriteCount, channel.ReadCount);
+                }
+
                 channel.Complete();
             },
             ct);
         var reader = Task.Run(async () =>
             {
-                await foreach (var _ in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false)) { }
+                await foreach (var _ in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+                    monitor.TestingChannelCounts(channel.WriteCount, channel.ReadCount);
             },
             ct);
         // ReSharper restore AccessToDisposedClosure
@@ -1387,5 +1852,31 @@ public static class DemoExecutor
     {
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+    }
+}
+
+/// <summary>Records real HTTP attempts, status codes, Retry-After headers, and timings for the UI.</summary>
+internal sealed class DemoHttpTelemetryHandler(DemoRunMonitor monitor) : DelegatingHandler
+{
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var start = Stopwatch.GetTimestamp();
+        var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+        try
+        {
+            var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            var retryAfter = response.Headers.RetryAfter?.Delta?.TotalSeconds;
+            monitor.HttpAttempt(
+                path,
+                (int)response.StatusCode,
+                retryAfter?.ToString("0.###", CultureInfo.InvariantCulture),
+                Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            return response;
+        }
+        catch
+        {
+            monitor.HttpAttempt(path, 0, null, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            throw;
+        }
     }
 }

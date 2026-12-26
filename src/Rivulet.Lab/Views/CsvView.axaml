@@ -3,6 +3,7 @@
              xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
              xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
              x:Class="Rivulet.Lab.Views.CsvView"
              x:DataType="vm:CsvViewModel">
   <Grid Margin="24" RowDefinitions="Auto,Auto,*" RowSpacing="14">
@@ -84,12 +85,12 @@
               <ToggleSwitch Grid.Column="1" IsChecked="{Binding Header, Mode=TwoWay}" OnContent="" OffContent="" />
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="3"><TextBlock Text="Buffer size" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding BufferSize, Mode=TwoWay}" Minimum="1024" Maximum="1048576" Increment="1024" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="3"><TextBlock Text="Buffer size" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding BufferSize, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.CsvBufferMin}" Maximum="{x:Static models:DemoLimits.CsvBufferMax}" Increment="1024" FormatString="0" /></StackPanel>
               <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="ErrorMode" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding ErrorModes}" SelectedItem="{Binding ErrorMode, Mode=TwoWay}" /></StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="3"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="32" Increment="1" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Retries, Mode=TwoWay}" Minimum="0" Maximum="10" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="3"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.ArrayConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Retries, Mode=TwoWay}" Minimum="0" Maximum="{x:Static models:DemoLimits.MaxRetries}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
           </StackPanel>
         </ScrollViewer>

@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using Rivulet.Lab.Models;
 using Rivulet.Lab.Services;
 
@@ -34,13 +33,12 @@ public sealed class TestTimelineRow
 // ReSharper disable once MemberCanBeInternal
 public sealed partial class TestingViewModel : DemoViewModelBase
 {
-    private int _tick;
-    private TimeSpan _clock;
     private int _lastFaults;
     private int _lastWritten;
     private int _lastPeak;
-    private bool _halfLogged;
-    private bool _startLogged;
+    private int _peakBuffered;
+    private int _renderedTestingEvents;
+    private bool _completionLogged;
     public override string PackageKey => "Testing";
     public override string PackageLabel => "Rivulet.Testing";
     public override string ScreenTitle => "Deterministic virtual-time test bench";
@@ -204,21 +202,21 @@ public sealed partial class TestingViewModel : DemoViewModelBase
     {
         OnPropertyChanged(nameof(ChannelCapacityText));
         OnPropertyChanged(nameof(CodeSnippet));
-        UpdateAssertions();
+        if (IsStopped) UpdateAssertions();
     }
 
     partial void OnChannelWrittenChanged(int value)
     {
         OnPropertyChanged(nameof(ChannelText));
         OnPropertyChanged(nameof(ChannelBuffered));
-        UpdateAssertions();
+        if (IsStopped) UpdateAssertions();
     }
 
     partial void OnChannelReadChanged(int value)
     {
         OnPropertyChanged(nameof(ChannelText));
         OnPropertyChanged(nameof(ChannelBuffered));
-        UpdateAssertions();
+        if (IsStopped) UpdateAssertions();
     }
 
     partial void OnAsserterLimitChanged(int value)
@@ -259,60 +257,15 @@ public sealed partial class TestingViewModel : DemoViewModelBase
 
     // ReSharper restore UnusedParameterInPartialMethod
 
-    [RelayCommand]
-    private void AdvanceClock(string amount)
-    {
-        var seconds = amount switch { "+1" => 1, "+10" => 10, "+60" => 60, _ => Math.Max(1, VirtualDelaySeconds) };
-        _clock += TimeSpan.FromSeconds(seconds);
-        ApplyVirtualTime();
-        AddEvent(
-            "VirtualTimeProvider",
-            "#" + Math.Min(Items, ItemsProcessed + 1),
-            amount == "next"
-                ? $"Advanced to next scheduled event (+{seconds} s)"
-                : $"Advanced +{seconds} s · scheduled timers fired deterministically");
-    }
-
-    private void ApplyVirtualTime()
-    {
-        UpdateClock();
-        var virtualDelay = Math.Max(1, VirtualDelaySeconds);
-        var processed = (int)Math.Floor(_clock.TotalSeconds / virtualDelay * Math.Max(1, MaxConcurrency));
-        ItemsProcessed = Math.Min(Items, Math.Max(processed, ItemsProcessed));
-        var rate = ChaosEnabled ? FailureRatePercent / 100.0 : 0;
-        InjectedFaults = Math.Min(ItemsProcessed, (int)Math.Round(ItemsProcessed * rate));
-        Recovered = InjectedFaults;
-
-        var active = ItemsProcessed >= Items ? 0 : Math.Min(MaxConcurrency, Math.Max(1, Items - ItemsProcessed));
-        CurrentConcurrency = ItemsProcessed > 0 || IsRunning ? Math.Min(MaxConcurrency, Math.Max(1, active)) : 0;
-        if (ItemsProcessed >= Items) CurrentConcurrency = 0;
-        MaxObservedConcurrency = Math.Max(MaxObservedConcurrency, Math.Min(MaxConcurrency, Math.Max(0, ItemsProcessed)));
-        if (MaxObservedConcurrency == 0 && IsRunning) MaxObservedConcurrency = Math.Min(MaxConcurrency, Math.Max(1, Items));
-        Violations = MaxObservedConcurrency > AsserterLimit ? 1 : 0;
-
-        var capacity = Math.Max(1, FakeChannelCapacity);
-        ChannelWritten = Math.Min(ItemsProcessed, 30 + capacity);
-        var buffered = Math.Min(capacity, ChannelWritten / Math.Max(1, MaxConcurrency));
-        ChannelRead = Math.Max(0, ChannelWritten - buffered);
-
-        UpdateTimeline();
-        UpdateAssertions();
-        OnPropertyChanged(nameof(ChannelBuffered));
-        OnPropertyChanged(nameof(ChannelText));
-        OnPropertyChanged(nameof(PeakText));
-        OnPropertyChanged(nameof(ViolationsText));
-        OnPropertyChanged(nameof(ConcurrencyText));
-        OnPropertyChanged(nameof(AssertionHeld));
-        OnPropertyChanged(nameof(AssertionStateText));
-        OnPropertyChanged(nameof(ConcurrencyInvariantText));
-    }
-
     private void UpdateAssertions()
     {
         Assertions.Clear();
         Add($"{ConcurrencyInvariantText}", AssertionHeld);
-        Add(ItemsProcessed >= Items ? $"{Items} items completed at virtual time {ShortClock}" : $"{ItemsProcessed}/{Items} items processed at virtual time {ShortClock}", ItemsProcessed >= Items);
-        Add($"FakeChannel capacity {FakeChannelCapacity} respected (buffered {ChannelBuffered})", ChannelBuffered <= FakeChannelCapacity);
+        Add(ItemsProcessed >= Items
+                ? $"{Items} items completed at virtual time {ShortClock}"
+                : $"{ItemsProcessed}/{Items} items processed at virtual time {ShortClock}",
+            ItemsProcessed >= Items);
+        Add($"FakeChannel capacity {FakeChannelCapacity} respected (peak buffered {_peakBuffered})", _peakBuffered <= FakeChannelCapacity);
         Add($"ChaosInjector rate {(ChaosEnabled ? FailureRatePercent : 0):0}% · {InjectedFaults} faults injected · {Recovered} recovered", true);
         Add($"Scenario: {Scenario}", true);
         return;
@@ -320,58 +273,58 @@ public sealed partial class TestingViewModel : DemoViewModelBase
         void Add(string text, bool passed) => Assertions.Add(new TestAssertionRow($"{(passed ? "✓" : "✗")} {text}", passed));
     }
 
-    private void UpdateTimeline()
+    private void UpdateTimeline(DemoRunMonitor monitor)
     {
         TimelineRows.Clear();
-        if (!_startLogged) return;
-
         TimelineRows.Add(new TestTimelineRow { Time = "00:00", Label = $"Start ({Items})", Kind = "neutral" });
-        if (InjectedFaults > 0)
+
+        foreach (var ev in monitor.TestingEvents)
         {
-            var t = TimeSpan.FromSeconds(Math.Max(1, VirtualDelaySeconds));
-            TimelineRows.Add(new TestTimelineRow { Time = t.ToString(TimeFormats.MinutesSeconds, CultureInfo.InvariantCulture), Label = $"Chaos fault #{InjectedFaults}", Kind = "warn" });
+            TimelineRows.Add(new TestTimelineRow
+            {
+                Time = ev.VirtualTime.ToString(TimeFormats.MinutesSeconds, CultureInfo.InvariantCulture),
+                Label = ev.Detail,
+                Kind = "cyan"
+            });
         }
 
-        if (Recovered > 0)
+        if (InjectedFaults > 0)
         {
-            var t = TimeSpan.FromSeconds(Math.Max(1, VirtualDelaySeconds * 2));
-            TimelineRows.Add(new TestTimelineRow { Time = t.ToString(TimeFormats.MinutesSeconds, CultureInfo.InvariantCulture), Label = $"Retry +{VirtualDelaySeconds} s", Kind = "cyan" });
+            TimelineRows.Add(new TestTimelineRow
+            {
+                Time = ShortClock,
+                Label = $"ChaosInjector faults ×{InjectedFaults} (recovered {Recovered})",
+                Kind = "warn"
+            });
         }
 
         if (ItemsProcessed > 0)
         {
             TimelineRows.Add(new TestTimelineRow
             {
-                Time = TimeSpan.FromSeconds(VirtualDelaySeconds * Math.Min(10, Math.Max(1, ItemsProcessed / Math.Max(1, MaxConcurrency)))).ToString(TimeFormats.MinutesSeconds, CultureInfo.InvariantCulture),
+                Time = ShortClock,
                 Label = $"{ItemsProcessed}/{Items} verified",
                 Kind = ItemsProcessed >= Items ? "success" : "neutral"
             });
         }
     }
 
-    private void AddEvent(string component, string item, string detail)
+    private void AddEvent(string virtualTime, string component, string item, string detail)
     {
-        EventRows.Insert(0, new TestEventRow(ClockText, component, item, detail));
+        EventRows.Insert(0, new TestEventRow(virtualTime, component, item, detail));
         while (EventRows.Count > 30) EventRows.RemoveAt(EventRows.Count - 1);
         OnPropertyChanged(nameof(HasNoEvents));
         OnPropertyChanged(nameof(HasEvents));
     }
 
-    private void UpdateClock()
-    {
-        ClockText = _clock.ToString(TimeFormats.VirtualClock, CultureInfo.InvariantCulture);
-        ShortClock = _clock.ToString(TimeFormats.DurationHms, CultureInfo.InvariantCulture);
-    }
-
     protected override void OnReset()
     {
-        _clock = TimeSpan.Zero;
-        _tick = 0;
         _lastFaults = 0;
         _lastWritten = 0;
         _lastPeak = 0;
-        _halfLogged = false;
-        _startLogged = false;
+        _peakBuffered = 0;
+        _renderedTestingEvents = 0;
+        _completionLogged = false;
         ItemsProcessed = 0;
         InjectedFaults = 0;
         Recovered = 0;
@@ -380,10 +333,11 @@ public sealed partial class TestingViewModel : DemoViewModelBase
         Violations = 0;
         ChannelWritten = 0;
         ChannelRead = 0;
+        ClockText = "00:00:00.000";
+        ShortClock = "00:00:00";
         EventRows.Clear();
         TimelineRows.Clear();
         SelectedTab = 0;
-        UpdateClock();
         UpdateAssertions();
         OnPropertyChanged(nameof(HasNoEvents));
         OnPropertyChanged(nameof(HasEvents));
@@ -401,57 +355,92 @@ public sealed partial class TestingViewModel : DemoViewModelBase
     protected override void OnStarted()
     {
         OnReset();
-        _startLogged = true;
-        AddEvent("VirtualTimeProvider", "#1", $"Bench started · scenario \"{Scenario}\" · {Items} items · virtual delay {VirtualDelaySeconds} s · max concurrency {MaxConcurrency}");
-        UpdateTimeline();
+        BeginRun();
+        AddEvent(ClockText, "VirtualTimeProvider", "#1",
+            $"Bench started · scenario \"{Scenario}\" · {Items} items · virtual delay {VirtualDelaySeconds} s · max concurrency {MaxConcurrency}");
         UpdateAssertions();
     }
 
     protected override void OnTick()
     {
-        _tick++;
-        if (_tick % 2 != 0) return;
+        var monitor = Monitor;
+        if (monitor is null)
+        {
+            FinishRun();
+            return;
+        }
 
-        _clock += TimeSpan.FromSeconds(Math.Max(1, VirtualDelaySeconds));
-        ApplyVirtualTime();
+        var virtualTime = monitor.TestingVirtualTime;
+        ClockText = virtualTime.ToString(TimeFormats.VirtualClock, CultureInfo.InvariantCulture);
+        ShortClock = virtualTime.ToString(TimeFormats.DurationHms, CultureInfo.InvariantCulture);
+
+        var testingEvents = monitor.TestingEvents;
+        while (_renderedTestingEvents < testingEvents.Count)
+        {
+            var ev = testingEvents[_renderedTestingEvents++];
+            AddEvent(ev.VirtualTime.ToString(TimeFormats.VirtualClock, CultureInfo.InvariantCulture), ev.Component, ev.Item, ev.Detail);
+        }
+
+        ItemsProcessed = monitor.TestingItems;
+        InjectedFaults = monitor.TestingFaults;
+        Recovered = monitor.TestingRecovered;
+        CurrentConcurrency = monitor.TestingCurrentConcurrency;
+        MaxObservedConcurrency = monitor.TestingMaxConcurrency;
+        ChannelWritten = monitor.TestingChannelWritten;
+        ChannelRead = monitor.TestingChannelRead;
+        _peakBuffered = monitor.TestingMaxBuffered;
+        Violations = MaxObservedConcurrency > AsserterLimit ? 1 : 0;
 
         if (InjectedFaults > _lastFaults)
         {
             _lastFaults = InjectedFaults;
-            AddEvent("ChaosInjector", "#" + Math.Min(Items, ItemsProcessed), $"Injected ChaosException ({FailureRatePercent:0}% rate, {ArtificialDelayMs} ms delay) · {InjectedFaults} total");
+            AddEvent(ClockText, "ChaosInjector", $"#{Math.Min(Items, ItemsProcessed)}",
+                $"Injected ChaosException total {InjectedFaults} · recovered {Recovered} · {(ChaosEnabled ? FailureRatePercent : 0):0}% rate, {ArtificialDelayMs} ms delay");
         }
 
-        if (ChannelWritten > _lastWritten + 0)
+        if (ChannelWritten > _lastWritten)
         {
-            var previous = _lastWritten;
             _lastWritten = ChannelWritten;
-            if (previous == 0 || ChannelWritten - previous >= Math.Max(1, MaxConcurrency))
-                AddEvent("FakeChannel<int>", "#" + Math.Min(Items, ItemsProcessed), $"Written {ChannelWritten} · Read {ChannelRead} · Buffered {ChannelBuffered} / {FakeChannelCapacity}");
-        }
-
-        if (!_halfLogged && ItemsProcessed >= Items / 2)
-        {
-            _halfLogged = true;
-            AddEvent("ConcurrencyAsserter", "#" + ItemsProcessed, $"Peak observed concurrency {MaxObservedConcurrency} (limit {AsserterLimit})");
+            AddEvent(ClockText, "FakeChannel<int>", "—",
+                $"Written {ChannelWritten} · Read {ChannelRead} · Buffered {ChannelBuffered} / {FakeChannelCapacity}");
         }
 
         if (MaxObservedConcurrency > _lastPeak)
         {
             _lastPeak = MaxObservedConcurrency;
-            if (_halfLogged) AddEvent("ConcurrencyAsserter", "#" + Math.Min(Items, ItemsProcessed), $"Peak observed concurrency {MaxObservedConcurrency}");
+            AddEvent(ClockText, "ConcurrencyAsserter", $"#{Math.Min(Items, ItemsProcessed)}",
+                $"Peak observed concurrency {MaxObservedConcurrency} (limit {AsserterLimit})");
         }
 
+        UpdateTimeline(monitor);
         UpdateAssertions();
-        if (ItemsProcessed < Items)
+        OnPropertyChanged(nameof(ChannelBuffered));
+        OnPropertyChanged(nameof(ChannelText));
+        OnPropertyChanged(nameof(PeakText));
+        OnPropertyChanged(nameof(ViolationsText));
+        OnPropertyChanged(nameof(ConcurrencyText));
+        OnPropertyChanged(nameof(AssertionHeld));
+        OnPropertyChanged(nameof(AssertionStateText));
+        OnPropertyChanged(nameof(ConcurrencyInvariantText));
+
+        if (!monitor.IsCompleted)
             return;
 
-        AddEvent("VirtualTimeProvider", $"#{Items}", $"All {Items} items completed at virtual time {ShortClock} · all scheduled timers fired");
+        if (!_completionLogged)
+        {
+            _completionLogged = true;
+            AddEvent(ClockText, "VirtualTimeProvider", $"#{Items}",
+                $"All {ItemsProcessed} items completed · virtual time {ShortClock} · {InjectedFaults} faults recovered {Recovered}");
+            UpdateTimeline(monitor);
+            UpdateAssertions();
+        }
+
         FinishRun();
     }
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
-        DemoExecutor.RunTestingAsync(
-            cancellationToken,
+        RunMonitoredAsync((ct, monitor) => DemoExecutor.RunTestingAsync(
+            ct,
             new TestingRunOptions(
                 Scenario,
                 Items,
@@ -460,7 +449,6 @@ public sealed partial class TestingViewModel : DemoViewModelBase
                 ArtificialDelayMs,
                 VirtualDelaySeconds,
                 FakeChannelCapacity,
-                AsserterLimit
-            )
-        );
+                AsserterLimit),
+            monitor), cancellationToken);
 }

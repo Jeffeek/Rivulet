@@ -25,7 +25,7 @@ public sealed class FlowPulse : Control
 
     public FlowPulse()
     {
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(40), DispatcherPriority.Background, (_, _) => Tick());
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(MotionService.FlowPulseMs), DispatcherPriority.Background, (_, _) => Tick());
         _timer.Stop();
         AttachedToVisualTree += (_, _) =>
         {

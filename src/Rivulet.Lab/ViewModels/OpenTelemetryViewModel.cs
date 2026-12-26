@@ -38,7 +38,10 @@ public sealed record OtelTagRow(string Key, string Value, bool IsError);
 
 public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
 {
-    private int _processed;
+    private const double TimelineWidth = 380;
+    private const double DefaultAxisMaxMs = 2000;
+    private DemoOtelSpanSnapshot? _selectedSpan;
+    private double _axisMaxMs = DefaultAxisMaxMs;
 
     [ObservableProperty]
     private string _operation = OpenTelemetryRunOptions.Default.Operation;
@@ -96,7 +99,7 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
             : "—";
 
     public string ErrorSpansText => ErrorSpans.ToString(CultureInfo.InvariantCulture);
-    public string ErrorSpanPercent => string.Format(CultureInfo.InvariantCulture, "{0:0.0}%", Items > 0 ? ErrorSpans * 100.0 / Items : 0);
+    public string ErrorSpanPercent => string.Format(CultureInfo.InvariantCulture, "{0:0.0}%", ItemsTraced > 0 ? ErrorSpans * 100.0 / ItemsTraced : 0);
     public string EventCountText => SpanEvents.ToString(CultureInfo.InvariantCulture);
     public string TraceName => $"Rivulet.{Operation}";
     public string WorkersCaption => $"{Concurrency} workers";
@@ -130,12 +133,17 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
     public bool HasTraces => RecentTraces.Count > 0;
     public bool HasNoTraces => RecentTraces.Count == 0;
 
+    public string AxisLabel1 => FormatMs(_axisMaxMs * 0.25);
+    public string AxisLabel2 => FormatMs(_axisMaxMs * 0.5);
+    public string AxisLabel3 => FormatMs(_axisMaxMs * 0.75);
+    public string AxisLabelEnd => FormatMs(_axisMaxMs);
+
     public ObservableCollection<OtelTraceRow> RecentTraces { get; } = [];
     public ObservableCollection<OtelSpanRow> SpanRows { get; } = [];
     public ObservableCollection<OtelTagRow> SpanTags { get; } = [];
     public ObservableCollection<string> SpanEventsList { get; } = [];
-    public string SelectedSpanTitle => $"TAGS · RIVULET.{Operation.ToUpperInvariant()}.ITEM #{SelectedItemIndex}";
-    public int SelectedItemIndex => ErrorSpans > 0 && Tracing ? 2 : Retries > 0 && Tracing ? 1 : 0;
+    public string SelectedSpanTitle => $"TAGS · {(_selectedSpan?.Name ?? $"RIVULET.{Operation.ToUpperInvariant()}.ITEM").ToUpperInvariant()}";
+    public int SelectedItemIndex => _selectedSpan?.ItemIndex ?? 0;
 
     public string CodeSnippet
     {
@@ -163,7 +171,8 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
 
     protected override void OnReset()
     {
-        _processed = 0;
+        _selectedSpan = null;
+        _axisMaxMs = DefaultAxisMaxMs;
         TraceDuration = 0;
         ItemsTraced = 0;
         SpanEvents = 0;
@@ -175,150 +184,192 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
         SpanTags.Clear();
         SpanEventsList.Clear();
         SelectedTab = 0;
-        UpdateDetails();
+        NotifyAxis();
+        UpdateDetails(null);
         NotifyComputed();
     }
 
     protected override void OnStarted()
     {
         OnReset();
+        BeginRun();
         NotifyComputed();
     }
 
     protected override void OnTick()
     {
-        if (_processed >= Items)
+        var monitor = Monitor;
+        if (monitor is null)
         {
             FinishRun();
             return;
         }
 
-        TraceDuration = ElapsedSeconds;
-        _processed = Math.Min(Items, _processed + Math.Max(1, Concurrency / 2));
-        ItemsTraced = Tracing ? _processed : 0;
+        var spans = monitor.OtelSpans;
+        Retries = monitor.Retries;
 
-        if (Tracing && _processed >= Items / 4 && Retries == 0 && RetryEvents)
-            Retries = (Items + DemoSpec.OtelRetryEvery - 1) / DemoSpec.OtelRetryEvery;
-        if (Tracing && _processed >= Items / 4 && SpanEvents == 0) SpanEvents = (CircuitEvents ? 2 : 0) + (AdaptiveEvents ? 3 : 0);
-        if (ErrorSpans == 0 && _processed >= Items / 2)
-            ErrorSpans = Tracing ? (Items + DemoSpec.OtelErrorEvery - 1) / DemoSpec.OtelErrorEvery : 0;
-
-        UpdateSpans();
-        UpdateDetails();
-        UpdateTraces();
-        NotifyComputed();
-        if (_processed >= Items) FinishRun();
-    }
-
-    private void UpdateSpans()
-    {
-        SpanRows.Clear();
-        if (!Tracing)
+        if (Tracing)
         {
-            MoreSpansText = "Tracing is disabled — no spans recorded.";
-            return;
-        }
-
-        var rootWidth = 330 * Math.Min(1, TraceDuration / 1.8);
-        SpanRows.Add(new OtelSpanRow
-        {
-            Name = TraceName,
-            IsRoot = true,
-            Left = 0,
-            Width = Math.Max(4, rootWidth),
-            StatusText = _processed >= Items ? "Ok" : "Running"
-        });
-
-        SpanRows.Add(new OtelSpanRow { Name = $"  {TraceName}.Item #0", IsChild = true, Left = 4, Width = 32 });
-        SpanRows.Add(new OtelSpanRow
-        {
-            Name = $"  {TraceName}.Item #1",
-            IsChild = true,
-            Left = 46,
-            Width = Retries > 0 ? 76 : 34,
-            IsWarn = Retries > 0,
-            MarkerText = Retries > 0 ? "rivulet.retries=1" : string.Empty,
-            HasMarker = Retries > 0,
-            MarkerLeft = 46 + 84
-        });
-        SpanRows.Add(new OtelSpanRow
-        {
-            Name = $"  {TraceName}.Item #2",
-            IsChild = true,
-            Left = 68,
-            Width = 86,
-            IsError = ErrorSpans > 0,
-            IsWarn = ErrorSpans == 0,
-            MarkerText = ErrorSpans > 0 ? "Error · non-transient" : string.Empty,
-            HasMarker = ErrorSpans > 0,
-            MarkerLeft = 68 + 92
-        });
-        SpanRows.Add(new OtelSpanRow { Name = $"  {TraceName}.Item #3", IsChild = true, Left = 104, Width = 58 });
-        SpanRows.Add(new OtelSpanRow
-        {
-            Name = $"  {TraceName}.Item #4",
-            IsChild = true,
-            Left = 150,
-            Width = 68,
-            HasMarker = AdaptiveEvents && SpanEvents > 0,
-            MarkerLeft = 150 + 74,
-            MarkerText = AdaptiveEvents && SpanEvents > 0 ? $"AIMD {Concurrency}→{Math.Max(1, Concurrency - 2)}" : string.Empty
-        });
-        SpanRows.Add(new OtelSpanRow
-        {
-            Name = $"  {TraceName}.Item #5",
-            IsChild = true,
-            Left = 200,
-            Width = 58,
-            HasMarker = CircuitEvents && SpanEvents > 0,
-            MarkerLeft = 200 + 64,
-            MarkerText = CircuitEvents && SpanEvents > 0 ? "CB HalfOpen" : string.Empty
-        });
-        SpanRows.Add(new OtelSpanRow { Name = $"  {TraceName}.Item #6", IsChild = true, Left = 246, Width = 54 });
-
-        var hidden = Math.Max(0, ItemsTraced - 6);
-        MoreSpansText = hidden > 0 ? $"  +{hidden} more child spans" : string.Empty;
-    }
-
-    private void UpdateDetails()
-    {
-        SpanTags.Clear();
-        SpanEventsList.Clear();
-        var idx = SelectedItemIndex;
-        SpanTags.Add(new OtelTagRow("rivulet.item_index", idx.ToString(CultureInfo.InvariantCulture), false));
-        SpanTags.Add(new OtelTagRow("rivulet.retries", (ErrorSpans > 0 && idx == 2 ? 2 : Retries > 0 ? 1 : 0).ToString(CultureInfo.InvariantCulture), false));
-        SpanTags.Add(new OtelTagRow("rivulet.error.transient", ErrorSpans > 0 && idx == 2 ? "false" : "true", ErrorSpans > 0 && idx == 2));
-        SpanTags.Add(new OtelTagRow("rivulet.items_processed", Math.Max(0, ItemsTraced - ErrorSpans).ToString(CultureInfo.InvariantCulture), false));
-        SpanTags.Add(new OtelTagRow("export.target", ExportTarget, false));
-
-        if (ErrorSpans > 0 && idx == 2)
-        {
-            SpanEventsList.Add("Exception: System.InvalidOperationException: Non-transient schema mismatch");
-            SpanEventsList.Add("[00:00.142] · retry.scheduled (attempt 1, 100 ms)");
-            SpanEventsList.Add("[00:00.284] · exception (recorded on Activity)");
-        }
-        else if (Retries > 0 && idx == 1)
-        {
-            SpanEventsList.Add("[00:00.061] · retry.scheduled (attempt 1, 100 ms)");
-            SpanEventsList.Add("[00:00.132] · rivulet.retries = 1");
+            var itemSpans = spans.Where(static s => s.ItemIndex is not null).ToList();
+            var itemIds = itemSpans.Select(static s => s.ItemIndex!.Value).Distinct().ToList();
+            ItemsTraced = itemIds.Count;
+            ErrorSpans = itemSpans
+                .Where(static s => s.IsError && s.Completed)
+                .Select(static s => s.ItemIndex!.Value)
+                .Distinct()
+                .Count();
+            SpanEvents = spans.Sum(static s => s.Events.Count(static e => !string.Equals(e.Name, "retry", StringComparison.OrdinalIgnoreCase)));
+            var root = spans.FirstOrDefault(static s => s.IsRoot);
+            var maxEnd = spans.Count > 0 ? spans.Max(static s => s.StartOffsetMs + (s.Completed ? s.DurationMs : Math.Max(s.DurationMs, 0))) : 0;
+            TraceDuration = root is not null
+                ? (root.Completed ? root.DurationMs : Math.Max(root.DurationMs, monitor.Elapsed.TotalMilliseconds)) / 1000.0
+                : maxEnd / 1000.0;
         }
         else
         {
-            SpanEventsList.Add($"[00:00.040] · span completed · {Operation} item #{idx} processed");
-            if (AdaptiveEvents && SpanEvents > 0)
-                SpanEventsList.Add($"[00:00.080] · adaptive_concurrency.change {Concurrency} → {Math.Max(1, Concurrency - 2)}");
-            if (CircuitEvents && SpanEvents > 0)
-                SpanEventsList.Add("[00:00.120] · circuit_breaker.state_change HalfOpen");
+            ItemsTraced = 0;
+            ErrorSpans = 0;
+            SpanEvents = 0;
+            TraceDuration = 0;
+        }
+
+        UpdateSpans(monitor);
+        UpdateDetails(monitor);
+        UpdateTraces(monitor);
+        NotifyComputed();
+
+        if (monitor.IsCompleted)
+            FinishRun();
+    }
+
+    private void UpdateSpans(DemoRunMonitor? monitor)
+    {
+        SpanRows.Clear();
+        _selectedSpan = null;
+        if (!Tracing)
+        {
+            _axisMaxMs = DefaultAxisMaxMs;
+            MoreSpansText = "Tracing is disabled — no spans recorded.";
+            NotifyAxis();
+            return;
+        }
+
+        var spans = monitor?.OtelSpans ?? [];
+        if (spans.Count == 0)
+        {
+            MoreSpansText = monitor?.IsCompleted == true ? "No activities were recorded for this run." : string.Empty;
+            NotifyAxis();
+            return;
+        }
+
+        var maxMs = spans.Max(static s => s.StartOffsetMs + s.DurationMs);
+        _axisMaxMs = Math.Max(50, Math.Ceiling(Math.Max(1, maxMs) / 50.0) * 50.0);
+        var scale = TimelineWidth / _axisMaxMs;
+        NotifyAxis();
+
+        var root = spans.FirstOrDefault(static s => s.IsRoot);
+        var children = spans
+            .Where(static s => !s.IsRoot)
+            .OrderBy(static s => s.StartOffsetMs)
+            .ThenBy(static s => s.ItemIndex ?? int.MaxValue)
+            .ToList();
+
+        if (root is not null)
+            SpanRows.Add(ToRow(root, scale, 0));
+
+        const int maxChildren = 8;
+        foreach (var child in children.Take(maxChildren))
+            SpanRows.Add(ToRow(child, scale, 0));
+
+        var hidden = Math.Max(0, children.Count - maxChildren);
+        MoreSpansText = hidden > 0 ? $"  +{hidden} more child spans" : string.Empty;
+
+        _selectedSpan = children.FirstOrDefault(static s => s.IsError && s.Completed)
+                        ?? children.FirstOrDefault(static s => s.IsWarn)
+                        ?? children.FirstOrDefault()
+                        ?? root;
+    }
+
+    private static OtelSpanRow ToRow(DemoOtelSpanSnapshot span, double scale, double leftOffset)
+    {
+        var left = leftOffset + (span.StartOffsetMs * scale);
+        var width = Math.Max(3, span.DurationMs * scale);
+        var name = span.ItemIndex is { } index ? $"  {span.Name} #{index + 1}" : span.Name;
+        var retriesTag = span.Tags.FirstOrDefault(static t => t.Key == "rivulet.retries");
+        var hasRetryMarker = !string.IsNullOrEmpty(retriesTag.Value) && retriesTag.Value != "0";
+        var hasStateEvent = span.Events.Any(static e => !string.Equals(e.Name, "retry", StringComparison.OrdinalIgnoreCase)
+                                                        && !string.Equals(e.Name, "exception", StringComparison.OrdinalIgnoreCase));
+        var marker = hasRetryMarker
+            ? $"rivulet.retries={retriesTag.Value}"
+            : span.IsError
+                ? "Error · non-transient"
+                : hasStateEvent ? span.Events.First(static e => !e.Name.Equals("retry", StringComparison.OrdinalIgnoreCase)).Name : string.Empty;
+        return new OtelSpanRow
+        {
+            Name = name,
+            IsRoot = span.IsRoot,
+            IsChild = !span.IsRoot,
+            Left = left,
+            Width = Math.Max(3, Math.Min(width, TimelineWidth - left)),
+            IsError = span.IsError && span.Completed,
+            IsWarn = span.IsWarn || !span.Completed,
+            HasMarker = marker.Length > 0,
+            MarkerLeft = left + Math.Max(3, width) + 4,
+            MarkerText = marker,
+            StatusText = !span.Completed ? "Running" : span.IsError ? "Error" : "Ok"
+        };
+    }
+
+    private void UpdateDetails(DemoRunMonitor? monitor)
+    {
+        SpanTags.Clear();
+        SpanEventsList.Clear();
+        var selected = _selectedSpan;
+        if (selected is null)
+        {
+            NotifyComputed();
+            return;
+        }
+
+        foreach (var tag in selected.Tags)
+            SpanTags.Add(new OtelTagRow(tag.Key, tag.Value,
+                tag.Key == "rivulet.error.transient" && string.Equals(tag.Value, "False", StringComparison.OrdinalIgnoreCase)));
+
+        var root = monitor?.OtelSpans.FirstOrDefault(static s => s.IsRoot);
+        var exportTag = root?.Tags.FirstOrDefault(static t => t.Key == "export.target");
+        if (!string.IsNullOrEmpty(exportTag?.Value) || root is null)
+            SpanTags.Add(new OtelTagRow("export.target", exportTag?.Value ?? ExportTarget, false));
+
+        foreach (var e in selected.Events)
+        {
+            var tagText = e.Tags.Count > 0
+                ? " (" + string.Join(", ", e.Tags.Select(static t => $"{t.Key}={t.Value}")) + ")"
+                : string.Empty;
+            SpanEventsList.Add(string.Format(CultureInfo.InvariantCulture, "[+{0:0.000}s] · {1}{2}", e.OffsetMs / 1000.0, e.Name, tagText));
         }
     }
 
-    private void UpdateTraces()
+    private void UpdateTraces(DemoRunMonitor? monitor)
     {
         RecentTraces.Clear();
-        if (Tracing)
-            RecentTraces.Add(new OtelTraceRow(TraceName, RecentTraceMeta, true));
+        if (Tracing && (monitor?.OtelSpans.Count ?? 0) > 0)
+        {
+            var root = monitor?.OtelSpans.FirstOrDefault(static s => s.IsRoot);
+            RecentTraces.Add(new OtelTraceRow(root?.Name ?? TraceName, RecentTraceMeta, true));
+        }
+
         OnPropertyChanged(nameof(HasTraces));
         OnPropertyChanged(nameof(HasNoTraces));
+    }
+
+    private static string FormatMs(double ms) => string.Format(CultureInfo.InvariantCulture, "{0:0} ms", ms);
+
+    private void NotifyAxis()
+    {
+        OnPropertyChanged(nameof(AxisLabel1));
+        OnPropertyChanged(nameof(AxisLabel2));
+        OnPropertyChanged(nameof(AxisLabel3));
+        OnPropertyChanged(nameof(AxisLabelEnd));
     }
 
     private void NotifyComputed()
@@ -350,9 +401,9 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
 
     partial void OnOperationChanged(string value)
     {
-        UpdateSpans();
-        UpdateDetails();
-        UpdateTraces();
+        UpdateSpans(Monitor);
+        UpdateDetails(Monitor);
+        UpdateTraces(Monitor);
         NotifyComputed();
     }
 
@@ -369,17 +420,17 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
 
     partial void OnTracingChanged(bool value)
     {
-        UpdateSpans();
-        UpdateDetails();
-        UpdateTraces();
+        UpdateSpans(Monitor);
+        UpdateDetails(Monitor);
+        UpdateTraces(Monitor);
         NotifyComputed();
     }
 
     // ReSharper restore UnusedParameterInPartialMethod
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
-        DemoExecutor.RunOpenTelemetryAsync(
-            ct,
+        RunMonitoredAsync((token, monitor) => DemoExecutor.RunOpenTelemetryAsync(
+            token,
             new OpenTelemetryRunOptions(
                 Operation,
                 ExportTarget,
@@ -388,7 +439,6 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
                 CircuitEvents,
                 AdaptiveEvents,
                 Items,
-                Concurrency
-            )
-        );
+                Concurrency),
+            monitor), ct);
 }

@@ -3,6 +3,7 @@
              xmlns:controls="clr-namespace:Rivulet.Lab.Controls"
              xmlns:views="clr-namespace:Rivulet.Lab.Views.Controls"
              xmlns:vm="clr-namespace:Rivulet.Lab.ViewModels"
+             xmlns:models="clr-namespace:Rivulet.Lab.Models"
              x:Class="Rivulet.Lab.Views.SqlView"
              x:DataType="vm:SqlViewModel">
   <UserControl.Styles>
@@ -61,8 +62,8 @@
             </StackPanel>
             <StackPanel Spacing="4"><TextBlock Text="Provider" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding Providers}" SelectedItem="{Binding Provider, Mode=TwoWay}" /></StackPanel>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <StackPanel Spacing="4"><TextBlock Text="Cmd timeout · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding CommandTimeout, Mode=TwoWay}" Minimum="1" Maximum="600" Increment="1" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="1" Maximum="32" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Spacing="4"><TextBlock Text="Cmd timeout · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding CommandTimeout, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.CommandTimeoutMinSeconds}" Maximum="{x:Static models:DemoLimits.CommandTimeoutMaxSeconds}" Increment="1" FormatString="0" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.ArrayConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
             <StackPanel Spacing="4"><TextBlock Text="IsolationLevel" Classes="medium" FontSize="12" /><ComboBox ItemsSource="{Binding IsolationLevels}" SelectedItem="{Binding Isolation, Mode=TwoWay}" /></StackPanel>
             <Grid ColumnDefinitions="*,Auto"><TextBlock Text="UseTransaction" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding UseTransaction, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
