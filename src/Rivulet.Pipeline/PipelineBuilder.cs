@@ -327,7 +327,7 @@ public sealed class PipelineBuilder<TIn, TCurrent>
         {
             MaxRetries = maxRetries,
             BaseDelay = baseDelay ?? _options.DefaultStageOptions.BaseDelay,
-            BackoffStrategy = strategy ?? _options.DefaultStageOptions.BackoffStrategy,
+            BackoffStrategy = strategy ?? BackoffStrategy.ExponentialJitter,
             IsTransient = isTransient ?? _options.DefaultStageOptions.IsTransient
         };
 
@@ -443,6 +443,8 @@ public sealed class PipelineBuilder<TIn, TCurrent>
     // ═══════════════════════════════════════════════════════════════════════════
     // STATIC FACTORY
     // ═══════════════════════════════════════════════════════════════════════════
+
+    internal PipelineOptions Options => _options;
 
     internal static PipelineBuilder<T, T> CreateInternal<T>(PipelineOptions options) =>
         new([], options);

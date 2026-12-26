@@ -94,13 +94,14 @@ public sealed class LifecycleHooksTests
     }
 
     [Fact]
-    public async Task OnThrottleAsync_CalledPeriodically()
+    public async Task OnThrottleAsync_CalledWhenBackpressured()
     {
-        var source = Enumerable.Range(1, 100);
+        var source = Enumerable.Range(1, 50);
         var throttleCalls = new ConcurrentBag<int>();
         var options = new ParallelOptionsRivulet
         {
-            MaxDegreeOfParallelism = 5,
+            MaxDegreeOfParallelism = 1,
+            ChannelCapacity = 1,
             OnThrottleAsync = count =>
             {
                 throttleCalls.Add(count);
@@ -111,13 +112,102 @@ public sealed class LifecycleHooksTests
         await source.SelectParallelAsync(
             static async (x, ct) =>
             {
-                await Task.Delay(1, ct);
+                await Task.Delay(5, ct);
                 return x * 2;
             },
             options,
             cancellationToken: TestContext.Current.CancellationToken);
 
         throttleCalls.ShouldNotBeEmpty();
+        throttleCalls.ShouldAllBe(static count => count > 0);
+    }
+
+    [Fact]
+    public async Task OnThrottleAsync_NotCalledWithoutBackpressure()
+    {
+        var throttleCalls = 0;
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 4,
+            ChannelCapacity = 1024,
+            OnThrottleAsync = _ =>
+            {
+                Interlocked.Increment(ref throttleCalls);
+                return ValueTask.CompletedTask;
+            }
+        };
+
+        await Enumerable.Range(1, 20).SelectParallelAsync(
+            static (x, _) => new ValueTask<int>(x * 2),
+            options,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        throttleCalls.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task OnDrainAsync_CalledOnceWithRemainingQueuedItems()
+    {
+        var workerGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var drainCount = -1;
+        var drainCalls = 0;
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            ChannelCapacity = 10,
+            OnDrainAsync = count =>
+            {
+                drainCount = count;
+                Interlocked.Increment(ref drainCalls);
+                workerGate.TrySetResult();
+                return ValueTask.CompletedTask;
+            }
+        };
+
+        await Enumerable.Range(1, 10).SelectParallelAsync(
+            async (x, _) =>
+            {
+                await workerGate.Task;
+                return x * 2;
+            },
+            options,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        drainCalls.ShouldBe(1);
+        drainCount.ShouldBeInRange(1, 10);
+    }
+
+    [Fact]
+    public async Task OnDrainAsync_CalledOnceForStreamingOperation()
+    {
+        var drainCount = -1;
+        var drainCalls = 0;
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            ChannelCapacity = 10,
+            OnDrainAsync = count =>
+            {
+                drainCount = count;
+                Interlocked.Increment(ref drainCalls);
+                return ValueTask.CompletedTask;
+            }
+        };
+
+        var results = await Enumerable.Range(1, 5).ToAsyncEnumerable()
+            .SelectParallelStreamAsync(
+                static async (x, ct) =>
+                {
+                    await Task.Delay(1, ct);
+                    return x * 2;
+                },
+                options,
+                TestContext.Current.CancellationToken)
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(5);
+        drainCalls.ShouldBe(1);
+        drainCount.ShouldBeGreaterThanOrEqualTo(0);
     }
 
     [Fact]

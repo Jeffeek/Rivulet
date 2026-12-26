@@ -13,6 +13,7 @@ internal static class RetryPolicy
     /// <param name="metricsTracker">Tracker used to record metrics such as retry counts.</param>
     /// <param name="itemIndex">Index of the item (forwarded to retry/fallback callbacks).</param>
     /// <param name="ct">Cancellation token that cancels the operation and any per-item timeout.</param>
+    /// <param name="tokenBucket">Optional rate limit bucket; tokens are acquired before every attempt, including retries.</param>
     /// <returns>
     /// The result produced by <paramref name="func"/>, or a value produced by the configured fallback.
     /// If the fallback returns null and <typeparamref name="TResult"/> is a reference type, the method returns null (default).
@@ -25,7 +26,8 @@ internal static class RetryPolicy
         ParallelOptionsRivulet options,
         MetricsTrackerBase metricsTracker,
         int itemIndex,
-        CancellationToken ct
+        CancellationToken ct,
+        TokenBucket? tokenBucket = null
     )
     {
         var attempt = 0;
@@ -34,6 +36,12 @@ internal static class RetryPolicy
         while (true)
         {
             ct.ThrowIfCancellationRequested();
+
+            // The first attempt is rate-limited by ProcessItemCoreAsync before item callbacks run;
+            // retry attempts acquire their own token here.
+            if (attempt > 0 && tokenBucket is not null)
+                await tokenBucket.AcquireAsync(ct).ConfigureAwait(false);
+
             try
             {
                 if (options.PerItemTimeout is not { } t) return await func(item, ct).ConfigureAwait(false);

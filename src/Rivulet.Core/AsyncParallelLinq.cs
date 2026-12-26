@@ -61,27 +61,37 @@ public static class AsyncParallelLinq
             var writerTask = Task.Run(async () =>
                 {
                     var i = 0;
+                    var completed = false;
                     try
                     {
                         foreach (var item in sourceList)
                         {
                             token.ThrowIfCancellationRequested();
-                            if (!await channel.Writer.WaitToWriteAsync(token).ConfigureAwait(false)) break;
+                            var itemCount = i + 1;
+                            if (!await TryWriteWithBackpressureTrackingAsync(
+                                    channel.Writer,
+                                    (i, item),
+                                    itemCount,
+                                    options,
+                                    infrastructure.MetricsTracker,
+                                    token)
+                                .ConfigureAwait(false))
+                                break;
 
-                            await channel.Writer.WriteAsync((i, item), token).ConfigureAwait(false);
+                            i++;
                             if (options.Metrics is not null)
                                 infrastructure.MetricsTracker.SetQueueDepth(channel.Reader.Count);
-
-                            if (i++ % effectiveMaxWorkers != 0 || options.OnThrottleAsync is null) continue;
-
-                            // ReSharper disable once AccessToDisposedClosure
-                            infrastructure.MetricsTracker.IncrementThrottleEvents();
-                            await options.OnThrottleAsync(i).ConfigureAwait(false);
                         }
+
+                        completed = true;
                     }
                     finally
                     {
+                        var remaining = channel.Reader.Count;
                         channel.Writer.TryComplete();
+
+                        if (completed)
+                            await ReportDrainAsync(options, infrastructure.MetricsTracker, remaining).ConfigureAwait(false);
                     }
                 },
                 token);
@@ -210,19 +220,37 @@ public static class AsyncParallelLinq
             var writer = Task.Run(async () =>
                 {
                     var i = 0;
+                    var completed = false;
                     try
                     {
                         await foreach (var item in source.WithCancellation(token).ConfigureAwait(false))
                         {
                             token.ThrowIfCancellationRequested();
-                            await input.Writer.WriteAsync((i++, item), token).ConfigureAwait(false);
+                            var itemCount = i + 1;
+                            if (!await TryWriteWithBackpressureTrackingAsync(
+                                    input.Writer,
+                                    (i, item),
+                                    itemCount,
+                                    options,
+                                    infrastructure.MetricsTracker,
+                                    token)
+                                .ConfigureAwait(false))
+                                break;
+
+                            i++;
                             if (options.Metrics is not null)
                                 infrastructure.MetricsTracker.SetQueueDepth(input.Reader.Count);
                         }
+
+                        completed = true;
                     }
                     finally
                     {
+                        var remaining = input.Reader.Count;
                         input.Writer.TryComplete();
+
+                        if (completed)
+                            await ReportDrainAsync(options, infrastructure.MetricsTracker, remaining).ConfigureAwait(false);
                     }
                 },
                 token);
@@ -648,6 +676,54 @@ public static class AsyncParallelLinq
     }
 
     /// <summary>
+    ///     Writes an item to the bounded input channel, recording a throttle event and invoking
+    ///     <see cref="ParallelOptionsRivulet.OnThrottleAsync" /> when the producer has to wait for space.
+    /// </summary>
+    private static async ValueTask<bool> TryWriteWithBackpressureTrackingAsync<T>(
+        ChannelWriter<T> writer,
+        T item,
+        int itemCount,
+        ParallelOptionsRivulet options,
+        MetricsTrackerBase metricsTracker,
+        CancellationToken token
+    )
+    {
+        var waitToWrite = writer.WaitToWriteAsync(token);
+        var throttled = !waitToWrite.IsCompletedSuccessfully;
+
+        if (!await waitToWrite.ConfigureAwait(false))
+            return false;
+
+        await writer.WriteAsync(item, token).ConfigureAwait(false);
+
+        if (!throttled)
+            return true;
+
+        metricsTracker.IncrementThrottleEvents();
+
+        if (options.OnThrottleAsync is not null)
+            await options.OnThrottleAsync(itemCount).ConfigureAwait(false);
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Records a drain event and invokes <see cref="ParallelOptionsRivulet.OnDrainAsync" /> when the producer
+    ///     has finished writing and workers are draining the remaining queued items.
+    /// </summary>
+    private static async ValueTask ReportDrainAsync(
+        ParallelOptionsRivulet options,
+        MetricsTrackerBase metricsTracker,
+        int remainingItems
+    )
+    {
+        metricsTracker.IncrementDrainEvents();
+
+        if (options.OnDrainAsync is not null)
+            await options.OnDrainAsync(remainingItems).ConfigureAwait(false);
+    }
+
+    /// <summary>
     ///     Executes a single item through the worker loop: acquire controller, process, handle result, handle errors, release.
     /// </summary>
     private static async Task ExecuteWorkerLoopBodyAsync<TSource, TResult>(
@@ -826,7 +902,8 @@ public static class AsyncParallelLinq
                 options,
                 infrastructure.MetricsTracker,
                 idx,
-                token);
+                token,
+                infrastructure.TokenBucket);
     }
 
     /// <summary>
@@ -841,7 +918,7 @@ public static class AsyncParallelLinq
         CancellationToken token
     )
     {
-        // Acquire token bucket
+        // Acquire token bucket for the first attempt (retries acquire their own tokens in RetryPolicy)
         if (infrastructure.TokenBucket is not null)
             await infrastructure.TokenBucket.AcquireAsync(token).ConfigureAwait(false);
 

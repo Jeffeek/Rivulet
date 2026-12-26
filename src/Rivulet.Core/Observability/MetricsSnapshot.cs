@@ -15,8 +15,8 @@ public sealed class MetricsSnapshot
     public int ActiveWorkers { get; init; }
 
     /// <summary>
-    ///     Gets the current number of items waiting in the input channel queue.
-    ///     Indicates backpressure when near <see cref="ParallelOptionsRivulet.ChannelCapacity" />.
+    ///     Gets the current number of items waiting in the bounded input channel queue.
+    ///     Updated while the operation runs; indicates backpressure when near <see cref="ParallelOptionsRivulet.ChannelCapacity" />.
     /// </summary>
     public int QueueDepth { get; init; }
 

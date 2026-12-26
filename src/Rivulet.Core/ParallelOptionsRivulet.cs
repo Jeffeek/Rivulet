@@ -11,23 +11,100 @@ namespace Rivulet.Core;
 [SuppressMessage("ReSharper", "MemberCanBeInternal")]
 public sealed class ParallelOptionsRivulet
 {
+    [Flags]
+    private enum SpecifiedProperty : uint
+    {
+        None = 0,
+        MaxDegreeOfParallelism = 1 << 0,
+        PerItemTimeout = 1 << 1,
+        ErrorMode = 1 << 2,
+        OnErrorAsync = 1 << 3,
+        OnStartItemAsync = 1 << 4,
+        OnCompleteItemAsync = 1 << 5,
+        OnRetryAsync = 1 << 6,
+        OnThrottleAsync = 1 << 7,
+        OnDrainAsync = 1 << 8,
+        IsTransient = 1 << 9,
+        MaxRetries = 1 << 10,
+        BaseDelay = 1 << 11,
+        BackoffStrategy = 1 << 12,
+        OnFallback = 1 << 13,
+        ChannelCapacity = 1 << 14,
+        OrderedOutput = 1 << 15,
+        Progress = 1 << 16,
+        Metrics = 1 << 17,
+        RateLimit = 1 << 18,
+        CircuitBreaker = 1 << 19,
+        AdaptiveConcurrency = 1 << 20,
+        OnTokenBucketCreated = 1 << 21,
+        All = (1 << 22) - 1
+    }
+
+    private AdaptiveConcurrencyOptions? _adaptiveConcurrency;
+    private BackoffStrategy _backoffStrategy = BackoffStrategy.Exponential;
+    private TimeSpan _baseDelay = TimeSpan.FromMilliseconds(100);
+    private CircuitBreakerOptions? _circuitBreaker;
+    private int _channelCapacity = 1024;
+    private ErrorMode _errorMode = ErrorMode.FailFast;
+    private Func<Exception, bool>? _isTransient;
+    private int _maxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount);
+    private int _maxRetries;
+    private MetricsOptions? _metrics;
+    private Action<TokenBucket>? _onTokenBucketCreated;
+    private Func<int, ValueTask>? _onCompleteItemAsync;
+    private Func<int, ValueTask>? _onDrainAsync;
+    private Func<int, Exception, ValueTask<bool>>? _onErrorAsync;
+    private Func<int, Exception, object?>? _onFallback;
+    private Func<int, int, Exception, ValueTask>? _onRetryAsync;
+    private Func<int, ValueTask>? _onStartItemAsync;
+    private Func<int, ValueTask>? _onThrottleAsync;
+    private bool _orderedOutput;
+    private TimeSpan? _perItemTimeout;
+    private ProgressOptions? _progress;
+    private RateLimitOptions? _rateLimit;
+    private SpecifiedProperty _specifiedFields;
+
     /// <summary>
     ///     Gets the maximum number of concurrent tasks to execute in parallel.
     ///     Defaults to the number of processor cores.
     /// </summary>
-    public int MaxDegreeOfParallelism { get; init; } = Math.Max(1, Environment.ProcessorCount);
+    public int MaxDegreeOfParallelism
+    {
+        get => _maxDegreeOfParallelism;
+        init
+        {
+            _maxDegreeOfParallelism = value;
+            _specifiedFields |= SpecifiedProperty.MaxDegreeOfParallelism;
+        }
+    }
 
     /// <summary>
     ///     Gets the timeout duration for processing each individual item.
     ///     If null, no per-item timeout is enforced. Defaults to null.
     /// </summary>
-    public TimeSpan? PerItemTimeout { get; init; }
+    public TimeSpan? PerItemTimeout
+    {
+        get => _perItemTimeout;
+        init
+        {
+            _perItemTimeout = value;
+            _specifiedFields |= SpecifiedProperty.PerItemTimeout;
+        }
+    }
 
     /// <summary>
     ///     Gets the error handling mode that determines how failures are managed during parallel processing.
     ///     Defaults to <see cref="ErrorMode.FailFast" />.
     /// </summary>
-    public ErrorMode ErrorMode { get; init; } = ErrorMode.FailFast;
+    public ErrorMode ErrorMode
+    {
+        get => _errorMode;
+        init
+        {
+            _errorMode = value;
+            _specifiedFields |= SpecifiedProperty.ErrorMode;
+        }
+    }
 
     /// <summary>
     ///     Gets a callback invoked when an error occurs during processing.
@@ -36,58 +113,130 @@ public sealed class ParallelOptionsRivulet
     ///     In <see cref="ErrorMode.CollectAndContinue" /> and <see cref="ErrorMode.BestEffort" /> modes,
     ///     this only affects flow control and does not prevent error collection.
     /// </summary>
-    public Func<int, Exception, ValueTask<bool>>? OnErrorAsync { get; init; }
+    public Func<int, Exception, ValueTask<bool>>? OnErrorAsync
+    {
+        get => _onErrorAsync;
+        init
+        {
+            _onErrorAsync = value;
+            _specifiedFields |= SpecifiedProperty.OnErrorAsync;
+        }
+    }
 
     /// <summary>
     ///     Gets a callback invoked when processing of an item starts.
     ///     Receives the item index.
     /// </summary>
-    public Func<int, ValueTask>? OnStartItemAsync { get; init; }
+    public Func<int, ValueTask>? OnStartItemAsync
+    {
+        get => _onStartItemAsync;
+        init
+        {
+            _onStartItemAsync = value;
+            _specifiedFields |= SpecifiedProperty.OnStartItemAsync;
+        }
+    }
 
     /// <summary>
     ///     Gets a callback invoked when processing of an item completes successfully.
     ///     Receives the item index.
     /// </summary>
-    public Func<int, ValueTask>? OnCompleteItemAsync { get; init; }
+    public Func<int, ValueTask>? OnCompleteItemAsync
+    {
+        get => _onCompleteItemAsync;
+        init
+        {
+            _onCompleteItemAsync = value;
+            _specifiedFields |= SpecifiedProperty.OnCompleteItemAsync;
+        }
+    }
 
     /// <summary>
     ///     Gets a callback invoked when a retry attempt is made for a transient error.
     ///     Receives the item index, the attempt number (1-based), and the exception that triggered the retry.
     ///     This is called before the backoff delay.
     /// </summary>
-    public Func<int, int, Exception, ValueTask>? OnRetryAsync { get; init; }
+    public Func<int, int, Exception, ValueTask>? OnRetryAsync
+    {
+        get => _onRetryAsync;
+        init
+        {
+            _onRetryAsync = value;
+            _specifiedFields |= SpecifiedProperty.OnRetryAsync;
+        }
+    }
 
     /// <summary>
-    ///     Gets a callback invoked periodically when the processing pipeline is throttling due to backpressure.
-    ///     Receives the current item count.
+    ///     Gets a callback invoked when the producer has to wait for space in the bounded input channel
+    ///     (backpressure). Receives the number of items submitted so far.
     /// </summary>
-    public Func<int, ValueTask>? OnThrottleAsync { get; init; }
+    public Func<int, ValueTask>? OnThrottleAsync
+    {
+        get => _onThrottleAsync;
+        init
+        {
+            _onThrottleAsync = value;
+            _specifiedFields |= SpecifiedProperty.OnThrottleAsync;
+        }
+    }
 
     /// <summary>
-    ///     Gets a callback invoked when the processing pipeline is draining remaining items.
-    ///     Receives the current item count.
+    ///     Gets a callback invoked when the producer has finished writing input and the pipeline starts
+    ///     draining remaining queued items. Receives the number of items still queued at that moment.
     /// </summary>
-    public Func<int, ValueTask>? OnDrainAsync { get; init; }
+    public Func<int, ValueTask>? OnDrainAsync
+    {
+        get => _onDrainAsync;
+        init
+        {
+            _onDrainAsync = value;
+            _specifiedFields |= SpecifiedProperty.OnDrainAsync;
+        }
+    }
 
     /// <summary>
     ///     Gets a predicate to determine if an exception is transient and should be retried.
     ///     Return true for transient errors, false for permanent failures.
     ///     If null, no retries are performed. Defaults to null.
     /// </summary>
-    public Func<Exception, bool>? IsTransient { get; init; }
+    public Func<Exception, bool>? IsTransient
+    {
+        get => _isTransient;
+        init
+        {
+            _isTransient = value;
+            _specifiedFields |= SpecifiedProperty.IsTransient;
+        }
+    }
 
     /// <summary>
     ///     Gets the maximum number of retry attempts for transient failures.
     ///     Defaults to 0 (no retries).
     /// </summary>
-    public int MaxRetries { get; init; }
+    public int MaxRetries
+    {
+        get => _maxRetries;
+        init
+        {
+            _maxRetries = value;
+            _specifiedFields |= SpecifiedProperty.MaxRetries;
+        }
+    }
 
     /// <summary>
     ///     Gets the base delay for backoff between retry attempts.
     ///     The actual delay calculation depends on the <see cref="BackoffStrategy" />.
     ///     Defaults to 100 milliseconds.
     /// </summary>
-    public TimeSpan BaseDelay { get; init; } = TimeSpan.FromMilliseconds(100);
+    public TimeSpan BaseDelay
+    {
+        get => _baseDelay;
+        init
+        {
+            _baseDelay = value;
+            _specifiedFields |= SpecifiedProperty.BaseDelay;
+        }
+    }
 
     /// <summary>
     ///     Gets the backoff strategy to use when calculating retry delays.
@@ -102,7 +251,15 @@ public sealed class ParallelOptionsRivulet
     ///     - <see cref="BackoffStrategy.Linear" />: Gentler, predictable linear growth.
     ///     - <see cref="BackoffStrategy.LinearJitter" />: Linear growth with randomization.
     /// </remarks>
-    public BackoffStrategy BackoffStrategy { get; init; } = BackoffStrategy.Exponential;
+    public BackoffStrategy BackoffStrategy
+    {
+        get => _backoffStrategy;
+        init
+        {
+            _backoffStrategy = value;
+            _specifiedFields |= SpecifiedProperty.BackoffStrategy;
+        }
+    }
 
     /// <summary>
     ///     Gets a callback to provide a fallback value when an operation fails after all retries are exhausted.
@@ -121,22 +278,38 @@ public sealed class ParallelOptionsRivulet
     ///     <code>
     /// // Return -1 for any failed items
     /// OnFallback = (index, ex) => -1
-    /// 
+    ///
     /// // Return null for reference types
     /// OnFallback = (index, ex) => null
-    /// 
+    ///
     /// // Return different fallback based on exception type
     /// OnFallback = (index, ex) => ex is TimeoutException ? 0 : -1
     /// </code>
     /// </example>
-    public Func<int, Exception, object?>? OnFallback { get; init; }
+    public Func<int, Exception, object?>? OnFallback
+    {
+        get => _onFallback;
+        init
+        {
+            _onFallback = value;
+            _specifiedFields |= SpecifiedProperty.OnFallback;
+        }
+    }
 
     /// <summary>
     ///     Gets the channel capacity for buffering items in streaming operations.
     ///     Controls backpressure by limiting how many items can be queued.
     ///     Defaults to 1024.
     /// </summary>
-    public int ChannelCapacity { get; init; } = 1024;
+    public int ChannelCapacity
+    {
+        get => _channelCapacity;
+        init
+        {
+            _channelCapacity = value;
+            _specifiedFields |= SpecifiedProperty.ChannelCapacity;
+        }
+    }
 
     /// <summary>
     ///     Gets a value indicating whether results should be returned in the same order as the input sequence.
@@ -144,7 +317,15 @@ public sealed class ParallelOptionsRivulet
     ///     When false (default), results are returned as they complete for maximum throughput.
     ///     Defaults to false.
     /// </summary>
-    public bool OrderedOutput { get; init; }
+    public bool OrderedOutput
+    {
+        get => _orderedOutput;
+        init
+        {
+            _orderedOutput = value;
+            _specifiedFields |= SpecifiedProperty.OrderedOutput;
+        }
+    }
 
     /// <summary>
     ///     Gets the progress reporting options for tracking operation progress.
@@ -155,7 +336,15 @@ public sealed class ParallelOptionsRivulet
     ///     items processed, processing rate, estimated time remaining, and error counts.
     ///     Useful for ETL jobs, bulk imports, data migrations, and other long-running batch operations.
     /// </remarks>
-    public ProgressOptions? Progress { get; init; }
+    public ProgressOptions? Progress
+    {
+        get => _progress;
+        init
+        {
+            _progress = value;
+            _specifiedFields |= SpecifiedProperty.Progress;
+        }
+    }
 
     /// <summary>
     ///     Gets the runtime metrics collection options for monitoring parallel operations.
@@ -164,12 +353,20 @@ public sealed class ParallelOptionsRivulet
     /// <remarks>
     ///     Runtime metrics provide visibility into operational characteristics including:
     ///     active workers, queue depth, throughput, error rates, retries, and backpressure events.
-    ///     Metrics are always available via .NET EventCounters for zero-cost monitoring.
+    ///     Metrics are always available via .NET EventCounters with low overhead.
     ///     The optional callback enables custom metric export to monitoring systems like Prometheus, Application Insights, or
     ///     DataDog.
     ///     Useful for production monitoring, performance tuning, alerting, and capacity planning.
     /// </remarks>
-    public MetricsOptions? Metrics { get; init; }
+    public MetricsOptions? Metrics
+    {
+        get => _metrics;
+        init
+        {
+            _metrics = value;
+            _specifiedFields |= SpecifiedProperty.Metrics;
+        }
+    }
 
     /// <summary>
     ///     Gets the rate limiting options using the token bucket algorithm.
@@ -190,7 +387,15 @@ public sealed class ParallelOptionsRivulet
     /// }
     /// </code>
     /// </example>
-    public RateLimitOptions? RateLimit { get; init; }
+    public RateLimitOptions? RateLimit
+    {
+        get => _rateLimit;
+        init
+        {
+            _rateLimit = value;
+            _specifiedFields |= SpecifiedProperty.RateLimit;
+        }
+    }
 
     /// <summary>
     ///     Gets the circuit breaker options for preventing cascading failures.
@@ -212,7 +417,15 @@ public sealed class ParallelOptionsRivulet
     /// }
     /// </code>
     /// </example>
-    public CircuitBreakerOptions? CircuitBreaker { get; init; }
+    public CircuitBreakerOptions? CircuitBreaker
+    {
+        get => _circuitBreaker;
+        init
+        {
+            _circuitBreaker = value;
+            _specifiedFields |= SpecifiedProperty.CircuitBreaker;
+        }
+    }
 
     /// <summary>
     ///     Gets the adaptive concurrency options for dynamically adjusting parallelism based on performance.
@@ -237,12 +450,28 @@ public sealed class ParallelOptionsRivulet
     /// }
     /// </code>
     /// </example>
-    public AdaptiveConcurrencyOptions? AdaptiveConcurrency { get; init; }
+    public AdaptiveConcurrencyOptions? AdaptiveConcurrency
+    {
+        get => _adaptiveConcurrency;
+        init
+        {
+            _adaptiveConcurrency = value;
+            _specifiedFields |= SpecifiedProperty.AdaptiveConcurrency;
+        }
+    }
 
     /// <summary>
     ///     Internal observer invoked when the token bucket for this options instance is created.
     /// </summary>
-    internal Action<TokenBucket>? OnTokenBucketCreated { get; init; }
+    internal Action<TokenBucket>? OnTokenBucketCreated
+    {
+        get => _onTokenBucketCreated;
+        init
+        {
+            _onTokenBucketCreated = value;
+            _specifiedFields |= SpecifiedProperty.OnTokenBucketCreated;
+        }
+    }
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="ParallelOptionsRivulet"/> class with default values.
@@ -251,9 +480,6 @@ public sealed class ParallelOptionsRivulet
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="ParallelOptionsRivulet"/> class by copying values from another instance.
-    /// </summary>
-    /// <summary>
-    /// Creates a new ParallelOptionsRivulet by copying configuration values from an existing instance.
     /// </summary>
     /// <param name="original">The original instance to copy from. If null, default values are used.</param>
     /// <remarks>
@@ -265,27 +491,157 @@ public sealed class ParallelOptionsRivulet
         if (original is null)
             return;
 
-        MaxDegreeOfParallelism = original.MaxDegreeOfParallelism;
-        PerItemTimeout = original.PerItemTimeout;
-        ErrorMode = original.ErrorMode;
-        OnErrorAsync = original.OnErrorAsync;
-        OnStartItemAsync = original.OnStartItemAsync;
-        OnCompleteItemAsync = original.OnCompleteItemAsync;
-        OnRetryAsync = original.OnRetryAsync;
-        OnThrottleAsync = original.OnThrottleAsync;
-        OnDrainAsync = original.OnDrainAsync;
-        IsTransient = original.IsTransient;
-        MaxRetries = original.MaxRetries;
-        BaseDelay = original.BaseDelay;
-        BackoffStrategy = original.BackoffStrategy;
-        OnFallback = original.OnFallback;
-        ChannelCapacity = original.ChannelCapacity;
-        OrderedOutput = original.OrderedOutput;
-        Progress = original.Progress is not null ? new ProgressOptions(original.Progress) : null;
-        Metrics = original.Metrics is not null ? new MetricsOptions(original.Metrics) : null;
-        RateLimit = original.RateLimit is not null ? new RateLimitOptions(original.RateLimit) : null;
-        CircuitBreaker = original.CircuitBreaker is not null ? new CircuitBreakerOptions(original.CircuitBreaker) : null;
-        AdaptiveConcurrency = original.AdaptiveConcurrency is not null ? new AdaptiveConcurrencyOptions(original.AdaptiveConcurrency) : null;
-        OnTokenBucketCreated = original.OnTokenBucketCreated;
+        _maxDegreeOfParallelism = original._maxDegreeOfParallelism;
+        _perItemTimeout = original._perItemTimeout;
+        _errorMode = original._errorMode;
+        _onErrorAsync = original._onErrorAsync;
+        _onStartItemAsync = original._onStartItemAsync;
+        _onCompleteItemAsync = original._onCompleteItemAsync;
+        _onRetryAsync = original._onRetryAsync;
+        _onThrottleAsync = original._onThrottleAsync;
+        _onDrainAsync = original._onDrainAsync;
+        _isTransient = original._isTransient;
+        _maxRetries = original._maxRetries;
+        _baseDelay = original._baseDelay;
+        _backoffStrategy = original._backoffStrategy;
+        _onFallback = original._onFallback;
+        _channelCapacity = original._channelCapacity;
+        _orderedOutput = original._orderedOutput;
+        _progress = original._progress is not null ? new ProgressOptions(original._progress) : null;
+        _metrics = original._metrics is not null ? new MetricsOptions(original._metrics) : null;
+        _rateLimit = original._rateLimit is not null ? new RateLimitOptions(original._rateLimit) : null;
+        _circuitBreaker = original._circuitBreaker is not null
+            ? new CircuitBreakerOptions(original._circuitBreaker)
+            : null;
+        _adaptiveConcurrency = original._adaptiveConcurrency is not null
+            ? new AdaptiveConcurrencyOptions(original._adaptiveConcurrency)
+            : null;
+        _onTokenBucketCreated = original._onTokenBucketCreated;
+        _specifiedFields = original._specifiedFields;
+    }
+
+    /// <summary>
+    ///     Creates a copy of these defaults with values explicitly set on <paramref name="overrides"/> applied.
+    ///     Properties not explicitly set on <paramref name="overrides"/> are inherited from this instance.
+    /// </summary>
+    internal ParallelOptionsRivulet MergeWith(ParallelOptionsRivulet overrides)
+    {
+        var merged = new ParallelOptionsRivulet(this);
+        var specified = overrides._specifiedFields;
+
+        if ((specified & SpecifiedProperty.MaxDegreeOfParallelism) != 0)
+            merged._maxDegreeOfParallelism = overrides._maxDegreeOfParallelism;
+
+        if ((specified & SpecifiedProperty.PerItemTimeout) != 0)
+            merged._perItemTimeout = overrides._perItemTimeout;
+
+        if ((specified & SpecifiedProperty.ErrorMode) != 0)
+            merged._errorMode = overrides._errorMode;
+
+        if ((specified & SpecifiedProperty.OnErrorAsync) != 0)
+            merged._onErrorAsync = overrides._onErrorAsync;
+
+        if ((specified & SpecifiedProperty.OnStartItemAsync) != 0)
+            merged._onStartItemAsync = overrides._onStartItemAsync;
+
+        if ((specified & SpecifiedProperty.OnCompleteItemAsync) != 0)
+            merged._onCompleteItemAsync = overrides._onCompleteItemAsync;
+
+        if ((specified & SpecifiedProperty.OnRetryAsync) != 0)
+            merged._onRetryAsync = overrides._onRetryAsync;
+
+        if ((specified & SpecifiedProperty.OnThrottleAsync) != 0)
+            merged._onThrottleAsync = overrides._onThrottleAsync;
+
+        if ((specified & SpecifiedProperty.OnDrainAsync) != 0)
+            merged._onDrainAsync = overrides._onDrainAsync;
+
+        if ((specified & SpecifiedProperty.IsTransient) != 0)
+            merged._isTransient = overrides._isTransient;
+
+        if ((specified & SpecifiedProperty.MaxRetries) != 0)
+            merged._maxRetries = overrides._maxRetries;
+
+        if ((specified & SpecifiedProperty.BaseDelay) != 0)
+            merged._baseDelay = overrides._baseDelay;
+
+        if ((specified & SpecifiedProperty.BackoffStrategy) != 0)
+            merged._backoffStrategy = overrides._backoffStrategy;
+
+        if ((specified & SpecifiedProperty.OnFallback) != 0)
+            merged._onFallback = overrides._onFallback;
+
+        if ((specified & SpecifiedProperty.ChannelCapacity) != 0)
+            merged._channelCapacity = overrides._channelCapacity;
+
+        if ((specified & SpecifiedProperty.OrderedOutput) != 0)
+            merged._orderedOutput = overrides._orderedOutput;
+
+        if ((specified & SpecifiedProperty.Progress) != 0)
+            merged._progress = overrides._progress is not null ? new ProgressOptions(overrides._progress) : null;
+
+        if ((specified & SpecifiedProperty.Metrics) != 0)
+            merged._metrics = overrides._metrics is not null ? new MetricsOptions(overrides._metrics) : null;
+
+        if ((specified & SpecifiedProperty.RateLimit) != 0)
+            merged._rateLimit = overrides._rateLimit is not null ? new RateLimitOptions(overrides._rateLimit) : null;
+
+        if ((specified & SpecifiedProperty.CircuitBreaker) != 0)
+            merged._circuitBreaker = overrides._circuitBreaker is not null
+                ? new CircuitBreakerOptions(overrides._circuitBreaker)
+                : null;
+
+        if ((specified & SpecifiedProperty.AdaptiveConcurrency) != 0)
+            merged._adaptiveConcurrency = overrides._adaptiveConcurrency is not null
+                ? new AdaptiveConcurrencyOptions(overrides._adaptiveConcurrency)
+                : null;
+
+        if ((specified & SpecifiedProperty.OnTokenBucketCreated) != 0)
+            merged._onTokenBucketCreated = overrides._onTokenBucketCreated;
+
+        merged._specifiedFields = SpecifiedProperty.All;
+        return merged;
+    }
+
+    /// <summary>
+    ///     Sets a configuration value obtained by the hosting configuration binder and records it as explicitly specified.
+    /// </summary>
+    internal void SetConfiguredValue(string propertyName, object? value)
+    {
+        switch (propertyName)
+        {
+            case nameof(MaxDegreeOfParallelism) when value is int maxDegreeOfParallelism:
+                _maxDegreeOfParallelism = maxDegreeOfParallelism;
+                _specifiedFields |= SpecifiedProperty.MaxDegreeOfParallelism;
+                break;
+            case nameof(ChannelCapacity) when value is int channelCapacity:
+                _channelCapacity = channelCapacity;
+                _specifiedFields |= SpecifiedProperty.ChannelCapacity;
+                break;
+            case nameof(MaxRetries) when value is int maxRetries:
+                _maxRetries = maxRetries;
+                _specifiedFields |= SpecifiedProperty.MaxRetries;
+                break;
+            case nameof(OrderedOutput) when value is bool orderedOutput:
+                _orderedOutput = orderedOutput;
+                _specifiedFields |= SpecifiedProperty.OrderedOutput;
+                break;
+            case nameof(PerItemTimeout) when value is TimeSpan perItemTimeout:
+                _perItemTimeout = perItemTimeout;
+                _specifiedFields |= SpecifiedProperty.PerItemTimeout;
+                break;
+            case nameof(BaseDelay) when value is TimeSpan baseDelay:
+                _baseDelay = baseDelay;
+                _specifiedFields |= SpecifiedProperty.BaseDelay;
+                break;
+            case nameof(ErrorMode) when value is ErrorMode errorMode:
+                _errorMode = errorMode;
+                _specifiedFields |= SpecifiedProperty.ErrorMode;
+                break;
+            case nameof(BackoffStrategy) when value is BackoffStrategy backoffStrategy:
+                _backoffStrategy = backoffStrategy;
+                _specifiedFields |= SpecifiedProperty.BackoffStrategy;
+                break;
+        }
     }
 }

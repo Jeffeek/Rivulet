@@ -279,8 +279,8 @@ public sealed class RateLimitingTests
         sw.Stop();
 
         results.Count.ShouldBe(15);
-        // Should take at least 0.1 seconds for the rate-limited portion (with tolerance for timing)
-        sw.Elapsed.ShouldBeGreaterThan(TimeSpan.FromMilliseconds(100));
+        // 15 items x 2 attempts = 30 operations; 20 burst, remaining 10 tokens at 50/sec = ~200ms minimum
+        sw.Elapsed.ShouldBeGreaterThan(TimeSpan.FromMilliseconds(180));
         sw.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(2));
     }
 

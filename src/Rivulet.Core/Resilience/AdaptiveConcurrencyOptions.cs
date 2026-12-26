@@ -35,8 +35,8 @@ public sealed class AdaptiveConcurrencyOptions
     public TimeSpan SampleInterval { get; init; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
-    ///     Target latency percentile (p50, p95, p99) for measuring performance.
-    ///     When average latency exceeds this target, concurrency is decreased.
+    ///     Target median (p50) latency for measuring performance.
+    ///     When the median latency of completed operations exceeds this target, concurrency is decreased.
     ///     If null, latency-based adjustments are disabled.
     ///     Default: null (disabled)
     /// </summary>

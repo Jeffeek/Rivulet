@@ -192,6 +192,15 @@ public sealed class PipelineBuilderTests
     }
 
     [Fact]
+    public void WithRetries_DefaultsToExponentialJitter()
+    {
+        var builder = PipelineBuilder.Create<int>()
+            .WithRetries(3, TimeSpan.FromMilliseconds(100));
+
+        builder.Options.DefaultStageOptions.BackoffStrategy.ShouldBe(BackoffStrategy.ExponentialJitter);
+    }
+
+    [Fact]
     public void WithCircuitBreaker_ConfiguresCircuitBreaker()
     {
         var pipeline = PipelineBuilder.Create<int>()

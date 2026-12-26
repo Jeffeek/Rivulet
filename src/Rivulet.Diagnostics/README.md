@@ -242,7 +242,7 @@ app.MapGet("/metrics", () => exporter.Export());
 
 ## Performance
 
-- **Zero-cost when not listening**: EventCounters have zero overhead when no listeners are attached
+- **Low overhead when not listening**: EventCounters use lock-free atomic counters
 - **Minimal allocation**: Uses polling counters to avoid allocations
 - **Thread-safe**: All listeners are thread-safe and can be used concurrently
 
