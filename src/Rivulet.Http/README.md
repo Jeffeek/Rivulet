@@ -4,6 +4,10 @@
 **Parallel HTTP operations with automatic retries, resilient downloads, and HttpClientFactory integration.**
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/4311f336-d821-4778-9c4b-1ce35a44777c
+
 Built on top of Rivulet.Core, this package provides HTTP-aware parallel operators that automatically handle transient failures, respect rate limits, and support resumable downloads.
 
 ## Installation

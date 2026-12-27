@@ -217,6 +217,14 @@ def convert_github_to_mkdocs(content: str, source_path: Path) -> str:
     # Must be done first so that comment blocks don't interfere with list parsing.
     content = _strip_comment_markers(content)
 
+    # GitHub renders a bare attachment URL as a video player; MkDocs needs a <video> tag
+    content = re.sub(
+        r'^(https://github\.com/user-attachments/assets/[\w-]+)[ \t]*$',
+        r'<video src="\1" controls width="100%"></video>',
+        content,
+        flags=re.MULTILINE
+    )
+
     # Process <div align="center"> blocks
     def process_center_div(match):
         div_content = match.group(1).strip()

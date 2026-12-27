@@ -4,6 +4,10 @@
 SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integration for fast bulk inserts.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/f2dae6c8-ef47-4ac6-b621-c39f848cdde2
+
 <!-- KEY_FEATURES_START -->
 ## Features
 

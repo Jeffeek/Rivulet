@@ -4,6 +4,10 @@
 Integration between Rivulet parallel processing and [Polly](https://github.com/App-vNext/Polly) resilience policies.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/c71e1097-7d98-46d9-8f8f-c6c0dd9469ce
+
 <!-- KEY_FEATURES_START -->
 ## Features
 

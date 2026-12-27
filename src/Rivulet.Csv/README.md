@@ -4,6 +4,10 @@
 **Parallel CSV parsing and writing with CsvHelper integration, bounded concurrency, and batching support for high-throughput data processing.**
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/3aeb1bfe-fa8e-47ad-bfe9-eee7ad9ac012
+
 Built on top of Rivulet.Core, Rivulet.IO and CsvHelper, this package provides CSV-aware parallel operators that enable safe and efficient parallel processing of multiple CSV files with automatic error handling, progress tracking, and configurable CSV operations.
 
 ## Installation

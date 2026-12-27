@@ -4,6 +4,10 @@
 **Parallel file and directory operations with bounded concurrency, resilience, and streaming support for efficient I/O processing.**
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/d27c139c-93ff-4fdf-a3f1-de18ca28253b
+
 Built on top of Rivulet.Core, this package provides file system-aware parallel operators that enable safe and efficient parallel processing of files and directories with automatic error handling, progress tracking, and configurable file operations.
 
 ## Installation

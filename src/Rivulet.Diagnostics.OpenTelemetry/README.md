@@ -4,6 +4,10 @@
 OpenTelemetry integration for Rivulet.Core providing distributed tracing, metrics export, and comprehensive observability.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/336b5b07-142a-46a0-9edd-417e230ebcc6
+
 ## Installation
 
 ```bash

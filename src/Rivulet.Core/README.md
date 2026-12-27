@@ -4,6 +4,10 @@
 **Safe, async-first parallel operators with bounded concurrency, retries, and backpressure for I/O-heavy workloads.**
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/36eb5506-7e15-44b4-9735-af8cd31571ef
+
 Transform collections in parallel while maintaining control over concurrency, errors, and resource usage.
 
 ## Installation

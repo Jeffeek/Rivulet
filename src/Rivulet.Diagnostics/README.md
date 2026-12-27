@@ -4,6 +4,10 @@
 Enterprise observability for Rivulet.Core with EventListener wrappers, metric aggregators, and health check integration.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/dd72524c-83b8-4a76-9a11-2a5a4646c9e0
+
 <!-- KEY_FEATURES_START -->
 ## Features
 
