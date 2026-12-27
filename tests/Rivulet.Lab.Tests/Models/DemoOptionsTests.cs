@@ -155,13 +155,8 @@ public sealed class DemoOptionsTests
         var o = new ProviderRunOptions(5000,
             4,
             ErrorMode.FailFast,
-            "Csv",
             "File",
             "t",
-            ",",
-            "\"",
-            true,
-            "s",
             10);
 
         InRange(o.TimeoutSeconds, DemoLimits.CommandTimeoutMinSeconds, DemoLimits.CommandTimeoutMaxSeconds);

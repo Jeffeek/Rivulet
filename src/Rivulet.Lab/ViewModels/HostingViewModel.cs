@@ -38,9 +38,9 @@ public sealed partial class HostingViewModel : DemoViewModelBase
     [ObservableProperty]
     private bool _reloadOnChange = HostingRunOptions.Default.ReloadOnChange;
 
-    public const int ShutdownTimeoutSeconds = DemoSpec.HostingShutdownTimeoutSeconds;
-    public const double ErrorRateThresholdPercent = DemoSpec.HostingErrorRateThresholdPercent;
-    public const int UnhealthyFailureThreshold = DemoSpec.HostingUnhealthyFailureThreshold;
+    private const int ShutdownTimeoutSeconds = DemoSpec.HostingShutdownTimeoutSeconds;
+    private const double ErrorRateThresholdPercent = DemoSpec.HostingErrorRateThresholdPercent;
+    private const int UnhealthyFailureThreshold = DemoSpec.HostingUnhealthyFailureThreshold;
 
     public override string PackageKey => "Hosting";
     public override string PackageLabel => "Rivulet.Hosting";

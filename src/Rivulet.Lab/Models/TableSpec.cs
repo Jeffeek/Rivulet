@@ -4,7 +4,7 @@ namespace Rivulet.Lab.Models;
 internal static class TableSpec
 {
     public const string DefaultTableInput = "users (id, name, email)";
-    public const string DefaultTableName = "users";
+    private const string DefaultTableName = "users";
     public static readonly IReadOnlyList<string> DefaultColumns = ["id", "name", "email"];
 
     public static (string Name, List<string> Columns) Parse(string? table)

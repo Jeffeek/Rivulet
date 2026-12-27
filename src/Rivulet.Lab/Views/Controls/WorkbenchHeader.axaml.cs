@@ -6,7 +6,7 @@ using Rivulet.Lab.ViewModels;
 
 namespace Rivulet.Lab.Views.Controls;
 
-public partial class WorkbenchHeader : UserControl
+public sealed partial class WorkbenchHeader : UserControl
 {
     private DemoViewModelBase? _vm;
 

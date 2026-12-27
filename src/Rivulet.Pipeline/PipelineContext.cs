@@ -45,7 +45,7 @@ public sealed class PipelineContext : IAsyncDisposable
         OnStageQueueDepthChanged = options.OnStageQueueDepthChanged;
     }
 
-    internal Action<string, int>? OnStageQueueDepthChanged { get; }
+    private Action<string, int>? OnStageQueueDepthChanged { get; }
 
     internal void ReportStageQueueDepth(string stageName, int depth) =>
         OnStageQueueDepthChanged?.Invoke(stageName, depth);

@@ -6,16 +6,10 @@ using Rivulet.Lab.Models;
 
 namespace Rivulet.Lab.ViewModels;
 
-public sealed class OverviewRow
+public sealed class OverviewRow(PackageInfo info, Action<string> navigate)
 {
-    public OverviewRow(PackageInfo info, Action<string> navigate)
-    {
-        Info = info;
-        Command = new RelayCommand(() => navigate(info.Key));
-    }
-
-    public PackageInfo Info { get; }
-    public ICommand Command { get; }
+    public PackageInfo Info { get; } = info;
+    public ICommand Command { get; } = new RelayCommand(() => navigate(info.Key));
 }
 
 public sealed class OverviewGroup(string title, string countText, IEnumerable<OverviewRow> rows)
@@ -25,26 +19,16 @@ public sealed class OverviewGroup(string title, string countText, IEnumerable<Ov
     public IReadOnlyList<OverviewRow> Rows { get; } = rows.ToList();
 }
 
-public sealed class OverviewViewModel
+public sealed class OverviewViewModel(Action<string> navigate)
 {
     private static readonly ParallelOptionsRivulet Defaults = new();
 
-    public OverviewViewModel(Action<string> navigate)
-    {
-        OpenCoreCommand = new RelayCommand(() => navigate("Core"));
-        DataIo = CreateGroup("Data & I/O", navigate);
-        Databases = CreateGroup("Databases", navigate);
-        Composition = CreateGroup("Composition", navigate);
-        Observability = CreateGroup("Observability", navigate);
-        Runtime = CreateGroup("Runtime", navigate);
-    }
-
-    public ICommand OpenCoreCommand { get; }
-    public OverviewGroup DataIo { get; }
-    public OverviewGroup Databases { get; }
-    public OverviewGroup Composition { get; }
-    public OverviewGroup Observability { get; }
-    public OverviewGroup Runtime { get; }
+    public ICommand OpenCoreCommand { get; } = new RelayCommand(() => navigate("Core"));
+    public OverviewGroup DataIo { get; } = CreateGroup("Data & I/O", navigate);
+    public OverviewGroup Databases { get; } = CreateGroup("Databases", navigate);
+    public OverviewGroup Composition { get; } = CreateGroup("Composition", navigate);
+    public OverviewGroup Observability { get; } = CreateGroup("Observability", navigate);
+    public OverviewGroup Runtime { get; } = CreateGroup("Runtime", navigate);
 
     public static PackageInfo Core => PackageCatalog.Core;
 

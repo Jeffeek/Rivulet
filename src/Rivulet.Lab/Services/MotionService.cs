@@ -16,10 +16,10 @@ public static class MotionService
     public const int StandardMs = 180;
     public const int PageEnterMs = 160;
     public const int GrowMs = 160;
-    public const int FlashMs = 160;
-    public const int FlashThrottleMs = 70;
+    private const int FlashMs = 160;
+    private const int FlashThrottleMs = 70;
     public const int ShakeMs = 200;
-    public const int PulseMs = 320;
+    private const int PulseMs = 320;
     public const int HeaderPulseMs = 140;
     public const int FlowPulseMs = 40;
     public const int SparklineFrameMs = 16;

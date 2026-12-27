@@ -19,7 +19,7 @@ public sealed class CoreWorker(
     public string Name { get; set; } = name;
     public string Item { get; set; } = item;
     public string State { get; set; } = state;
-    public string Kind { get; } = kind;
+    private string Kind { get; } = kind;
     public bool IsRunning => Kind == "run";
     public bool IsWarnState => Kind == "warn";
     public bool IsIdle => Kind == "idle";

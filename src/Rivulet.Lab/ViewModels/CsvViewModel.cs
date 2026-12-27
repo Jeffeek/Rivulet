@@ -23,7 +23,7 @@ public sealed partial class CsvSourceRow(string name, int total) : FileStateRow(
     [ObservableProperty]
     private bool _hasError;
 
-    public int Total { get; } = total;
+    private int Total { get; } = total;
     public string RowsText => string.Format(CultureInfo.InvariantCulture, "{0:N0} / {1:N0} rows", Processed, Total);
     public double Percent => Total > 0 ? Processed * 100.0 / Total : 0;
     public string PercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", Percent);

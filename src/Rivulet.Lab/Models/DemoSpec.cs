@@ -77,8 +77,6 @@ internal static class DemoSpec
     public const string DefaultMetricsJsonPath = "metrics.json";
     public const int DiagnosticsPollIntervalMs = 1000;
     public const int DiagnosticsWorkDelayMs = 2;
-    public const int DiagnosticsMaxItems = 10_000;
-    public const int DiagnosticsMaxConcurrency = 64;
 
     // OpenTelemetry
     public const int OtelItems = 120;

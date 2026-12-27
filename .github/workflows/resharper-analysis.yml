@@ -41,7 +41,7 @@ jobs:
       uses: muno92/resharper_inspectcode@968d8b443a864dda520eb4edd54b98fda7293555 # 1.17.11
       with:
         solutionPath: ./Rivulet.slnx
-        version: 2025.3.3
+        version: 2026.3.2
         failOnIssue: '1'
         noBuild: false
         solutionWideAnalysis: true

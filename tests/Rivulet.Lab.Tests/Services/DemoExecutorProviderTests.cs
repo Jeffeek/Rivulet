@@ -10,13 +10,8 @@ public sealed class DemoExecutorProviderTests
         new(100,
             4,
             ErrorMode.CollectAndContinue,
-            "CSV",
             "List",
             "dbo.users (id, name, email)",
-            ",",
-            "\"",
-            true,
-            "memory",
             1000);
 
     private static Task Run(

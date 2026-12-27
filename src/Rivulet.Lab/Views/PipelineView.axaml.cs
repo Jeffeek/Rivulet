@@ -7,7 +7,7 @@ using Rivulet.Lab.ViewModels;
 
 namespace Rivulet.Lab.Views;
 
-public partial class PipelineView : UserControl
+public sealed partial class PipelineView : UserControl
 {
     private const double StageCardWidth = 172;
     private const double StageArrowWidth = 34;

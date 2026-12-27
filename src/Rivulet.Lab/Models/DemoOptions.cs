@@ -90,7 +90,7 @@ internal static class PipelinePresets
         64
     );
 
-    public static readonly PipelineRunOptions BatchIngest = new(
+    private static readonly PipelineRunOptions BatchIngest = new(
         "BatchIngest",
         [
             new("FetchUrls", "SelectParallel", 8),
@@ -332,7 +332,7 @@ internal static class TestingScenarios
         5
     );
 
-    public static readonly TestingScenarioPreset ChaosFailureStorm = new(
+    private static readonly TestingScenarioPreset ChaosFailureStorm = new(
         "Chaos failure storm",
         100,
         8,
@@ -343,7 +343,7 @@ internal static class TestingScenarios
         8
     );
 
-    public static readonly TestingScenarioPreset BoundedChannelBackpressure = new(
+    private static readonly TestingScenarioPreset BoundedChannelBackpressure = new(
         "Bounded channel backpressure",
         100,
         8,
@@ -365,13 +365,8 @@ public sealed record ProviderRunOptions(
     int BatchSize,
     int Concurrency,
     ErrorMode ErrorMode,
-    string Format,
     string SourceType,
     string Table,
-    string Delimiter,
-    string Quote,
-    bool Header,
-    string Source,
     int TotalRows,
     int TimeoutSeconds = 30,
     bool KeepIdentity = false,

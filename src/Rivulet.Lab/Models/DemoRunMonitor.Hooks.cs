@@ -56,7 +56,7 @@ public sealed partial class DemoRunMonitor
 
             _completed++;
             _latenciesMs.Add(durationMs);
-            _completions.Add(new DemoCompletionSnapshot(index, durationMs, false, attempts, DateTime.Now));
+            _completions.Add(new DemoCompletionSnapshot(index, durationMs, false, attempts));
             AddEventLocked(
                 "OnCompleteItemAsync",
                 index,
@@ -102,7 +102,7 @@ public sealed partial class DemoRunMonitor
             }
 
             _errorsCount++;
-            _completions.Add(new DemoCompletionSnapshot(index, durationMs, true, attempts, DateTime.Now));
+            _completions.Add(new DemoCompletionSnapshot(index, durationMs, true, attempts));
             // ReSharper disable BadListLineBreaks
             _errors.Add(new DemoErrorSnapshot(index, attempts, exception.GetType().Name, exception.Message, isTransient, false, DateTime.Now));
             // ReSharper restore BadListLineBreaks

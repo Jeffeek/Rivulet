@@ -27,7 +27,7 @@ internal sealed class NavTemplateSelector : IDataTemplate
         (param is NavHeaderViewModel ? HeaderTemplate : ItemTemplate)?.Build(param);
 }
 
-public partial class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     private readonly ShellViewModel _vm = new();
     private readonly ObservableCollection<NavItemViewModel> _jumpResults = [];

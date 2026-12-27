@@ -385,3 +385,4 @@ docs/readthedocs/assets/
 
 # JetBrains Resharper
 /linter-reports
+/resharper-report.xml

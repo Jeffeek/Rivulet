@@ -2,7 +2,7 @@ using Avalonia.Controls;
 
 namespace Rivulet.Lab.Views;
 
-public partial class SqlServerView : UserControl
+public sealed partial class SqlServerView : UserControl
 {
     public SqlServerView() => InitializeComponent();
 }

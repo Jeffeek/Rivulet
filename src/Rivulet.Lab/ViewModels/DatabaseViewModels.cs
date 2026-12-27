@@ -440,7 +440,7 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
     public override string ScreenTitle => "High-speed parallel SqlBulkCopy";
     public override string ScreenSubtitle => "Simulated partitioned SqlBulkCopy streams with explicit column mappings, KeepIdentity, and CheckConstraints.";
 
-    public static int TotalRows => DemoSpec.SqlServerTotalRows;
+    private static int TotalRows => DemoSpec.SqlServerTotalRows;
     public string RowsText => string.Format(CultureInfo.InvariantCulture, "{0:N0} / {1:N0}", RowsLoaded, TotalRows);
     public static string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
     public string PercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", RowsLoaded * 100.0 / TotalRows);
@@ -450,7 +450,7 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
     public bool IsIDataReader => SourceType == "IDataReader";
     public string EmptyStateText => $"No bulk-copy errors across {Batches} batches ({CommittedRows} rows committed).";
     public string BulkOptionsText => $"TABLOCK · {(KeepIdentity ? "KeepIdentity" : "no KeepIdentity")} ·\n{(CheckConstraints ? "CheckConstraints" : "no CheckConstraints")} · timeout {Timeout} s";
-    public int Batches => Monitor is null ? 0 : Monitor.Completed + Monitor.ErrorCount;
+    private int Batches => Monitor is null ? 0 : Monitor.Completed + Monitor.ErrorCount;
     public string BatchesText => Batches.ToString(CultureInfo.InvariantCulture);
     public int ActiveStreams => Monitor?.Active ?? 0;
     public int TotalBatches => (int)Math.Ceiling(TotalRows / (double)Math.Max(1, BatchSize));
@@ -672,13 +672,8 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
                     BatchSize,
                     Concurrency,
                     ErrorMode,
-                    "Binary",
                     SourceType,
                     "dbo.Users",
-                    ",",
-                    "\"",
-                    true,
-                    "Source",
                     TotalRows,
                     Timeout,
                     KeepIdentity,
@@ -718,7 +713,7 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
     public override string ScreenTitle => "Parallel Npgsql binary COPY streams";
     public override string ScreenSubtitle => "Simulated high-throughput NpgsqlBeginBinaryImport workers streaming typed rows into PostgreSQL tables.";
 
-    public static int TotalRows => DemoSpec.PostgreSqlTotalRows;
+    private static int TotalRows => DemoSpec.PostgreSqlTotalRows;
     public static string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
     public bool IsBinary => Format == "Binary";
     public bool IsCsv => Format == "CSV";
@@ -749,7 +744,7 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
 
     public string TargetTable => ParseTable().Name;
     public bool HasNoErrors => Errors == 0;
-    public int Batches => Monitor is null ? 0 : Monitor.Completed + Monitor.ErrorCount;
+    private int Batches => Monitor is null ? 0 : Monitor.Completed + Monitor.ErrorCount;
     public string BatchesText => Batches.ToString(CultureInfo.InvariantCulture);
     public int TotalBatches => (int)Math.Ceiling(TotalRows / (double)Math.Max(1, BatchSize));
     public int ActiveImporters => Monitor?.Active ?? 0;
@@ -987,13 +982,8 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
                     BatchSize,
                     Concurrency,
                     ErrorMode.CollectAndContinue,
-                    Format,
                     "Source",
                     TargetTable,
-                    Delimiter,
-                    Quote,
-                    Header,
-                    "Rows",
                     TotalRows),
                 monitor),
             ct);
@@ -1326,13 +1316,8 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
                     BatchSize,
                     Concurrency,
                     ErrorMode.CollectAndContinue,
-                    "CSV",
                     "Source",
                     TargetTable,
-                    FieldTerminator,
-                    "\"",
-                    false,
-                    Source,
                     TotalRows,
                     LineTerminator: LineTerminator),
                 monitor),

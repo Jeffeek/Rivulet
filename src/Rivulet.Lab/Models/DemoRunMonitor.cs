@@ -16,7 +16,7 @@ public sealed record DemoErrorSnapshot(
     DateTime Timestamp
 );
 
-public sealed record DemoCompletionSnapshot(int Index, double DurationMs, bool Failed, int Attempts, DateTime Timestamp);
+public sealed record DemoCompletionSnapshot(int Index, double DurationMs, bool Failed, int Attempts);
 
 public sealed record DemoActiveItemSnapshot(int Index, int Attempts, bool Retrying, double ElapsedMs);
 
