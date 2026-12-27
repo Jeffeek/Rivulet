@@ -20,7 +20,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="Svg.Skia" />
     <PackageReference Include="SkiaSharp" />
-    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
     <PackageReference Include="WireMock.Net.Minimal" />
   </ItemGroup>
 
