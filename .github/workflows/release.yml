@@ -52,9 +52,14 @@ jobs:
         VERSION="${GITHUB_REF#refs/tags/v}"
         echo "Tag version: $VERSION"
 
-        # Check all .csproj files
+        # Check all packable .csproj files
         find src -name "Rivulet.*.csproj" -type f | while read -r file; do
-          CSPROJ_VERSION=$(grep -oP '<Version>\K[0-9.]+(-[a-zA-Z0-9.]+)?' "$file")
+          if grep -q '<IsPackable>false</IsPackable>' "$file"; then
+            echo "- $(basename $file): skipped (not packable)"
+            continue
+          fi
+          # "|| true": without it, a missing <Version> aborts the step before the error is printed
+          CSPROJ_VERSION=$(grep -oP '<Version>\K[0-9.]+(-[a-zA-Z0-9.]+)?' "$file" || true)
           if [ "$CSPROJ_VERSION" != "$VERSION" ]; then
             echo "Error: $(basename $file) version $CSPROJ_VERSION != tag $VERSION"
             echo "Run release.sh or release.ps1 to synchronize versions before tagging"
