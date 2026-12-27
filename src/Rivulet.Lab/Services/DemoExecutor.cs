@@ -22,7 +22,6 @@ using Rivulet.Csv;
 using Rivulet.Diagnostics;
 using Rivulet.Diagnostics.OpenTelemetry;
 using Rivulet.Hosting;
-using Rivulet.Hosting.HealthChecks;
 using Rivulet.Http;
 using Rivulet.IO;
 using Rivulet.Lab.Models;
@@ -49,8 +48,10 @@ internal sealed partial class LabCsvOrder
     // Indexes let the reader map columns when the files have no header.
     [CsvColumn(Index = 0)]
     public int Id { get; set; }
+
     [CsvColumn(Index = 1)]
     public string Name { get; set; } = string.Empty;
+
     [CsvColumn(Index = 2)]
     public decimal Amount { get; set; }
 }
@@ -60,10 +61,13 @@ internal sealed partial class LabCsvEnriched
 {
     [CsvColumn(Index = 0)]
     public int Id { get; set; }
+
     [CsvColumn(Index = 1)]
     public string Name { get; set; } = string.Empty;
+
     [CsvColumn(Index = 2)]
     public decimal Amount { get; set; }
+
     // The source files have no segment; multi-type parsing reads them as this type too.
     [CsvColumn(Index = 3, Optional = true)]
     public string Segment { get; set; } = string.Empty;
@@ -72,11 +76,11 @@ internal sealed partial class LabCsvEnriched
 /// <summary>
 ///     Runs a small built-in workload through the real Rivulet API for each demo screen.
 /// </summary>
-public static class DemoExecutor
+internal static class DemoExecutor
 {
-    public const int HttpRequestTimeoutMs = 2000;
+    internal const int HttpRequestTimeoutMs = 2000;
 
-    public static async Task RunAsync(
+    internal static async Task RunAsync(
         string key,
         CancellationToken cancellationToken,
         CoreRunOptions? coreOptions = null,
@@ -120,7 +124,6 @@ public static class DemoExecutor
     internal static async Task RunCoreAsync(CancellationToken ct, CoreRunOptions o, DemoRunMonitor? monitor = null)
     {
         monitor ??= new DemoRunMonitor();
-        bool IsTransient(Exception ex) => ex is HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable } or IOException;
         var options = new ParallelOptionsRivulet
         {
             MaxDegreeOfParallelism = DemoLimits.Clamp(o.MaxDegreeOfParallelism, DemoLimits.MinConcurrency, DemoLimits.CoreMaxConcurrency),
@@ -259,6 +262,8 @@ public static class DemoExecutor
 
         return;
 
+        static bool IsTransient(Exception ex) => ex is HttpRequestException { StatusCode: HttpStatusCode.ServiceUnavailable } or IOException;
+
         async ValueTask<int> Work(int i, CancellationToken token)
         {
             await Task.Delay(DemoSpec.CoreWorkDelayMs, token).ConfigureAwait(false);
@@ -341,9 +346,9 @@ public static class DemoExecutor
                         monitor.StageItemCompleted(stageName, index);
                         return ValueTask.CompletedTask;
                     },
-                    OnRetryAsync = (index, attempt, ex) =>
+                    OnRetryAsync = (index, attempt, _) =>
                     {
-                        monitor.StageItemRetried(stageName, index, attempt, ex);
+                        monitor.StageItemRetried(stageName, index, attempt);
                         return ValueTask.CompletedTask;
                     },
                     OnErrorAsync = (index, ex) =>
@@ -419,11 +424,8 @@ public static class DemoExecutor
                 var sb = new StringBuilder();
                 if (o.Header) sb.Append("Id,Name,Amount\n");
                 for (var r = 1; r <= DemoSpec.CsvRowsPerFile; r++)
-                {
                     // Quoted, because the decimal separator is a comma in some cultures.
                     sb.Append(culture, $"{(i * DemoSpec.CsvRowsPerFile) + r},Customer {i + 1}-{r},\"{r * 10.5m}\"\n");
-                }
-
 
                 if (i == DemoSpec.CsvFileCount - 1)
                 {
@@ -442,7 +444,7 @@ public static class DemoExecutor
                 OrderedOutput = o.Ordered,
                 // CollectAndContinue throws after the last file and drops the parsed records, which Parse and Write still
                 // need. OnErrorAsync records the same errors either way.
-                ErrorMode = o.ErrorMode == ErrorMode.CollectAndContinue && o.Mode is "Parse" or "Write" ? ErrorMode.BestEffort : o.ErrorMode,
+                ErrorMode = o is { ErrorMode: ErrorMode.CollectAndContinue, Mode: "Parse" or "Write" } ? ErrorMode.BestEffort : o.ErrorMode,
                 IsTransient = static ex => ex is IOException or TimeoutException,
                 OnStartItemAsync = index =>
                 {
@@ -488,9 +490,9 @@ public static class DemoExecutor
                     monitor.FileCompleted(path, result);
                     return ValueTask.CompletedTask;
                 },
-                OnFileErrorAsync = (path, ex) =>
+                OnFileErrorAsync = (path, _) =>
                 {
-                    monitor.FileFailed(path, ex);
+                    monitor.FileFailed(path);
                     return ValueTask.CompletedTask;
                 }
             };
@@ -561,14 +563,13 @@ public static class DemoExecutor
         DemoRunMonitor monitor,
         IEnumerable<LabCsvOrder> records,
         Func<int, LabCsvOrder, (int Id, string Name, decimal Amount, string Segment)> map,
-        CultureInfo culture,
+        IFormatProvider culture,
         string amountFormat
     )
     {
         var index = 0;
-        foreach (var record in records)
+        foreach (var record in records.TakeWhile(_ => index++ < 3))
         {
-            if (index++ >= 3) break;
             var (id, name, amount, segment) = map(index, record);
             monitor.AddCsvPreview($"#{id}", name, amount.ToString(amountFormat, culture), segment);
         }
@@ -730,15 +731,15 @@ public static class DemoExecutor
                             monitor.DownloadResumed(uri, offset);
                             return ValueTask.CompletedTask;
                         },
-                        OnCompleteAsync = (uri, destinationPath, bytes) =>
+                        OnCompleteAsync = (uri, _, bytes) =>
                         {
-                            monitor.DownloadCompleted(uri, destinationPath, bytes);
+                            monitor.DownloadCompleted(uri, bytes);
                             return ValueTask.CompletedTask;
                         }
                     },
                     ct).ConfigureAwait(false);
-                foreach (var (uri, filePath, bytesDownloaded) in results)
-                    monitor.DownloadCompleted(uri, filePath, bytesDownloaded);
+                foreach (var (uri, _, bytesDownloaded) in results)
+                    monitor.DownloadCompleted(uri, bytesDownloaded);
             }
             finally
             {
@@ -951,9 +952,9 @@ public static class DemoExecutor
                     monitor.FileCompleted(path, result);
                     return ValueTask.CompletedTask;
                 },
-                OnFileErrorAsync = (path, ex) =>
+                OnFileErrorAsync = (path, _) =>
                 {
-                    monitor.FileFailed(path, ex);
+                    monitor.FileFailed(path);
                     return ValueTask.CompletedTask;
                 },
                 ParallelOptions = new ParallelOptionsRivulet
@@ -1246,10 +1247,11 @@ public static class DemoExecutor
         var insertColumns = columns
             .Where((_, index) => !omitIdentity || index != idColumnIndex)
             .ToList();
-        var columnDefinitions = string.Join(", ", columns.Select((column, index) =>
-            index == idColumnIndex
-                ? $"{QuoteSqlIdentifier(column)} INTEGER PRIMARY KEY{(omitIdentity ? " AUTOINCREMENT" : "")}"
-                : $"{QuoteSqlIdentifier(column)} TEXT{(provider == "SqlServer" && o.CheckConstraints ? " NOT NULL" : "")}"));
+        var columnDefinitions = string.Join(", ",
+            columns.Select((column, index) =>
+                index == idColumnIndex
+                    ? $"{QuoteSqlIdentifier(column)} INTEGER PRIMARY KEY{(omitIdentity ? " AUTOINCREMENT" : "")}"
+                    : $"{QuoteSqlIdentifier(column)} TEXT{(provider == "SqlServer" && o.CheckConstraints ? " NOT NULL" : "")}"));
 
 #pragma warning disable CA2007
         await using (var setup = keeper.CreateCommand())
@@ -1270,12 +1272,15 @@ public static class DemoExecutor
                 if (batchRows <= 0)
                     return 0;
 
+                // ReSharper disable once AccessToDisposedClosure
                 await writeGate.WaitAsync(token).ConfigureAwait(false);
                 try
                 {
-                    using var connection = new SqliteConnection(connectionString);
+#pragma warning disable CA2007
+                    await using var connection = new SqliteConnection(connectionString);
                     await connection.OpenAsync(token).ConfigureAwait(false);
-                    using var transaction = connection.BeginTransaction();
+                    await using var transaction = connection.BeginTransaction();
+#pragma warning restore CA2007
 
                     var affected = 0;
                     for (var offset = 0; offset < batchRows; offset += DemoSpec.ProviderSqliteRowsPerStatement)
@@ -1298,7 +1303,9 @@ public static class DemoExecutor
                             sql.Append(')');
                         }
 
-                        using var command = connection.CreateCommand();
+#pragma warning disable CA2007
+                        await using var command = connection.CreateCommand();
+#pragma warning restore CA2007
                         command.Transaction = transaction;
                         command.CommandText = sql.ToString();
                         command.CommandTimeout = DemoLimits.Clamp(o.TimeoutSeconds, DemoLimits.CommandTimeoutMinSeconds, DemoLimits.CommandTimeoutMaxSeconds);
@@ -1311,6 +1318,7 @@ public static class DemoExecutor
                 }
                 finally
                 {
+                    // ReSharper disable once AccessToDisposedClosure
                     writeGate.Release();
                 }
             },
@@ -1355,10 +1363,9 @@ public static class DemoExecutor
         if (column.Contains("email", StringComparison.OrdinalIgnoreCase))
             return QuoteSqlString($"user{rowNumber.ToString(CultureInfo.InvariantCulture)}@example.com");
 
-        if (column.Contains("name", StringComparison.OrdinalIgnoreCase))
-            return QuoteSqlString($"User {rowNumber.ToString(CultureInfo.InvariantCulture)}");
-
-        return QuoteSqlString($"{column}-{rowNumber.ToString(CultureInfo.InvariantCulture)}");
+        return QuoteSqlString(column.Contains("name", StringComparison.OrdinalIgnoreCase)
+            ? $"User {rowNumber.ToString(CultureInfo.InvariantCulture)}"
+            : $"{column}-{rowNumber.ToString(CultureInfo.InvariantCulture)}");
     }
 
     private static string QuoteSqlString(string value) =>
@@ -1400,27 +1407,6 @@ public static class DemoExecutor
         var timeout = TimeSpan.FromSeconds(DemoLimits.Clamp(o.TimeoutSeconds, DemoLimits.PollyTimeoutMinSeconds, DemoLimits.PollyTimeoutMaxSeconds));
         var hedgeDelay = TimeSpan.FromMilliseconds(DemoLimits.Clamp(o.HedgingDelayMs, DemoLimits.PollyHedgingDelayMinMs, DemoLimits.PollyHedgingDelayMaxMs));
         var attempt = 0;
-
-        Func<int, CancellationToken, ValueTask<int>> Track(Func<int, CancellationToken, ValueTask<int>> inner) =>
-            async (item, token) =>
-            {
-                var startOffsetMs = monitor.Elapsed.TotalMilliseconds;
-                var attemptNumber = monitor.PollyAttemptStarted(item);
-                try
-                {
-                    var result = await inner(item, token).ConfigureAwait(false);
-                    monitor.PollyAttemptCompleted(item, attemptNumber, startOffsetMs, "Result",
-                        result.ToString(CultureInfo.InvariantCulture));
-                    return result;
-                }
-                catch (Exception ex)
-                {
-                    monitor.PollyAttemptCompleted(item, attemptNumber, startOffsetMs,
-                        ex is OperationCanceledException ? "Canceled" : "Exception",
-                        $"{ex.GetType().Name}: {ex.Message}");
-                    throw;
-                }
-            };
 
         switch (o.IntegrationMode)
         {
@@ -1510,6 +1496,24 @@ public static class DemoExecutor
 
         return;
 
+        Func<int, CancellationToken, ValueTask<int>> Track(Func<int, CancellationToken, ValueTask<int>> inner) =>
+            async (item, token) =>
+            {
+                var startOffsetMs = monitor.Elapsed.TotalMilliseconds;
+                var attemptNumber = monitor.PollyAttemptStarted(item);
+                try
+                {
+                    var result = await inner(item, token).ConfigureAwait(false);
+                    monitor.PollyAttemptCompleted(item, attemptNumber, startOffsetMs, "Result", result.ToString(CultureInfo.InvariantCulture));
+                    return result;
+                }
+                catch (Exception ex)
+                {
+                    monitor.PollyAttemptCompleted(item, attemptNumber, startOffsetMs, ex is OperationCanceledException ? "Canceled" : "Exception", $"{ex.GetType().Name}: {ex.Message}");
+                    throw;
+                }
+            };
+
         static async ValueTask<int> SlowFetch(int i, CancellationToken token)
         {
             await Task.Delay(i % 3 == 0 ? DemoSpec.PollySlowFetchLongMs : DemoSpec.PollySlowFetchShortMs, token).ConfigureAwait(false);
@@ -1540,9 +1544,12 @@ public static class DemoExecutor
         PrometheusExporter? exporter = null;
         if (o.Prometheus) builder.AddPrometheusExporter(out exporter);
         if (o.Aggregator)
+        {
             builder.AddMetricsAggregator(
                 TimeSpan.FromSeconds(DemoLimits.Clamp(o.AggregationWindowSeconds, DemoLimits.DiagnosticsAggregationWindowMinSeconds, DemoLimits.DiagnosticsAggregationWindowMaxSeconds)),
                 static _ => { });
+        }
+
         if (o.Prometheus && exporter is not null)
         {
             builder.AddHealthCheck(exporter,
@@ -1784,13 +1791,13 @@ public static class DemoExecutor
         try
         {
             await worker.StopAsync(CancellationToken.None)
-                .WaitAsync(TimeSpan.FromSeconds(DemoSpec.HostingDrainTimeoutSeconds))
+                .WaitAsync(TimeSpan.FromSeconds(DemoSpec.HostingDrainTimeoutSeconds), CancellationToken.None)
                 .ConfigureAwait(false);
-            await workerTask.WaitAsync(TimeSpan.FromSeconds(DemoSpec.HostingDrainTimeoutSeconds)).ConfigureAwait(false);
+            await workerTask.WaitAsync(TimeSpan.FromSeconds(DemoSpec.HostingDrainTimeoutSeconds), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException
-                                   || (ct.IsCancellationRequested && ex is AggregateException aggregate
-                                       && aggregate.Flatten().InnerExceptions.All(static inner => inner is OperationCanceledException)))
+                                   || (ct.IsCancellationRequested && ex is AggregateException aggregate &&
+                                       aggregate.Flatten().InnerExceptions.All(static inner => inner is OperationCanceledException)))
         {
             // Drain completed via cancellation or exceeded its timeout.
         }
@@ -1810,16 +1817,17 @@ public static class DemoExecutor
     private sealed class DemoWorkerService(ILogger logger, ParallelOptionsRivulet options, DemoRunMonitor monitor)
         : ParallelWorkerService<int, int>(logger, options)
     {
-        protected override async IAsyncEnumerable<int> GetSourceItems(
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        protected override async IAsyncEnumerable<int> GetSourceItems([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            for (var i = 1; ; i++)
+            for (var i = 1;; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 monitor.HostingSourceProduced(i);
                 yield return i;
+
                 await Task.Yield();
             }
+            // ReSharper disable once IteratorNeverReturns
         }
 
         protected override async Task<int> ProcessAsync(int item, CancellationToken cancellationToken)
@@ -1845,16 +1853,17 @@ public static class DemoExecutor
     private sealed class DemoBackgroundService(ILogger logger, ParallelOptionsRivulet options, DemoRunMonitor monitor)
         : ParallelBackgroundService<int>(logger, options)
     {
-        protected override async IAsyncEnumerable<int> GetItemsAsync(
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        protected override async IAsyncEnumerable<int> GetItemsAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            for (var i = 1; ; i++)
+            for (var i = 1;; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 monitor.HostingSourceProduced(i);
                 yield return i;
+
                 await Task.Yield();
             }
+            // ReSharper disable once IteratorNeverReturns
         }
 
         protected override async ValueTask ProcessItemAsync(int item, CancellationToken cancellationToken)

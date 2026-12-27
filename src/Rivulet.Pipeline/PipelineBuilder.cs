@@ -14,12 +14,11 @@ namespace Rivulet.Pipeline;
 public sealed class PipelineBuilder<TIn, TCurrent>
 {
     private readonly List<IInternalPipelineStage> _stages;
-    private readonly PipelineOptions _options;
 
     private PipelineBuilder(List<IInternalPipelineStage> stages, PipelineOptions options)
     {
         _stages = stages;
-        _options = options;
+        Options = options;
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -323,12 +322,12 @@ public sealed class PipelineBuilder<TIn, TCurrent>
         Func<Exception, bool>? isTransient = null
     )
     {
-        var newDefaults = new ParallelOptionsRivulet(_options.DefaultStageOptions)
+        var newDefaults = new ParallelOptionsRivulet(Options.DefaultStageOptions)
         {
             MaxRetries = maxRetries,
-            BaseDelay = baseDelay ?? _options.DefaultStageOptions.BaseDelay,
+            BaseDelay = baseDelay ?? Options.DefaultStageOptions.BaseDelay,
             BackoffStrategy = strategy ?? BackoffStrategy.ExponentialJitter,
-            IsTransient = isTransient ?? _options.DefaultStageOptions.IsTransient
+            IsTransient = isTransient ?? Options.DefaultStageOptions.IsTransient
         };
 
         return WithUpdatedDefaults(newDefaults);
@@ -347,7 +346,7 @@ public sealed class PipelineBuilder<TIn, TCurrent>
         int? successThreshold = null
     )
     {
-        var newDefaults = new ParallelOptionsRivulet(_options.DefaultStageOptions)
+        var newDefaults = new ParallelOptionsRivulet(Options.DefaultStageOptions)
         {
             CircuitBreaker = new CircuitBreakerOptions
             {
@@ -371,7 +370,7 @@ public sealed class PipelineBuilder<TIn, TCurrent>
         double? burstCapacity = null
     )
     {
-        var newDefaults = new ParallelOptionsRivulet(_options.DefaultStageOptions)
+        var newDefaults = new ParallelOptionsRivulet(Options.DefaultStageOptions)
         {
             RateLimit = new RateLimitOptions
             {
@@ -418,7 +417,7 @@ public sealed class PipelineBuilder<TIn, TCurrent>
     public IPipeline<TIn, TCurrent> Build() =>
         _stages.Count == 0
             ? throw new InvalidOperationException("Pipeline must have at least one stage.")
-            : new Pipeline<TIn, TCurrent>([.. _stages], _options);
+            : new Pipeline<TIn, TCurrent>([.. _stages], Options);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // PRIVATE HELPERS
@@ -427,12 +426,12 @@ public sealed class PipelineBuilder<TIn, TCurrent>
     private PipelineBuilder<TIn, TOut> AddStage<TOut>(IInternalPipelineStage stage)
     {
         var newStages = new List<IInternalPipelineStage>(_stages) { stage };
-        return new PipelineBuilder<TIn, TOut>(newStages, _options);
+        return new PipelineBuilder<TIn, TOut>(newStages, Options);
     }
 
     private PipelineBuilder<TIn, TCurrent> WithUpdatedDefaults(ParallelOptionsRivulet newDefaults)
     {
-        var newOptions = new PipelineOptions(_options)
+        var newOptions = new PipelineOptions(Options)
         {
             DefaultStageOptions = newDefaults
         };
@@ -444,7 +443,7 @@ public sealed class PipelineBuilder<TIn, TCurrent>
     // STATIC FACTORY
     // ═══════════════════════════════════════════════════════════════════════════
 
-    internal PipelineOptions Options => _options;
+    internal PipelineOptions Options { get; }
 
     internal static PipelineBuilder<T, T> CreateInternal<T>(PipelineOptions options) =>
         new([], options);

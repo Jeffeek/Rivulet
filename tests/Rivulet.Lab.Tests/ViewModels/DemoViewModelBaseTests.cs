@@ -36,7 +36,7 @@ public sealed class DemoViewModelBaseTests
         vm.HasStatePill.ShouldBeTrue();
         vm.IsFlowing.ShouldBeTrue();
         vm.PrimaryIconGeometry.ShouldNotBeSameAs(playIcon);
-        await Ui.WaitUntil(() => vm.LibraryRuns == 1 && vm.Ticks > 0 && vm.Elapsed > 0);
+        await Ui.WaitUntil(() => vm is { LibraryRuns: 1, Ticks: > 0, Elapsed: > 0 });
         var token = vm.Token;
         var monitor = vm.CurrentMonitor.ShouldNotBeNull();
         token.IsCancellationRequested.ShouldBeFalse();
@@ -188,9 +188,7 @@ public sealed class DemoViewModelBaseTests
         vm.PrimaryActionCommand.Execute(null);
     });
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Theory, InlineData(false), InlineData(true)]
     public Task Activate_WhenIdleOrPaused_DoesNotStartLibraryRun(bool paused) => Ui.Run(async () =>
     {
         var vm = new ProbeViewModel { Work = UntilCancelled };
@@ -211,13 +209,9 @@ public sealed class DemoViewModelBaseTests
         vm.ResetCommand.Execute(null);
     });
 
-    [Theory]
-    [InlineData(nameof(DemoViewModelBase.StateText))]
-    [InlineData(nameof(DemoViewModelBase.PrimaryActionLabel))]
-    [InlineData(nameof(DemoViewModelBase.PrimaryIconGeometry))]
-    [InlineData(nameof(DemoViewModelBase.IsStopped))]
-    [InlineData(nameof(DemoViewModelBase.HasStatePill))]
-    [InlineData(nameof(DemoViewModelBase.IsFlowing))]
+    [Theory, InlineData(nameof(DemoViewModelBase.StateText)), InlineData(nameof(DemoViewModelBase.PrimaryActionLabel)),
+     InlineData(nameof(DemoViewModelBase.PrimaryIconGeometry)), InlineData(nameof(DemoViewModelBase.IsStopped)),
+     InlineData(nameof(DemoViewModelBase.HasStatePill)), InlineData(nameof(DemoViewModelBase.IsFlowing))]
     public Task Start_RaisesDependentPropertyChanged(string property) => Ui.Run(() =>
     {
         var vm = new ProbeViewModel { Work = UntilCancelled };
@@ -304,8 +298,8 @@ public sealed class DemoViewModelBaseTests
 
     private sealed class ProbeViewModel : DemoViewModelBase
     {
-        private int _libraryRuns;
         private int _finishedRuns;
+        private int _libraryRuns;
 
         public List<string> Calls { get; } = [];
         public Func<CancellationToken, DemoRunMonitor, Task> Work { get; init; } = static (_, _) => Task.CompletedTask;

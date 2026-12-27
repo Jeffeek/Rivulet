@@ -266,13 +266,15 @@ public sealed partial class PollyViewModel : DemoViewModelBase
                 ShortOutcome(attempt),
                 string.Format(CultureInfo.InvariantCulture, "{0:0.0} ms", attempt.DurationMs),
                 attempt.Detail));
-            EventLines.Insert(0, string.Format(CultureInfo.InvariantCulture,
-                "[+{0:0} ms] polly.attempt item=#{1} attempt={2} outcome={3} · {4}",
-                attempt.StartOffsetMs + attempt.DurationMs,
-                attempt.Item,
-                attempt.Attempt,
-                attempt.Outcome,
-                attempt.Detail));
+            EventLines.Insert(
+                0,
+                string.Format(CultureInfo.InvariantCulture,
+                    "[+{0:0} ms] polly.attempt item=#{1} attempt={2} outcome={3} · {4}",
+                    attempt.StartOffsetMs + attempt.DurationMs,
+                    attempt.Item,
+                    attempt.Attempt,
+                    attempt.Outcome,
+                    attempt.Detail));
             while (EventLines.Count > 40)
                 EventLines.RemoveAt(EventLines.Count - 1);
         }
@@ -281,10 +283,12 @@ public sealed partial class PollyViewModel : DemoViewModelBase
         while (_renderedCompletions < completions.Count)
         {
             var completion = completions[_renderedCompletions++];
-            OutputLines.Insert(0, string.Format(CultureInfo.InvariantCulture, "#{0} → {1} · {2:0.0} ms",
-                completion.Index + 1,
-                completion.Failed ? "Failed" : "OK",
-                completion.DurationMs));
+            OutputLines.Insert(0,
+                string.Format(CultureInfo.InvariantCulture,
+                    "#{0} → {1} · {2:0.0} ms",
+                    completion.Index + 1,
+                    completion.Failed ? "Failed" : "OK",
+                    completion.DurationMs));
             while (OutputLines.Count > 40)
                 OutputLines.RemoveAt(OutputLines.Count - 1);
         }
@@ -292,29 +296,31 @@ public sealed partial class PollyViewModel : DemoViewModelBase
         RebuildRaceRows(attempts, monitor);
         NotifyComputed();
 
-        if (monitor.IsCompleted)
-        {
-            ActiveAttempts = 0;
-            NotifyComputed();
-            FinishRun();
-        }
+        if (!monitor.IsCompleted)
+            return;
+
+        ActiveAttempts = 0;
+        NotifyComputed();
+        FinishRun();
     }
 
-    private static int CountHedgedWins(IReadOnlyList<DemoPollyAttemptSnapshot> attempts)
+    private static int CountHedgedWins(IEnumerable<DemoPollyAttemptSnapshot> attempts)
     {
         var wins = 0;
-        foreach (var group in attempts.GroupBy(static a => a.Item))
+        foreach (var firstResult in from @group in attempts.GroupBy(static a => a.Item)
+                                    select @group.OrderBy(static a => a.Attempt).ToArray()
+                                    into ordered
+                                    where ordered.Length >= 2
+                                    select ordered.FirstOrDefault(static a => a.Outcome == "Result"))
         {
-            var ordered = group.OrderBy(static a => a.Attempt).ToList();
-            if (ordered.Count < 2) continue;
-            var firstResult = ordered.FirstOrDefault(static a => a.Outcome == "Result");
-            if (firstResult is { Attempt: > 1 }) wins++;
+            if (firstResult is { Attempt: > 1 })
+                wins++;
         }
 
         return wins;
     }
 
-    private void RebuildRaceRows(IReadOnlyList<DemoPollyAttemptSnapshot> attempts, DemoRunMonitor monitor)
+    private void RebuildRaceRows(IReadOnlyCollection<DemoPollyAttemptSnapshot> attempts, DemoRunMonitor monitor)
     {
         RaceRows.Clear();
         var maxEndMs = attempts.Count > 0 ? attempts.Max(static a => a.StartOffsetMs + a.DurationMs) : 0;
@@ -349,22 +355,19 @@ public sealed partial class PollyViewModel : DemoViewModelBase
     }
 
     private static double BarWidth(DemoPollyAttemptSnapshot attempt, double scale, double left) =>
-        Math.Max(60, Math.Min(TimelineWidth - left, attempt.DurationMs * scale + 40));
+        Math.Max(60, Math.Min(TimelineWidth - left, (attempt.DurationMs * scale) + 40));
 
     private static string BarText(DemoPollyAttemptSnapshot attempt) =>
         string.Format(CultureInfo.InvariantCulture, "{0} · {1:0.0} ms", ShortOutcome(attempt), attempt.DurationMs);
 
-    private static string BarKind(DemoPollyAttemptSnapshot attempt, bool failedItem, IReadOnlyList<DemoPollyAttemptSnapshot> ordered)
-    {
-        if (attempt.Outcome == "Canceled") return "loser";
-        if (attempt.Outcome == "Exception")
-            return failedItem && attempt.Attempt == ordered[^1].Attempt ? "fail" : "retry";
-        if (attempt.Outcome == "Result")
-            return attempt.Attempt > 1 && ordered.Count > 1 && ordered.Any(static a => a.Outcome == "Canceled")
-                ? "hedge"
-                : "primary";
-        return "policy";
-    }
+    private static string BarKind(DemoPollyAttemptSnapshot attempt, bool failedItem, IReadOnlyList<DemoPollyAttemptSnapshot> ordered) =>
+        attempt.Outcome switch
+        {
+            "Canceled" => "loser",
+            "Exception" => failedItem && attempt.Attempt == ordered[^1].Attempt ? "fail" : "retry",
+            "Result" => attempt.Attempt > 1 && ordered.Count > 1 && ordered.Any(static a => a.Outcome == "Canceled") ? "hedge" : "primary",
+            _ => "policy"
+        };
 
     private static string ShortOutcome(DemoPollyAttemptSnapshot attempt) => attempt.Outcome switch
     {
@@ -376,15 +379,16 @@ public sealed partial class PollyViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
         RunMonitoredAsync((ct, monitor) => DemoExecutor.RunPollyAsync(
-            ct,
-            new PollyRunOptions(
-                IntegrationMode,
-                Concurrency,
-                RetryCount,
-                HedgingDelayMs,
-                MaxAttempts,
-                ResultRetry,
-                ConversionMethod,
-                TimeoutSeconds),
-            monitor), cancellationToken);
+                ct,
+                new PollyRunOptions(
+                    IntegrationMode,
+                    Concurrency,
+                    RetryCount,
+                    HedgingDelayMs,
+                    MaxAttempts,
+                    ResultRetry,
+                    ConversionMethod,
+                    TimeoutSeconds),
+                monitor),
+            cancellationToken);
 }

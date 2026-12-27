@@ -59,7 +59,7 @@ public sealed class DemoRunMonitorConcurrencyTests
     {
         var monitor = new DemoRunMonitor();
 
-        await RunConcurrently(i =>
+        await RunConcurrently(_ =>
         {
             monitor.HttpAttempt("/same", 200, null, 1);
             var attempt = monitor.PollyAttemptStarted(1);

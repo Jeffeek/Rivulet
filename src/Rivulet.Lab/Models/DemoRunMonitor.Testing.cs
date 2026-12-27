@@ -2,22 +2,22 @@ namespace Rivulet.Lab.Models;
 
 public sealed partial class DemoRunMonitor
 {
-    public void TestingItemsChanged(int processed)
+    internal void TestingItemsChanged(int processed)
     {
         lock (_gate) _testingItems = Math.Max(_testingItems, processed);
     }
 
-    public void TestingFaultInjected()
+    internal void TestingFaultInjected()
     {
         lock (_gate) _testingFaults++;
     }
 
-    public void TestingFaultRecovered()
+    internal void TestingFaultRecovered()
     {
         lock (_gate) _testingRecovered++;
     }
 
-    public void TestingConcurrency(int current, int max)
+    internal void TestingConcurrency(int current, int max)
     {
         lock (_gate)
         {
@@ -26,7 +26,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void TestingChannelCounts(int written, int read, int buffered)
+    internal void TestingChannelCounts(int written, int read, int buffered)
     {
         lock (_gate)
         {
@@ -36,32 +36,32 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void SetTestingPlannedWrites(int writes)
+    internal void SetTestingPlannedWrites(int writes)
     {
         lock (_gate) _testingPlannedWrites = writes;
     }
 
-    public void SetTestingVirtualTime(TimeSpan time)
+    internal void SetTestingVirtualTime(TimeSpan time)
     {
         lock (_gate) _testingVirtualTime = time;
     }
 
-    public void TestingEvent(TimeSpan virtualTime, string component, string item, string detail)
+    internal void TestingEvent(TimeSpan virtualTime, string component, string item, string detail)
     {
         lock (_gate) _testingEvents.Add(new DemoTestingEvent(virtualTime, component, item, detail));
     }
 
-    public void HostingSourceProduced(int total)
+    internal void HostingSourceProduced(int total)
     {
         lock (_gate) _hostingProduced = total;
     }
 
-    public void HostingItemStarted()
+    internal void HostingItemStarted()
     {
         lock (_gate) _hostingActive++;
     }
 
-    public void HostingItemCompleted()
+    internal void HostingItemCompleted()
     {
         lock (_gate)
         {
@@ -70,16 +70,23 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void HostingItemFailed(Exception exception)
+    internal void HostingItemFailed(Exception exception)
     {
         lock (_gate)
         {
             _hostingErrors++;
-            _errors.Add(new DemoErrorSnapshot(-1, 1, exception.GetType().Name, exception.Message, false, false, DateTime.Now));
+            _errors.Add(new DemoErrorSnapshot(
+                -1,
+                1,
+                exception.GetType().Name,
+                exception.Message,
+                false,
+                false,
+                DateTime.Now));
         }
     }
 
-    public void HostingHealth(string status, string description)
+    internal void HostingHealth(string status, string description)
     {
         lock (_gate)
         {
@@ -89,11 +96,13 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void AddCsvPreview(string orderId, string customer, string total, string segment)
+    internal void AddCsvPreview(string orderId, string customer, string total, string segment)
     {
         lock (_gate)
         {
-            if (_csvPreview.Count >= 3) return;
+            if (_csvPreview.Count >= 3)
+                return;
+
             _csvPreview.Add(new DemoCsvPreviewRecord(orderId, customer, total, segment));
         }
     }

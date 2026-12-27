@@ -38,6 +38,7 @@ public sealed record DemoStageSnapshot(
     int QueueDepth
 );
 
+// ReSharper disable BadListLineBreaks
 public sealed record DemoStageErrorSnapshot(string Stage, int Index, int Attempt, string ExceptionType, string Message, DateTime Timestamp);
 
 public sealed record DemoFileSnapshot(string Path, bool Active, bool Completed, bool Failed, long Bytes, long? Records, double ElapsedMs, DateTime StartedAt);
@@ -49,6 +50,7 @@ public sealed record DemoDownloadSnapshot(string Path, long Bytes, long? TotalBy
 public sealed record DemoPollyAttemptSnapshot(int Item, int Attempt, double StartOffsetMs, double DurationMs, string Outcome, string Detail);
 
 public sealed record DemoOtelEventSnapshot(string Name, double OffsetMs, IReadOnlyList<KeyValuePair<string, string>> Tags);
+// ReSharper restore BadListLineBreaks
 
 public sealed record DemoOtelSpanSnapshot(
     string Name,
@@ -143,7 +145,7 @@ public sealed partial class DemoRunMonitor
     private int _reportedThrottles;
     private int _reportedDrains;
 
-    public TimeSpan Elapsed
+    internal TimeSpan Elapsed
     {
         get
         {
@@ -151,7 +153,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public bool IsCompleted
+    internal bool IsCompleted
     {
         get
         {
@@ -159,7 +161,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public bool IsFailed
+    internal bool IsFailed
     {
         get
         {
@@ -167,7 +169,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public Exception? Failure
+    internal Exception? Failure
     {
         get
         {
@@ -175,20 +177,20 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public int Started => Snapshot(() => Math.Max(_started, _reportedStarted));
-    public int Completed => Snapshot(() => Math.Max(_completed, _reportedCompleted));
-    public int Active => Snapshot(() => _active);
-    public int MaxActive => Snapshot(() => _maxActive);
-    public int ErrorCount => Snapshot(() => Math.Max(_errorsCount, _reportedErrors));
-    public int Retries => Snapshot(() => Math.Max(_retries, _reportedRetries));
-    public int Throttles => Snapshot(() => Math.Max(_throttles, _reportedThrottles));
-    public int DrainEvents => Snapshot(() => Math.Max(_drains, _reportedDrains));
-    public int Fallbacks => Snapshot(() => _fallbacks);
-    public double Throughput => ComputeThroughput();
-    public double AverageLatencyMs => ComputeAverageLatency();
-    public double P95LatencyMs => ComputeP95();
+    internal int Started => Snapshot(() => Math.Max(_started, _reportedStarted));
+    internal int Completed => Snapshot(() => Math.Max(_completed, _reportedCompleted));
+    internal int Active => Snapshot(() => _active);
+    internal int MaxActive => Snapshot(() => _maxActive);
+    internal int ErrorCount => Snapshot(() => Math.Max(_errorsCount, _reportedErrors));
+    internal int Retries => Snapshot(() => Math.Max(_retries, _reportedRetries));
+    internal int Throttles => Snapshot(() => Math.Max(_throttles, _reportedThrottles));
+    internal int DrainEvents => Snapshot(() => Math.Max(_drains, _reportedDrains));
+    internal int Fallbacks => Snapshot(() => _fallbacks);
+    internal double Throughput => ComputeThroughput();
+    internal double AverageLatencyMs => ComputeAverageLatency();
+    internal double P95LatencyMs => ComputeP95();
 
-    public long RowsMaterialized
+    internal long RowsMaterialized
     {
         get
         {
@@ -196,12 +198,12 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public int PollyActiveAttempts => Snapshot(() => _pollyActiveAttempts);
-    public string CircuitState => Snapshot(() => _circuitState);
-    public int? AdaptiveConcurrency => Snapshot(() => _adaptiveConcurrency);
-    public int InputQueueDepth => Snapshot(() => _inputQueueDepth);
+    internal int PollyActiveAttempts => Snapshot(() => _pollyActiveAttempts);
+    internal string CircuitState => Snapshot(() => _circuitState);
+    internal int? AdaptiveConcurrency => Snapshot(() => _adaptiveConcurrency);
+    internal int InputQueueDepth => Snapshot(() => _inputQueueDepth);
 
-    public double? TokenBucketTokens
+    internal double? TokenBucketTokens
     {
         get
         {
@@ -216,7 +218,7 @@ public sealed partial class DemoRunMonitor
         lock (_gate) _tokenBucket = bucket;
     }
 
-    public IReadOnlyList<DemoEventSnapshot> Events
+    internal IReadOnlyList<DemoEventSnapshot> Events
     {
         get
         {
@@ -224,7 +226,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoErrorSnapshot> Errors
+    internal IReadOnlyList<DemoErrorSnapshot> Errors
     {
         get
         {
@@ -232,7 +234,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoCompletionSnapshot> Completions
+    internal IReadOnlyList<DemoCompletionSnapshot> Completions
     {
         get
         {
@@ -240,7 +242,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoActiveItemSnapshot> ActiveItems
+    internal IReadOnlyList<DemoActiveItemSnapshot> ActiveItems
     {
         get
         {
@@ -248,7 +250,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public PipelineResult? PipelineResult
+    internal PipelineResult? PipelineResult
     {
         get
         {
@@ -256,7 +258,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoStageSnapshot> Stages
+    internal IReadOnlyList<DemoStageSnapshot> Stages
     {
         get
         {
@@ -264,7 +266,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoStageErrorSnapshot> StageErrors
+    internal IReadOnlyList<DemoStageErrorSnapshot> StageErrors
     {
         get
         {
@@ -272,7 +274,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoFileSnapshot> Files
+    internal IReadOnlyList<DemoFileSnapshot> Files
     {
         get
         {
@@ -280,7 +282,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoHttpAttemptSnapshot> HttpAttempts
+    internal IReadOnlyList<DemoHttpAttemptSnapshot> HttpAttempts
     {
         get
         {
@@ -288,7 +290,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoDownloadSnapshot> Downloads
+    internal IReadOnlyList<DemoDownloadSnapshot> Downloads
     {
         get
         {
@@ -296,7 +298,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoPollyAttemptSnapshot> PollyAttempts
+    internal IReadOnlyList<DemoPollyAttemptSnapshot> PollyAttempts
     {
         get
         {
@@ -304,7 +306,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoOtelSpanSnapshot> OtelSpans
+    internal IReadOnlyList<DemoOtelSpanSnapshot> OtelSpans
     {
         get
         {
@@ -312,7 +314,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoTestingEvent> TestingEvents
+    internal IReadOnlyList<DemoTestingEvent> TestingEvents
     {
         get
         {
@@ -320,7 +322,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public IReadOnlyList<DemoCsvPreviewRecord> CsvPreview
+    internal IReadOnlyList<DemoCsvPreviewRecord> CsvPreview
     {
         get
         {
@@ -328,17 +330,17 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public int TestingItems => Snapshot(() => _testingItems);
-    public int TestingFaults => Snapshot(() => _testingFaults);
-    public int TestingRecovered => Snapshot(() => _testingRecovered);
-    public int TestingCurrentConcurrency => Snapshot(() => _testingCurrentConcurrency);
-    public int TestingMaxConcurrency => Snapshot(() => _testingMaxConcurrency);
-    public int TestingChannelWritten => Snapshot(() => _testingChannelWritten);
-    public int TestingChannelRead => Snapshot(() => _testingChannelRead);
-    public int TestingMaxBuffered => Snapshot(() => _testingMaxBuffered);
-    public int TestingPlannedWrites => Snapshot(() => _testingPlannedWrites);
+    internal int TestingItems => Snapshot(() => _testingItems);
+    internal int TestingFaults => Snapshot(() => _testingFaults);
+    internal int TestingRecovered => Snapshot(() => _testingRecovered);
+    internal int TestingCurrentConcurrency => Snapshot(() => _testingCurrentConcurrency);
+    internal int TestingMaxConcurrency => Snapshot(() => _testingMaxConcurrency);
+    internal int TestingChannelWritten => Snapshot(() => _testingChannelWritten);
+    internal int TestingChannelRead => Snapshot(() => _testingChannelRead);
+    internal int TestingMaxBuffered => Snapshot(() => _testingMaxBuffered);
+    internal int TestingPlannedWrites => Snapshot(() => _testingPlannedWrites);
 
-    public TimeSpan TestingVirtualTime
+    internal TimeSpan TestingVirtualTime
     {
         get
         {
@@ -346,20 +348,20 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public int HostingProduced => Snapshot(() => _hostingProduced);
-    public int HostingProcessed => Snapshot(() => _hostingProcessed);
-    public int HostingActive => Snapshot(() => _hostingActive);
-    public int HostingErrors => Snapshot(() => _hostingErrors);
-    public string? HostingHealthStatus => Snapshot(() => _hostingHealthStatus);
-    public string? HostingHealthDescription => Snapshot(() => _hostingHealthDescription);
-    public double? HostingProbeElapsedSeconds => Snapshot(() => _hostingProbeElapsedSeconds);
+    internal int HostingProduced => Snapshot(() => _hostingProduced);
+    internal int HostingProcessed => Snapshot(() => _hostingProcessed);
+    internal int HostingActive => Snapshot(() => _hostingActive);
+    internal int HostingErrors => Snapshot(() => _hostingErrors);
+    internal string? HostingHealthStatus => Snapshot(() => _hostingHealthStatus);
+    internal string? HostingHealthDescription => Snapshot(() => _hostingHealthDescription);
+    internal double? HostingProbeElapsedSeconds => Snapshot(() => _hostingProbeElapsedSeconds);
 
-    public void MarkCompleted()
+    internal void MarkCompleted()
     {
         lock (_gate) _isCompleted = true;
     }
 
-    public void MarkFailed(Exception exception)
+    internal void MarkFailed(Exception exception)
     {
         lock (_gate)
         {
@@ -368,12 +370,12 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void SetRowsMaterialized(long rows)
+    internal void SetRowsMaterialized(long rows)
     {
         lock (_gate) _rowsMaterialized = rows;
     }
 
-    public void AddRowsMaterialized(long rows)
+    internal void AddRowsMaterialized(long rows)
     {
         lock (_gate) _rowsMaterialized += rows;
     }

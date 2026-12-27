@@ -21,16 +21,17 @@ public sealed class SparklineTests
         chart.Values = [0, 10];
         chart.Baseline = Brushes.Lime;
 
-        return Host(chart, window =>
-        {
-            using var frame = Capture(window);
-            Has(frame, 3, 97, IsRed).ShouldBeTrue();
-            Has(frame, 100, 49, IsRed).ShouldBeTrue();
-            Has(frame, 197, 3, IsRed).ShouldBeTrue();
-            Has(frame, 100, 99, static c => c is { Green: > 100, Red: < 80 }).ShouldBeTrue();
-            Has(frame, 100, 20, IsRed).ShouldBeFalse();
-            return Task.CompletedTask;
-        });
+        return Host(chart,
+            static window =>
+            {
+                using var frame = Capture(window);
+                Has(frame, 3, 97, IsRed).ShouldBeTrue();
+                Has(frame, 100, 49, IsRed).ShouldBeTrue();
+                Has(frame, 197, 3, IsRed).ShouldBeTrue();
+                Has(frame, 100, 99, static c => c is { Green: > 100, Red: < 80 }).ShouldBeTrue();
+                Has(frame, 100, 20, IsRed).ShouldBeFalse();
+                return Task.CompletedTask;
+            });
     });
 
     [Fact]
@@ -40,14 +41,15 @@ public sealed class SparklineTests
         var chart = Chart();
         chart.Values = [5, 10, 0];
 
-        return Host(chart, window =>
-        {
-            using var frame = Capture(window);
-            Has(frame, 3, 50, IsRed).ShouldBeTrue();
-            Has(frame, 100, 3, IsRed).ShouldBeTrue();
-            Has(frame, 196, 96, IsRed).ShouldBeTrue();
-            return Task.CompletedTask;
-        });
+        return Host(chart,
+            static window =>
+            {
+                using var frame = Capture(window);
+                Has(frame, 3, 50, IsRed).ShouldBeTrue();
+                Has(frame, 100, 3, IsRed).ShouldBeTrue();
+                Has(frame, 196, 96, IsRed).ShouldBeTrue();
+                return Task.CompletedTask;
+            });
     });
 
     [Fact]
@@ -57,13 +59,14 @@ public sealed class SparklineTests
         var chart = Chart();
         chart.Values = [4, 4, 4];
 
-        return Host(chart, window =>
-        {
-            using var frame = Capture(window);
-            Has(frame, 100, 97, IsRed).ShouldBeTrue();
-            Has(frame, 100, 50, IsRed).ShouldBeFalse();
-            return Task.CompletedTask;
-        });
+        return Host(chart,
+            static window =>
+            {
+                using var frame = Capture(window);
+                Has(frame, 100, 97, IsRed).ShouldBeTrue();
+                Has(frame, 100, 50, IsRed).ShouldBeFalse();
+                return Task.CompletedTask;
+            });
     });
 
     [Fact]
@@ -74,21 +77,18 @@ public sealed class SparklineTests
         chart.Stroke = null;
         chart.Values = [0, 10];
 
-        return Host(chart, window =>
-        {
-            using var frame = Capture(window);
-            Has(frame, 100, 49, static c => c is { Red: < 60, Green: > 200, Blue: > 200 }).ShouldBeTrue();
-            Has(frame, 100, 98, static c => c != SKColors.Black).ShouldBeFalse();
-            return Task.CompletedTask;
-        });
+        return Host(chart,
+            static window =>
+            {
+                using var frame = Capture(window);
+                Has(frame, 100, 49, static c => c is { Red: < 60, Green: > 200, Blue: > 200 }).ShouldBeTrue();
+                Has(frame, 100, 98, static c => c != SKColors.Black).ShouldBeFalse();
+                return Task.CompletedTask;
+            });
     });
 
-    [Theory]
-    [InlineData(null, 200, 100)]
-    [InlineData(new double[0], 200, 100)]
-    [InlineData(new double[] { 5 }, 200, 100)]
-    [InlineData(new double[] { 1, 2 }, 1, 100)]
-    [InlineData(new double[] { 1, 2 }, 200, 1)]
+    [Theory, InlineData(null, 200, 100), InlineData(new double[0], 200, 100), InlineData(new double[] { 5 }, 200, 100),
+     InlineData(new double[] { 1, 2 }, 1, 100), InlineData(new double[] { 1, 2 }, 200, 1)]
     public Task Render_NothingToPlot_LeavesFrameBlank(double[]? values, double width, double height) => Ui.Run(() =>
     {
         Ui.DisableMotion();
@@ -98,12 +98,13 @@ public sealed class SparklineTests
         chart.Baseline = Brushes.Lime;
         chart.Values = values;
 
-        return Host(chart, static window =>
-        {
-            using var frame = Capture(window);
-            IsBlank(frame, SKColors.Black).ShouldBeTrue();
-            return Task.CompletedTask;
-        });
+        return Host(chart,
+            static window =>
+            {
+                using var frame = Capture(window);
+                IsBlank(frame, SKColors.Black).ShouldBeTrue();
+                return Task.CompletedTask;
+            });
     });
 
     [Fact]
@@ -111,14 +112,15 @@ public sealed class SparklineTests
     {
         var chart = Chart();
 
-        return Host(chart, async window =>
-        {
-            chart.Values = [0, 10, 0, 10];
-            await Ui.WaitUntil(() => ShowsEndDot(window, 3));
+        return Host(chart,
+            async window =>
+            {
+                chart.Values = [0, 10, 0, 10];
+                await Ui.WaitUntil(() => ShowsEndDot(window, 3));
 
-            chart.Values = [10, 0];
-            await Ui.WaitUntil(() => ShowsEndDot(window, 97));
-        });
+                chart.Values = [10, 0];
+                await Ui.WaitUntil(() => ShowsEndDot(window, 97));
+            });
     });
 
     [Fact]
@@ -127,16 +129,17 @@ public sealed class SparklineTests
         var chart = Chart();
         var panel = new Panel { Children = { chart } };
 
-        return Host(panel, window =>
-        {
-            chart.Values = [0, 10];
-            panel.Children.Remove(chart);
-            panel.Children.Add(chart);
-            Dispatcher.UIThread.RunJobs();
+        return Host(panel,
+            window =>
+            {
+                chart.Values = [0, 10];
+                panel.Children.Remove(chart);
+                panel.Children.Add(chart);
+                Dispatcher.UIThread.RunJobs();
 
-            ShowsEndDot(window, 3).ShouldBeTrue();
-            return Task.CompletedTask;
-        });
+                ShowsEndDot(window, 3).ShouldBeTrue();
+                return Task.CompletedTask;
+            });
     });
 
     private static Sparkline Chart() => new()
@@ -148,14 +151,15 @@ public sealed class SparklineTests
         VerticalAlignment = VerticalAlignment.Top
     };
 
-    private static Task Host(Control content, Func<Window, Task> body) => Ui.Host(content, window =>
-    {
-        window.Width = 200;
-        window.Height = 100;
-        window.Background = Brushes.Black;
-        Dispatcher.UIThread.RunJobs();
-        return body(window);
-    });
+    private static Task Host(Control content, Func<Window, Task> body) => Ui.Host(content,
+        window =>
+        {
+            window.Width = 200;
+            window.Height = 100;
+            window.Background = Brushes.Black;
+            Dispatcher.UIThread.RunJobs();
+            return body(window);
+        });
 
     // x = 198 lies inside the end dot but past the line's round cap, so only a fully revealed line paints it.
     private static bool ShowsEndDot(Window window, int y)
@@ -176,7 +180,12 @@ public sealed class SparklineTests
     }
 
     /// <summary>Whether any pixel within one pixel of (x, y) matches, which tolerates anti-aliasing.</summary>
-    private static bool Has(SKBitmap frame, int x, int y, Func<SKColor, bool> match)
+    private static bool Has(
+        SKBitmap frame,
+        int x,
+        int y,
+        Func<SKColor, bool> match
+    )
     {
         for (var dx = -1; dx <= 1; dx++)
         {

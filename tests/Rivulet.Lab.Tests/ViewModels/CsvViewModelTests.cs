@@ -34,10 +34,14 @@ public sealed class CsvViewModelTests
         vm.ErrorModes.ShouldBe(Enum.GetValues<ErrorMode>());
     });
 
-    [Theory]
-    [InlineData(3000, 750, "750 / 3,000 rows", 25, "25%")]
-    [InlineData(0, 5, "5 / 0 rows", 0, "0%")]
-    public Task SourceRow_Processed_UpdatesProgressTexts(int total, int processed, string rows, double percent, string percentText) => Ui.Run(() =>
+    [Theory, InlineData(3000, 750, "750 / 3,000 rows", 25, "25%"), InlineData(0, 5, "5 / 0 rows", 0, "0%")]
+    public Task SourceRow_Processed_UpdatesProgressTexts(
+        int total,
+        int processed,
+        string rows,
+        double percent,
+        string percentText
+    ) => Ui.Run(() =>
     {
         var row = new CsvSourceRow("a.csv", total);
         var raised = new List<string?>();
@@ -59,12 +63,37 @@ public sealed class CsvViewModelTests
         row.WrittenText.ShouldBe("1,234 written");
     }
 
-    [Theory]
-    [InlineData("Parse", true, "Order + EnrichedOrder", "Parse · OrderedOutput: true", "Parsed records (in memory)", "In-memory parsed records", 1)]
-    [InlineData("Parse", false, "Order (single type)", "Parse · OrderedOutput: true", "Parsed records (in memory)", "In-memory parsed records", 1)]
-    [InlineData("Write", true, "Order → copy", "Parse → Write · OrderedOutput: true", "Output files (copy)", "copy-q1.csv", 4)]
-    [InlineData("Write", false, "Order (single type)", "Parse → Write · OrderedOutput: true", "Output files (copy)", "copy-q1.csv", 4)]
-    [InlineData("Transform", false, "Order", "Parse → Transform → Write · OrderedOutput: true", "Output files (enriched)", "enriched-q1.csv", 4)]
+    [Theory, InlineData("Parse",
+         true,
+         "Order + EnrichedOrder",
+         "Parse · OrderedOutput: true",
+         "Parsed records (in memory)",
+         "In-memory parsed records",
+         1), InlineData("Parse",
+         false,
+         "Order (single type)",
+         "Parse · OrderedOutput: true",
+         "Parsed records (in memory)",
+         "In-memory parsed records",
+         1), InlineData("Write",
+         true,
+         "Order → copy",
+         "Parse → Write · OrderedOutput: true",
+         "Output files (copy)",
+         "copy-q1.csv",
+         4), InlineData("Write",
+         false,
+         "Order (single type)",
+         "Parse → Write · OrderedOutput: true",
+         "Output files (copy)",
+         "copy-q1.csv",
+         4), InlineData("Transform",
+         false,
+         "Order",
+         "Parse → Transform → Write · OrderedOutput: true",
+         "Output files (enriched)",
+         "enriched-q1.csv",
+         4)]
     public Task SetMode_UpdatesCaptionsAndOutputs(
         string mode,
         bool multiType,
@@ -126,11 +155,9 @@ public sealed class CsvViewModelTests
         snippet.ShouldContain("ErrorMode = ErrorMode.FailFast");
     });
 
-    [Theory]
-    [InlineData("Parse", true, "reads.ParseCsvParallelGroupedAsync(enrichedReads")]
-    [InlineData("Parse", false, "reads.ParseCsvParallelAsync<Order>(")]
-    [InlineData("Write", true, "fileWrites.WriteCsvParallelAsync(")]
-    [InlineData("Transform", true, "pairs.TransformCsvParallelAsync(Enrich")]
+    [Theory, InlineData("Parse", true, "reads.ParseCsvParallelGroupedAsync(enrichedReads"),
+     InlineData("Parse", false, "reads.ParseCsvParallelAsync<Order>("), InlineData("Write", true, "fileWrites.WriteCsvParallelAsync("),
+     InlineData("Transform", true, "pairs.TransformCsvParallelAsync(Enrich")]
     public Task CodeSnippet_CallsApiForMode(string mode, bool multiType, string call) => Ui.Run(() =>
     {
         var vm = new CsvViewModel { Mode = mode, IsMultiType = multiType };
@@ -138,10 +165,7 @@ public sealed class CsvViewModelTests
         vm.CodeSnippet.ShouldContain(call);
     });
 
-    [Theory]
-    [InlineData(0, 1)]
-    [InlineData(2, 2)]
-    [InlineData(20, 8)]
+    [Theory, InlineData(0, 1), InlineData(2, 2), InlineData(20, 8)]
     public Task Reset_SizesWorkerLanesFromConcurrency(int concurrency, int lanes) => Ui.Run(() =>
     {
         var vm = new CsvViewModel { Concurrency = concurrency, SelectedTab = 1 };
@@ -166,14 +190,17 @@ public sealed class CsvViewModelTests
         error.File.ShouldBe("orders-2025-q4.csv");
         error.Exception.ShouldNotBeNullOrWhiteSpace();
         error.Detail.ShouldNotBeNullOrWhiteSpace();
-        vm.SourceRows.Take(3).ShouldAllBe(static r => r.IsDone && !r.HasError && !r.IsActive && !r.IsQueued && r.StateText == "Done" && r.Processed == 3000);
+        vm.SourceRows.Take(3).ShouldAllBe(static r =>
+            r.IsDone && !r.HasError && !r.IsActive && !r.IsQueued && r.StateText == "Done" && r.Processed == 3000);
         vm.SourceRows[3].HasError.ShouldBeTrue();
         vm.SourceRows[3].StateText.ShouldBe("Failed");
         vm.RowsProcessed.ShouldBeGreaterThanOrEqualTo(9000);
         vm.OutputRows.Take(3).ShouldAllBe(static r => r.Written == 3000);
         vm.WorkerRows.ShouldAllBe(static w => !w.IsActive && w.StateText == "Idle" && w.File == "—");
         vm.PreviewRows.Count.ShouldBe(3);
-        vm.PreviewRows.ShouldAllBe(static r => r.OrderId.StartsWith('#') && r.Customer.StartsWith("CUSTOMER ", StringComparison.Ordinal) && (r.Segment == "SMB" || r.Segment == "Enterprise"));
+        vm.PreviewRows.ShouldAllBe(static r =>
+            r.OrderId.StartsWith('#') && r.Customer.StartsWith("CUSTOMER ", StringComparison.Ordinal) &&
+            (r.Segment == "SMB" || r.Segment == "Enterprise"));
 
         vm.ResetCommand.Execute(null);
 
@@ -184,10 +211,7 @@ public sealed class CsvViewModelTests
         vm.SourceRows.ShouldAllBe(static r => r.IsQueued && !r.HasError);
     });
 
-    [Theory]
-    [InlineData("Parse", true)]
-    [InlineData("Parse", false)]
-    [InlineData("Write", false)]
+    [Theory, InlineData("Parse", true), InlineData("Parse", false), InlineData("Write", false)]
     public Task Run_OtherModes_PreviewSourceRecords(string mode, bool multiType) => Ui.Run(async () =>
     {
         var vm = new CsvViewModel { Mode = mode, IsMultiType = multiType };

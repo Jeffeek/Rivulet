@@ -22,10 +22,14 @@ public sealed class DemoExecutorHostingTests
         return monitor;
     }
 
-    [Theory]
-    [InlineData(DemoSpec.DefaultHostingWorkerService, DemoSpec.DefaultHostingProfile, DemoSpec.DefaultHostingConfigurationSource, true)]
-    [InlineData(BackgroundWorker, "unknown profile", "environment variables", false)]
-    public async Task Run_UntilCanceled_ProcessesReportsHealthAndDrains(string worker, string profile, string source, bool reload)
+    [Theory, InlineData(DemoSpec.DefaultHostingWorkerService, DemoSpec.DefaultHostingProfile, DemoSpec.DefaultHostingConfigurationSource, true),
+     InlineData(BackgroundWorker, "unknown profile", "environment variables", false)]
+    public async Task Run_UntilCanceled_ProcessesReportsHealthAndDrains(
+        string worker,
+        string profile,
+        string source,
+        bool reload
+    )
     {
         var monitor = await RunUntilProbed(new HostingRunOptions(profile, worker, source, reload));
 
@@ -50,7 +54,8 @@ public sealed class DemoExecutorHostingTests
         var run = DemoExecutor.RunHostingAsync(cts.Token, HostingRunOptions.Default, monitor);
 
         // Item counts only show up in the description once the first counter values have arrived.
-        await Ui.WaitUntil(() => monitor.HostingHealthDescription?.Contains("failure", StringComparison.OrdinalIgnoreCase) == true || run.IsCompleted);
+        await Ui.WaitUntil(() =>
+            monitor.HostingHealthDescription?.Contains("failure", StringComparison.OrdinalIgnoreCase) == true || run.IsCompleted);
         var (status, description) = (monitor.HostingHealthStatus, monitor.HostingHealthDescription);
         await cts.CancelAsync();
         await run;
@@ -71,9 +76,7 @@ public sealed class DemoExecutorHostingTests
         ((double)monitor.HostingProcessed).ShouldBeLessThanOrEqualTo(ceiling);
     }
 
-    [Theory]
-    [InlineData(DemoSpec.DefaultHostingWorkerService)]
-    [InlineData(BackgroundWorker)]
+    [Theory, InlineData(DemoSpec.DefaultHostingWorkerService), InlineData(BackgroundWorker)]
     public async Task Run_CanceledToken_ReturnsWithoutProducingItems(string worker)
     {
         var monitor = new DemoRunMonitor();

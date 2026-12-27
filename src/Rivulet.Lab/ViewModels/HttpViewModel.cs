@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Rivulet.Lab.Models;
@@ -118,8 +117,13 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     public bool ResumeEnabled => EnableResume;
     public bool ResumeDisabled => !EnableResume;
     public string DownloadFileName => $"{DestinationFolder.Trim('/')}/{DemoSpec.HttpDownloadFileName(1)}";
-    public string DownloadSizeText => string.Format(CultureInfo.InvariantCulture, "{0:0.00} MB / {1:0.00} MB",
-        _downloadDoneBytes / (1024.0 * 1024.0), _downloadTotalBytes / (1024.0 * 1024.0));
+
+    public string DownloadSizeText => string.Format(
+        CultureInfo.InvariantCulture,
+        "{0:0.00} MB / {1:0.00} MB",
+        _downloadDoneBytes / (1024.0 * 1024.0),
+        _downloadTotalBytes / (1024.0 * 1024.0));
+
     public string DownloadPercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", DownloadProgress);
     public string ClientCaption => string.IsNullOrWhiteSpace(ClientName) ? "default client" : $"\"{ClientName}\"";
 
@@ -320,11 +324,12 @@ public sealed partial class HttpViewModel : DemoViewModelBase
         {
             var e = errors[_renderedErrors++];
             var path = e.ItemIndex >= 0 && e.ItemIndex < BoardRows.Count ? BoardRows[e.ItemIndex].Path : "—";
-            ErrorRows.Insert(0, new HttpErrorRow(
-                $"GET {path}",
-                e.ExceptionType,
-                e.Message,
-                e.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture)));
+            ErrorRows.Insert(0,
+                new HttpErrorRow(
+                    $"GET {path}",
+                    e.ExceptionType,
+                    e.Message,
+                    e.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture)));
         }
 
         Errors = errors.Count;
@@ -338,26 +343,33 @@ public sealed partial class HttpViewModel : DemoViewModelBase
         else
             UpdateRequestRows(monitor, attempts);
 
-        if (monitor.IsCompleted)
-        {
-            ActiveRequests = 0;
-            FinishRun();
-        }
+        if (!monitor.IsCompleted)
+            return;
+
+        ActiveRequests = 0;
+        FinishRun();
     }
 
-    private void LogNewAttempts(IReadOnlyList<DemoHttpAttemptSnapshot> attempts)
+    private void LogNewAttempts(IEnumerable<DemoHttpAttemptSnapshot> attempts)
     {
-        foreach (var attempt in attempts)
+        foreach (var attempt in from attempt in attempts
+                                let seen = _loggedAttempts.GetValueOrDefault(attempt.Path)
+                                where attempt.Attempt > seen
+                                select attempt)
         {
-            var seen = _loggedAttempts.GetValueOrDefault(attempt.Path);
-            if (attempt.Attempt <= seen) continue;
-
             _loggedAttempts[attempt.Path] = attempt.Attempt;
             var status = attempt.StatusCode == 0 ? "ERR" : attempt.StatusCode.ToString(CultureInfo.InvariantCulture);
             var retryAfter = attempt.RetryAfter is { } after ? $" · Retry-After {after}s" : string.Empty;
-            RetryLog.Insert(0, string.Format(CultureInfo.InvariantCulture, "[{0}] GET {1} · attempt {2} · {3}{4} · {5:0} ms",
-                attempt.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture),
-                attempt.Path, attempt.Attempt, status, retryAfter, attempt.ElapsedMs));
+            RetryLog.Insert(0,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "[{0}] GET {1} · attempt {2} · {3}{4} · {5:0} ms",
+                    attempt.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture),
+                    attempt.Path,
+                    attempt.Attempt,
+                    status,
+                    retryAfter,
+                    attempt.ElapsedMs));
         }
 
         TrimLog();
@@ -438,17 +450,20 @@ public sealed partial class HttpViewModel : DemoViewModelBase
             {
                 row.Kind = "ok";
                 row.StatusText = download.Resumed ? "206 Partial" : "200 OK";
-                row.Meta = string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB · {1}",
-                    download.Bytes / 1024.0,
-                    download.Resumed ? $"resumed @ {download.ResumeOffset}" : "fresh");
+                row.Meta = string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB · {1}", download.Bytes / 1024.0, download.Resumed ? $"resumed @ {download.ResumeOffset}" : "fresh");
                 if (_loggedCompletions.Add(row.Path))
                 {
-                    RetryLog.Insert(0, string.Format(CultureInfo.InvariantCulture, "[{0}] GET {1} · {2} · {3:0.0} KB{4}",
-                        DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture),
-                        row.Path,
-                        row.StatusText,
-                        download.Bytes / 1024.0,
-                        download.Resumed ? $" · Range resume offset {download.ResumeOffset}" : string.Empty));
+                    RetryLog.Insert(0,
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            "[{0}] GET {1} · {2} · {3:0.0} KB{4}",
+                            DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture),
+                            row.Path,
+                            row.StatusText,
+                            download.Bytes / 1024.0,
+                            download.Resumed
+                                ? $" · Range resume offset {download.ResumeOffset}"
+                                : string.Empty));
                 }
             }
             else if (download.Bytes > 0 || activeItems.Any(a => a.Index == index))
@@ -460,8 +475,13 @@ public sealed partial class HttpViewModel : DemoViewModelBase
                     : string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB", download.Bytes / 1024.0);
                 if (download.Resumed && _loggedResumes.Add(row.Path))
                 {
-                    RetryLog.Insert(0, string.Format(CultureInfo.InvariantCulture, "[{0}] GET {1} · Range resume from {2} bytes",
-                        DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture), row.Path, download.ResumeOffset));
+                    RetryLog.Insert(0,
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            "[{0}] GET {1} · Range resume from {2} bytes",
+                            DateTime.Now.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture),
+                            row.Path,
+                            download.ResumeOffset));
                 }
             }
             else
@@ -499,17 +519,18 @@ public sealed partial class HttpViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
         RunMonitoredAsync((ct, monitor) => DemoExecutor.RunHttpAsync(
-            ct,
-            new HttpRunOptions(
-                Concurrency,
-                Retries,
-                RateLimit,
-                IsDownloads,
-                EnableResume,
-                ValidateContentLength,
-                ClientName,
-                Endpoints,
-                RetriableStatuses,
-                DestinationFolder),
-            monitor), cancellationToken);
+                ct,
+                new HttpRunOptions(
+                    Concurrency,
+                    Retries,
+                    RateLimit,
+                    IsDownloads,
+                    EnableResume,
+                    ValidateContentLength,
+                    ClientName,
+                    Endpoints,
+                    RetriableStatuses,
+                    DestinationFolder),
+                monitor),
+            cancellationToken);
 }

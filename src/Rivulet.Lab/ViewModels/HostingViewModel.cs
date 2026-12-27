@@ -7,7 +7,7 @@ using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.ViewModels;
 
-public partial class HostingViewModel : DemoViewModelBase
+public sealed partial class HostingViewModel : DemoViewModelBase
 {
     private double _probeAgeSeconds;
     private bool _hasProbed;
@@ -66,15 +66,21 @@ public partial class HostingViewModel : DemoViewModelBase
     public string AddRivuletLine => $"AddRivulet(\"{NamedProfile}\", configuration)";
     public string HostedServiceLine => $"AddHostedService · {WorkerService}";
     public string ConfigBindingCaption => $"{ConfigurationSource} → ParallelOptionsRivulet · ReloadOnChange={(ReloadOnChange ? "on" : "off")}";
+
+    // ReSharper disable MemberCanBeMadeStatic.Global
     public string HeaderLifecycleCaption => $"IHostApplicationLifetime · GracefulShutdownTimeout {ShutdownTimeoutSeconds} s";
     public string ShutdownTimeoutText => $"GracefulShutdownTimeout {ShutdownTimeoutSeconds} s";
+
+    // ReSharper restore MemberCanBeMadeStatic.Global
 
     public bool IsUnhealthy => _hostStatus is not null
         ? string.Equals(_hostStatus, "Unhealthy", StringComparison.OrdinalIgnoreCase)
         : Errors >= UnhealthyFailureThreshold;
+
     public bool IsDegraded => !IsUnhealthy && (_hostStatus is not null
         ? string.Equals(_hostStatus, "Degraded", StringComparison.OrdinalIgnoreCase)
         : HealthErrorRate >= ErrorRateThresholdPercent && Processed > 0);
+
     public bool IsHealthy => !IsUnhealthy && !IsDegraded;
     public string HealthText => _hostStatus ?? (IsUnhealthy ? "Unhealthy" : IsDegraded ? "Degraded" : "Healthy");
     public double HealthErrorRate => Processed > 0 ? Errors * 100.0 / Processed : 0;
@@ -333,13 +339,13 @@ public partial class HostingViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(ConsecutiveFailuresText));
         NotifyHealth();
 
-        if (monitor.IsCompleted)
-        {
-            ActiveWorkers = 0;
-            QueueDepth = 0;
-            NotifyHost();
-            FinishRun();
-        }
+        if (!monitor.IsCompleted)
+            return;
+
+        ActiveWorkers = 0;
+        QueueDepth = 0;
+        NotifyHost();
+        FinishRun();
     }
 
     protected override void OnStopped()
@@ -355,11 +361,12 @@ public partial class HostingViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
         RunMonitoredAsync((ct, monitor) => DemoExecutor.RunHostingAsync(
-            ct,
-            new HostingRunOptions(
-                NamedProfile,
-                WorkerService,
-                ConfigurationSource,
-                ReloadOnChange),
-            monitor), cancellationToken);
+                ct,
+                new HostingRunOptions(
+                    NamedProfile,
+                    WorkerService,
+                    ConfigurationSource,
+                    ReloadOnChange),
+                monitor),
+            cancellationToken);
 }

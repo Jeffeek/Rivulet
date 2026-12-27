@@ -39,20 +39,21 @@ public sealed class MotionTests
         Motion.SetEnter(control, true);
         control.RenderTransform.ShouldBeNull();
 
-        return Ui.Host(panel, async _ =>
-        {
-            var translate = control.RenderTransform.ShouldBeOfType<TranslateTransform>();
-            await Ui.WaitUntil(() => faded() && translate.Y == 0);
+        return Ui.Host(panel,
+            async _ =>
+            {
+                var translate = control.RenderTransform.ShouldBeOfType<TranslateTransform>();
+                await Ui.WaitUntil(() => faded() && translate.Y == 0);
 
-            control.RenderTransform = null;
-            panel.Children.Remove(control);
-            panel.Children.Add(control);
-            Motion.SetEnter(control, false);
-            Motion.SetEnter(control, true);
-            Dispatcher.UIThread.RunJobs();
+                control.RenderTransform = null;
+                panel.Children.Remove(control);
+                panel.Children.Add(control);
+                Motion.SetEnter(control, false);
+                Motion.SetEnter(control, true);
+                Dispatcher.UIThread.RunJobs();
 
-            control.RenderTransform.ShouldBeNull();
-        });
+                control.RenderTransform.ShouldBeNull();
+            });
     });
 
     [Fact]
@@ -60,15 +61,16 @@ public sealed class MotionTests
     {
         var control = new Border();
 
-        return Ui.Host(control, _ =>
-        {
-            Motion.SetGrowX(control, true);
+        return Ui.Host(control,
+            _ =>
+            {
+                Motion.SetGrowX(control, true);
 
-            var scale = control.RenderTransform.ShouldBeOfType<ScaleTransform>();
-            scale.ScaleX.ShouldBe(0);
-            control.RenderTransformOrigin.ShouldBe(new RelativePoint(0, 0.5, RelativeUnit.Relative));
-            return Task.CompletedTask;
-        });
+                var scale = control.RenderTransform.ShouldBeOfType<ScaleTransform>();
+                scale.ScaleX.ShouldBe(0);
+                control.RenderTransformOrigin.ShouldBe(new RelativePoint(0, 0.5, RelativeUnit.Relative));
+                return Task.CompletedTask;
+            });
     });
 
     [Fact]
@@ -77,12 +79,13 @@ public sealed class MotionTests
         var control = new Border();
         var pulsed = DippedAndRestored(control);
 
-        return Ui.Host(control, async _ =>
-        {
-            Motion.SetPulse(control, true);
+        return Ui.Host(control,
+            _ =>
+            {
+                Motion.SetPulse(control, true);
 
-            await Ui.WaitUntil(pulsed);
-        });
+                return Ui.WaitUntil(pulsed);
+            });
     });
 
     [Fact]
@@ -94,16 +97,17 @@ public sealed class MotionTests
         var immediatePulsed = DippedAndRestored(immediate);
         Motion.SetEnterDelay(delayed, 600_000);
 
-        return Ui.Host(new Panel { Children = { delayed, immediate } }, async _ =>
-        {
-            Motion.SetPulse(delayed, true);
-            Motion.SetPulse(immediate, true);
+        return Ui.Host(new Panel { Children = { delayed, immediate } },
+            async _ =>
+            {
+                Motion.SetPulse(delayed, true);
+                Motion.SetPulse(immediate, true);
 
-            // Once the undelayed pulse has played, an undelayed "delayed" one would have too.
-            await Ui.WaitUntil(immediatePulsed);
-            delayedPulsed().ShouldBeFalse();
-            delayed.Opacity.ShouldBe(1);
-        });
+                // Once the undelayed pulse has played, an undelayed "delayed" one would have too.
+                await Ui.WaitUntil(immediatePulsed);
+                delayedPulsed().ShouldBeFalse();
+                delayed.Opacity.ShouldBe(1);
+            });
     });
 
     [Fact]
@@ -113,11 +117,12 @@ public sealed class MotionTests
         Motion.SetGrowX(control, true);
         Motion.SetGrowX(control, false);
 
-        return Ui.Host(control, _ =>
-        {
-            control.RenderTransform.ShouldBeNull();
-            return Task.CompletedTask;
-        });
+        return Ui.Host(control,
+            _ =>
+            {
+                control.RenderTransform.ShouldBeNull();
+                return Task.CompletedTask;
+            });
     });
 
     [Fact]
@@ -131,26 +136,27 @@ public sealed class MotionTests
             if (e.Property == Visual.OpacityProperty && text.Opacity < 1) dims++;
         };
 
-        return Ui.Host(text, async _ =>
-        {
-            text.FontSize = 20;
-            Dispatcher.UIThread.RunJobs();
-            dims.ShouldBe(0);
+        return Ui.Host(text,
+            async _ =>
+            {
+                text.FontSize = 20;
+                Dispatcher.UIThread.RunJobs();
+                dims.ShouldBe(0);
 
-            text.Text = "2";
-            await Ui.WaitUntil(() => dims > 0 && text.Opacity == 1);
-            text.RenderTransform.ShouldBeNull();
+                text.Text = "2";
+                await Ui.WaitUntil(() => dims > 0 && Math.Abs(text.Opacity - 1) < 0.001);
+                text.RenderTransform.ShouldBeNull();
 
-            Motion.SetFlashOnChange(text, false);
-            Motion.SetShakeOnTextChange(text, true);
-            dims = 0;
-            text.Text = "3";
+                Motion.SetFlashOnChange(text, false);
+                Motion.SetShakeOnTextChange(text, true);
+                dims = 0;
+                text.Text = "3";
 
-            // The shake is applied synchronously, so the text handler has run by now.
-            text.RenderTransform.ShouldBeOfType<TranslateTransform>();
-            dims.ShouldBe(0);
-            text.Opacity.ShouldBe(1);
-        });
+                // The shake is applied synchronously, so the text handler has run by now.
+                text.RenderTransform.ShouldBeOfType<TranslateTransform>();
+                dims.ShouldBe(0);
+                text.Opacity.ShouldBe(1, 0.001);
+            });
     });
 
     [Fact]
@@ -160,23 +166,24 @@ public sealed class MotionTests
         Motion.SetShakeOnTextChange(text, true);
         Motion.SetShakeOnTextChange(text, false);
 
-        return Ui.Host(text, _ =>
-        {
-            text.Text = "2";
-            Dispatcher.UIThread.RunJobs();
+        return Ui.Host(text,
+            _ =>
+            {
+                text.Text = "2";
+                Dispatcher.UIThread.RunJobs();
 
-            text.RenderTransform.ShouldBeNull();
-            return Task.CompletedTask;
-        });
+                text.RenderTransform.ShouldBeNull();
+                return Task.CompletedTask;
+            });
     });
 
-    private static Func<bool> DippedAndRestored(Control control)
+    private static Func<bool> DippedAndRestored(Visual control)
     {
         var dipped = false;
         control.PropertyChanged += (_, e) =>
         {
             if (e.Property == Visual.OpacityProperty && control.Opacity < 1) dipped = true;
         };
-        return () => dipped && control.Opacity == 1;
+        return () => dipped && Math.Abs(control.Opacity - 1) < 0.001;
     }
 }

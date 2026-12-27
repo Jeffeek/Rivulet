@@ -1,3 +1,4 @@
+using System.Globalization;
 using Rivulet.Core;
 using Rivulet.Lab.Models;
 using Rivulet.Lab.ViewModels;
@@ -6,7 +7,7 @@ namespace Rivulet.Lab.Tests.ViewModels;
 
 public sealed class OverviewViewModelTests
 {
-    private static OverviewGroup[] Groups(OverviewViewModel vm) => [vm.DataIo, vm.Databases, vm.Composition, vm.Observability, vm.Runtime];
+    private static IEnumerable<OverviewGroup> Groups(OverviewViewModel vm) => [vm.DataIo, vm.Databases, vm.Composition, vm.Observability, vm.Runtime];
 
     [Fact]
     public void Groups_ListEveryNonCorePackage()
@@ -49,8 +50,8 @@ public sealed class OverviewViewModelTests
         vm.ScenarioCountText.ShouldBe($"{vm.CoreScenarioChips.Count} scenarios");
         vm.FrameworksText.ShouldBe("net10.0 / net11.0");
         vm.IntroText.ShouldContain(PackageCatalog.VersionLabel);
-        int.Parse(vm.DefaultMaxDegreeText, System.Globalization.CultureInfo.InvariantCulture).ShouldBe(defaults.MaxDegreeOfParallelism);
-        int.Parse(vm.DefaultChannelCapacityText, System.Globalization.CultureInfo.InvariantCulture).ShouldBe(defaults.ChannelCapacity);
+        int.Parse(vm.DefaultMaxDegreeText, CultureInfo.InvariantCulture).ShouldBe(defaults.MaxDegreeOfParallelism);
+        int.Parse(vm.DefaultChannelCapacityText, CultureInfo.InvariantCulture).ShouldBe(defaults.ChannelCapacity);
         vm.DefaultErrorModeText.ShouldBe(nameof(ErrorMode.FailFast));
     }
 }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Rivulet.Lab.Models;
 using Rivulet.Lab.Tests.Infrastructure;
 using Rivulet.Lab.ViewModels;
@@ -25,10 +26,14 @@ public sealed class HostingViewModelTests
         vm.HostLog.ShouldBeEmpty();
     });
 
-    [Theory]
-    [InlineData("HighThroughput", 50, "500/s · burst 1000", "CollectAndContinue")]
-    [InlineData("LowLatency", 12, "100/s · burst 100", "FailFast")]
-    public Task SetProfile_WhileStopped_AppliesProfile(string profile, int dop, string rate, string errorMode) => Ui.Run(() =>
+    [Theory, InlineData("HighThroughput", 50, "500/s · burst 1000", "CollectAndContinue"),
+     InlineData("LowLatency", 12, "100/s · burst 100", "FailFast")]
+    public Task SetProfile_WhileStopped_AppliesProfile(
+        string profile,
+        int dop,
+        string rate,
+        string errorMode
+    ) => Ui.Run(() =>
     {
         var vm = new HostingViewModel();
 
@@ -52,7 +57,7 @@ public sealed class HostingViewModelTests
     public Task Configuration_IsReflectedInJsonAndSnippet() => Ui.Run(static () =>
     {
         var vm = new HostingViewModel();
-        System.Text.Json.JsonDocument.Parse(vm.ConfigurationJson).Dispose();
+        JsonDocument.Parse(vm.ConfigurationJson).Dispose();
         vm.CodeSnippet.ShouldContain(": ParallelWorkerService<DataItem, ProcessedItem>(logger,");
 
         vm.ConfigurationSource = "environment variables";
@@ -74,12 +79,14 @@ public sealed class HostingViewModelTests
         vm.HostLog.ShouldBeEmpty();
     });
 
-    [Theory]
-    [InlineData(100, 9, "Healthy", "9.0% below")]
-    [InlineData(100, 10, "Unhealthy", "10.0% above")]
-    [InlineData(20, 2, "Degraded", "10.0% above")]
-    [InlineData(0, 0, "Healthy", "0.0% below")]
-    public Task Health_WithoutHostProbe_FollowsThresholds(int processed, int errors, string health, string detail) => Ui.Run(() =>
+    [Theory, InlineData(100, 9, "Healthy", "9.0% below"), InlineData(100, 10, "Unhealthy", "10.0% above"),
+     InlineData(20, 2, "Degraded", "10.0% above"), InlineData(0, 0, "Healthy", "0.0% below")]
+    public Task Health_WithoutHostProbe_FollowsThresholds(
+        int processed,
+        int errors,
+        string health,
+        string detail
+    ) => Ui.Run(() =>
     {
         var vm = new HostingViewModel { Processed = processed, Errors = errors };
 
@@ -116,7 +123,7 @@ public sealed class HostingViewModelTests
         vm.SetProfileCommand.Execute("LowLatency");
         vm.NamedProfile.ShouldBe("HighThroughput");
 
-        await Ui.WaitUntil(() => vm.Processed > 0 && vm.QueueDepth > 0 && vm.HostLog.Any(static l => l.Contains("RivuletHealthCheck: status")));
+        await Ui.WaitUntil(() => vm is { Processed: > 0, QueueDepth: > 0 } && vm.HostLog.Any(static l => l.Contains("RivuletHealthCheck: status")));
 
         // The status itself depends on process-wide metric counters, so only the propagation is checked.
         vm.HostLog.ShouldContain(l => l.Contains($"RivuletHealthCheck: status {vm.HealthText} · rivulet:"));
@@ -159,9 +166,8 @@ public sealed class HostingViewModelTests
         vm.StopHostCommand.Execute(null);
     });
 
-    [Theory]
-    [InlineData("appsettings.json", "builder.Configuration.AddJsonFile(\"appsettings.json\"")]
-    [InlineData("environment variables", "builder.Configuration.AddEnvironmentVariables();")]
+    [Theory, InlineData("appsettings.json", "builder.Configuration.AddJsonFile(\"appsettings.json\""),
+     InlineData("environment variables", "builder.Configuration.AddEnvironmentVariables();")]
     public Task CodeSnippet_RegistersTheConfigurationSource(string source, string expected) => Ui.Run(() =>
         new HostingViewModel { ConfigurationSource = source }.CodeSnippet.ShouldStartWith(expected));
 }

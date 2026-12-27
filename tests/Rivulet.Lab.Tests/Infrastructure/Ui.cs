@@ -3,11 +3,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
-using Rivulet.Lab.Models;
 using Rivulet.Lab.Services;
+using Xunit.Sdk;
+using Xunit.v3;
 
 // AppearanceService, MotionService and the Avalonia dispatcher are process-wide state.
-[assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
+[assembly: Parallelization(Mode = ParallelMode.None)]
 
 namespace Rivulet.Lab.Tests.Infrastructure;
 
@@ -73,7 +74,9 @@ internal static class Ui
         var deadline = DateTime.UtcNow + Timeout;
         while (!condition())
         {
-            if (DateTime.UtcNow > deadline) throw new TimeoutException($"Condition not met within {Timeout}: {description}");
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException($"Condition not met within {Timeout}: {description}");
+
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
     }

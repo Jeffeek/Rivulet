@@ -313,8 +313,7 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
             {
                 var active = activeItems[i];
                 if (active.Retrying && IsHooksEnabled)
-                    WorkersList.Add(new CoreWorker($"W{i + 1}", $"#{active.Index + 1}",
-                        $"Retry {active.Attempts}/{MaxRetries + 1} · {BaseDelayMs} ms", "warn"));
+                    WorkersList.Add(new CoreWorker($"W{i + 1}", $"#{active.Index + 1}", $"Retry {active.Attempts}/{MaxRetries + 1} · {BaseDelayMs} ms", "warn"));
                 else
                     WorkersList.Add(new CoreWorker($"W{i + 1}", $"#{active.Index + 1}", "Running", "run"));
             }
@@ -356,13 +355,16 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
 
         if (IsHooksEnabled)
         {
-            foreach (var ev in monitor.Events)
-                if (_eventKeys.Add(ev))
-                    EventRows.Insert(0, new CoreEventRow(
+            foreach (var ev in monitor.Events.Where(ev => _eventKeys.Add(ev)))
+            {
+                EventRows.Insert(0,
+                    new CoreEventRow(
                         ev.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture),
                         ev.Hook,
                         ev.ItemIndex is { } idx ? $"#{idx + 1}" : "—",
                         ev.Detail));
+            }
+
             while (EventRows.Count > 50)
                 EventRows.RemoveAt(EventRows.Count - 1);
         }
@@ -377,7 +379,9 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
         for (var i = 0; i < 3; i++)
         {
             var next = monitor.Started + i + 1;
-            if (next > Total) break;
+            if (next > Total)
+                break;
+
             desiredQueue.Add($"#{next} · Queued");
         }
 
@@ -613,25 +617,26 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
         RunMonitoredAsync((ct, monitor) => DemoExecutor.RunCoreAsync(
-            ct,
-            new CoreRunOptions(
-                Workers,
-                MaxRetries,
-                BaseDelayMs,
-                SelectedBackoff,
-                SelectedErrorMode,
-                IsRateLimitOn,
-                RateTokensPerSecond,
-                RateBurst,
-                IsCircuitOn,
-                CircuitFailureThreshold,
-                CircuitOpenTimeoutSeconds,
-                IsOrderedOutput,
-                ChannelCapacity,
-                IsAdaptiveOn,
-                SelectedOperator,
-                PerItemTimeoutMs,
-                IsFallbackEnabled,
-                IsHooksEnabled),
-            monitor), cancellationToken);
+                ct,
+                new CoreRunOptions(
+                    Workers,
+                    MaxRetries,
+                    BaseDelayMs,
+                    SelectedBackoff,
+                    SelectedErrorMode,
+                    IsRateLimitOn,
+                    RateTokensPerSecond,
+                    RateBurst,
+                    IsCircuitOn,
+                    CircuitFailureThreshold,
+                    CircuitOpenTimeoutSeconds,
+                    IsOrderedOutput,
+                    ChannelCapacity,
+                    IsAdaptiveOn,
+                    SelectedOperator,
+                    PerItemTimeoutMs,
+                    IsFallbackEnabled,
+                    IsHooksEnabled),
+                monitor),
+            cancellationToken);
 }

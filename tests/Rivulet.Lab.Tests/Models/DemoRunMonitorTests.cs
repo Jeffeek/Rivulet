@@ -67,9 +67,7 @@ public sealed class DemoRunMonitorTests
         _monitor.ActiveItems.ShouldBeEmpty();
     }
 
-    [Theory]
-    [InlineData(true, "IOException: boom (transient=true)")]
-    [InlineData(false, "IOException: boom (transient=false)")]
+    [Theory, InlineData(true, "IOException: boom (transient=true)"), InlineData(false, "IOException: boom (transient=false)")]
     public void ItemFailed_RecordsErrorAndFailedCompletion(bool transient, string detail)
     {
         _monitor.ItemStarted(4);
@@ -205,7 +203,8 @@ public sealed class DemoRunMonitorTests
     {
         _monitor.NoteProgress(new ProgressSnapshot { ItemsStarted = 10, ItemsCompleted = 8 });
         _monitor.NoteProgress(new ProgressSnapshot { ItemsStarted = 4, ItemsCompleted = 2 });
-        _monitor.NoteMetrics(new MetricsSnapshot { TotalRetries = 5, TotalFailures = long.MaxValue, ThrottleEvents = 3, DrainEvents = 2, QueueDepth = 7 });
+        _monitor.NoteMetrics(new MetricsSnapshot
+            { TotalRetries = 5, TotalFailures = long.MaxValue, ThrottleEvents = 3, DrainEvents = 2, QueueDepth = 7 });
         _monitor.NoteMetrics(new MetricsSnapshot { TotalRetries = 1, QueueDepth = -1 });
 
         _monitor.Started.ShouldBe(10);

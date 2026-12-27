@@ -17,20 +17,21 @@ public sealed class WorkbenchHeaderTests
         var vm = new CoreViewModel();
         var header = new WorkbenchHeader { DataContext = vm };
 
-        return Ui.Host(header, async _ =>
-        {
-            var pill = header.FindControl<Border>("StatePill").ShouldNotBeNull();
-            var primary = header.FindControl<Button>("PrimaryButton").ShouldNotBeNull();
-            var dims = CountDims(primary);
-            pill.IsVisible.ShouldBeFalse();
+        return Ui.Host(header,
+            async _ =>
+            {
+                var pill = header.FindControl<Border>("StatePill").ShouldNotBeNull();
+                var primary = header.FindControl<Button>("PrimaryButton").ShouldNotBeNull();
+                var dims = CountDims(primary);
+                pill.IsVisible.ShouldBeFalse();
 
-            primary.Command.ShouldNotBeNull().Execute(null);
-            vm.IsRunning.ShouldBeTrue();
+                primary.Command.ShouldNotBeNull().Execute(null);
+                vm.IsRunning.ShouldBeTrue();
 
-            await Ui.WaitUntil(() => dims() > 0 && pill.RenderTransform is TranslateTransform);
-            pill.IsVisible.ShouldBeTrue();
-            vm.ResetCommand.Execute(null);
-        });
+                await Ui.WaitUntil(() => dims() > 0 && pill.RenderTransform is TranslateTransform);
+                pill.IsVisible.ShouldBeTrue();
+                vm.ResetCommand.Execute(null);
+            });
     });
 
     [Fact]
@@ -39,19 +40,21 @@ public sealed class WorkbenchHeaderTests
         var vm = new CoreViewModel();
         var header = new WorkbenchHeader { DataContext = vm };
 
-        return Ui.Host(header, async _ =>
-        {
-            var pause = header.FindControl<Button>("PauseButton").ShouldNotBeNull();
-            var dims = CountDims(pause);
-            vm.PrimaryActionCommand.Execute(null);
-            Dispatcher.UIThread.RunJobs();
+        return Ui.Host(
+            header,
+            async _ =>
+            {
+                var pause = header.FindControl<Button>("PauseButton").ShouldNotBeNull();
+                var dims = CountDims(pause);
+                vm.PrimaryActionCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
 
-            pause.Command.ShouldNotBeNull().Execute(null);
-            vm.IsPaused.ShouldBeTrue();
+                pause.Command.ShouldNotBeNull().Execute(null);
+                vm.IsPaused.ShouldBeTrue();
 
-            await Ui.WaitUntil(() => dims() > 0 && pause.Opacity == 1);
-            vm.ResetCommand.Execute(null);
-        });
+                await Ui.WaitUntil(() => dims() > 0 && Math.Abs(pause.Opacity - 1) < 0.001);
+                vm.ResetCommand.Execute(null);
+            });
     });
 
     [Fact]
@@ -61,15 +64,17 @@ public sealed class WorkbenchHeaderTests
         var vm = new CoreViewModel();
         var header = new WorkbenchHeader { DataContext = vm };
 
-        return Ui.Host(header, _ =>
-        {
-            vm.PrimaryActionCommand.Execute(null);
-            Dispatcher.UIThread.RunJobs();
+        return Ui.Host(
+            header,
+            _ =>
+            {
+                vm.PrimaryActionCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
 
-            header.FindControl<Border>("StatePill").ShouldNotBeNull().RenderTransform.ShouldBeNull();
-            vm.ResetCommand.Execute(null);
-            return Task.CompletedTask;
-        });
+                header.FindControl<Border>("StatePill").ShouldNotBeNull().RenderTransform.ShouldBeNull();
+                vm.ResetCommand.Execute(null);
+                return Task.CompletedTask;
+            });
     });
 
     [Fact]
@@ -79,21 +84,23 @@ public sealed class WorkbenchHeaderTests
         var current = new CoreViewModel();
         var header = new WorkbenchHeader { DataContext = previous };
 
-        return Ui.Host(header, async _ =>
-        {
-            var pill = header.FindControl<Border>("StatePill").ShouldNotBeNull();
-            header.DataContext = current;
+        return Ui.Host(
+            header,
+            async _ =>
+            {
+                var pill = header.FindControl<Border>("StatePill").ShouldNotBeNull();
+                header.DataContext = current;
 
-            previous.PrimaryActionCommand.Execute(null);
-            Dispatcher.UIThread.RunJobs();
-            pill.RenderTransform.ShouldBeNull();
+                previous.PrimaryActionCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                pill.RenderTransform.ShouldBeNull();
 
-            current.PrimaryActionCommand.Execute(null);
-            await Ui.WaitUntil(() => pill.RenderTransform is TranslateTransform);
+                current.PrimaryActionCommand.Execute(null);
+                await Ui.WaitUntil(() => pill.RenderTransform is TranslateTransform);
 
-            previous.ResetCommand.Execute(null);
-            current.ResetCommand.Execute(null);
-        });
+                previous.ResetCommand.Execute(null);
+                current.ResetCommand.Execute(null);
+            });
     });
 
     [Fact]
@@ -103,23 +110,25 @@ public sealed class WorkbenchHeaderTests
         var header = new WorkbenchHeader { DataContext = vm };
         var panel = new Panel { Children = { header } };
 
-        return Ui.Host(panel, async _ =>
-        {
-            var pill = header.FindControl<Border>("StatePill").ShouldNotBeNull();
-            panel.Children.Remove(header);
+        return Ui.Host(
+            panel,
+            async _ =>
+            {
+                var pill = header.FindControl<Border>("StatePill").ShouldNotBeNull();
+                panel.Children.Remove(header);
 
-            vm.PrimaryActionCommand.Execute(null);
-            Dispatcher.UIThread.RunJobs();
-            pill.RenderTransform.ShouldBeNull();
-            vm.ResetCommand.Execute(null);
+                vm.PrimaryActionCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                pill.RenderTransform.ShouldBeNull();
+                vm.ResetCommand.Execute(null);
 
-            panel.Children.Add(header);
-            Dispatcher.UIThread.RunJobs();
-            vm.PrimaryActionCommand.Execute(null);
+                panel.Children.Add(header);
+                Dispatcher.UIThread.RunJobs();
+                vm.PrimaryActionCommand.Execute(null);
 
-            await Ui.WaitUntil(() => pill.RenderTransform is TranslateTransform);
-            vm.ResetCommand.Execute(null);
-        });
+                await Ui.WaitUntil(() => pill.RenderTransform is TranslateTransform);
+                vm.ResetCommand.Execute(null);
+            });
     });
 
     [Fact]
@@ -128,25 +137,28 @@ public sealed class WorkbenchHeaderTests
         var vm = new CoreViewModel();
         var header = new WorkbenchHeader { DataContext = vm };
 
-        return Ui.Host(header, _ =>
-        {
-            AppearanceService.Instance.AnimationsEnabled.ShouldBeTrue();
+        return Ui.Host(
+            header,
+            _ =>
+            {
+                AppearanceService.Instance.AnimationsEnabled.ShouldBeTrue();
 
-            vm.PrimaryActionCommand.Execute(null);
-            vm.ResetCommand.Execute(null);
-            Dispatcher.UIThread.RunJobs();
+                vm.PrimaryActionCommand.Execute(null);
+                vm.ResetCommand.Execute(null);
+                Dispatcher.UIThread.RunJobs();
 
-            header.FindControl<Border>("StatePill").ShouldNotBeNull().RenderTransform.ShouldBeNull();
-            return Task.CompletedTask;
-        });
+                header.FindControl<Border>("StatePill").ShouldNotBeNull().RenderTransform.ShouldBeNull();
+                return Task.CompletedTask;
+            });
     });
 
-    private static Func<int> CountDims(Control control)
+    private static Func<int> CountDims(Visual control)
     {
         var dims = 0;
         control.PropertyChanged += (_, e) =>
         {
-            if (e.Property == Visual.OpacityProperty && control.Opacity < 1) dims++;
+            if (e.Property == Visual.OpacityProperty && control.Opacity < 1)
+                dims++;
         };
         return () => dims;
     }

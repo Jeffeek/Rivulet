@@ -51,25 +51,15 @@ public sealed class ShellViewModelTests
         ((NavItemViewModel)shell.NavEntries[1]).HasPackage.ShouldBeTrue();
     });
 
-    [Theory]
-    [InlineData("Core", "Core", typeof(CoreViewModel))]
-    [InlineData("pipeline", "Pipeline", typeof(PipelineViewModel))]
-    [InlineData("Diagnostics", "Diagnostics", typeof(DiagnosticsViewModel))]
-    [InlineData("OpenTelemetry", "OpenTelemetry", typeof(OpenTelemetryViewModel))]
-    [InlineData("csv", "Csv", typeof(CsvViewModel))]
-    [InlineData("Http", "Http", typeof(HttpViewModel))]
-    [InlineData("io", "IO", typeof(IoViewModel))]
-    [InlineData("Sql", "Sql", typeof(SqlViewModel))]
-    [InlineData("SqlServer", "SqlServer", typeof(SqlServerViewModel))]
-    [InlineData("PostgreSql", "PostgreSql", typeof(PostgreSqlViewModel))]
-    [InlineData("MySql", "MySql", typeof(MySqlViewModel))]
-    [InlineData("Polly", "Polly", typeof(PollyViewModel))]
-    [InlineData("Hosting", "Hosting", typeof(HostingViewModel))]
-    [InlineData("Testing", "Testing", typeof(TestingViewModel))]
-    [InlineData("APPEARANCE", "Appearance", typeof(AppearanceViewModel))]
-    [InlineData("overview", "Overview", typeof(OverviewViewModel))]
-    [InlineData("nowhere", "Overview", typeof(OverviewViewModel))]
-    [InlineData("  ", "Overview", typeof(OverviewViewModel))]
+    [Theory, InlineData("Core", "Core", typeof(CoreViewModel)), InlineData("pipeline", "Pipeline", typeof(PipelineViewModel)),
+     InlineData("Diagnostics", "Diagnostics", typeof(DiagnosticsViewModel)),
+     InlineData("OpenTelemetry", "OpenTelemetry", typeof(OpenTelemetryViewModel)), InlineData("csv", "Csv", typeof(CsvViewModel)),
+     InlineData("Http", "Http", typeof(HttpViewModel)), InlineData("io", "IO", typeof(IoViewModel)), InlineData("Sql", "Sql", typeof(SqlViewModel)),
+     InlineData("SqlServer", "SqlServer", typeof(SqlServerViewModel)), InlineData("PostgreSql", "PostgreSql", typeof(PostgreSqlViewModel)),
+     InlineData("MySql", "MySql", typeof(MySqlViewModel)), InlineData("Polly", "Polly", typeof(PollyViewModel)),
+     InlineData("Hosting", "Hosting", typeof(HostingViewModel)), InlineData("Testing", "Testing", typeof(TestingViewModel)),
+     InlineData("APPEARANCE", "Appearance", typeof(AppearanceViewModel)), InlineData("overview", "Overview", typeof(OverviewViewModel)),
+     InlineData("nowhere", "Overview", typeof(OverviewViewModel)), InlineData("  ", "Overview", typeof(OverviewViewModel))]
     public Task Navigate_ShowsPageAndSelectsItsEntry(string key, string selected, Type pageType) => WithShell(shell =>
     {
         shell.Navigate("Appearance");

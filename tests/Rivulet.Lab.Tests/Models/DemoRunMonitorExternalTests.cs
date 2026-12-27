@@ -28,7 +28,7 @@ public sealed class DemoRunMonitorExternalTests
     {
         _monitor.FileStarted("a");
         _monitor.FileCompleted("a", new FileOperationResult { BytesProcessed = 10, RecordCount = 1 });
-        _monitor.FileFailed("a", new IOException("x"));
+        _monitor.FileFailed("a");
         _monitor.Files.ShouldHaveSingleItem().Failed.ShouldBeTrue();
 
         _monitor.FileStarted("a");
@@ -41,7 +41,7 @@ public sealed class DemoRunMonitorExternalTests
     public void FileCompletionOrFailure_WithoutStart_StillListsTheFile()
     {
         _monitor.FileCompleted("done", new FileOperationResult { BytesProcessed = 1 });
-        _monitor.FileFailed("bad", new IOException("x"));
+        _monitor.FileFailed("bad");
 
         _monitor.Files.Select(static f => (f.Path, f.Completed, f.Failed)).ShouldBe([("done", true, false), ("bad", true, true)]);
     }
@@ -67,9 +67,14 @@ public sealed class DemoRunMonitorExternalTests
         _monitor.DownloadProgress(uri, 300, null);
 
         var partial = _monitor.Downloads.ShouldHaveSingleItem();
-        partial.ShouldBe(new DemoDownloadSnapshot("/downloads/file-1.bin", 500, 1000, true, 100, false));
+        partial.ShouldBe(new DemoDownloadSnapshot("/downloads/file-1.bin",
+            500,
+            1000,
+            true,
+            100,
+            false));
 
-        _monitor.DownloadCompleted(uri, "file-1.bin", 900);
+        _monitor.DownloadCompleted(uri, 900);
 
         _monitor.Downloads.ShouldHaveSingleItem().ShouldBe(partial with { Bytes = 900, Completed = true });
     }
@@ -77,7 +82,7 @@ public sealed class DemoRunMonitorExternalTests
     [Fact]
     public void DownloadCompleted_WithUnknownTotal_UsesFinalSize()
     {
-        _monitor.DownloadCompleted(new Uri("http://localhost/x"), "x", 64);
+        _monitor.DownloadCompleted(new Uri("http://localhost/x"), 64);
 
         _monitor.Downloads.ShouldHaveSingleItem().TotalBytes.ShouldBe(64);
     }
@@ -113,7 +118,13 @@ public sealed class DemoRunMonitorExternalTests
     [Fact]
     public void OtelHooks_BuildRootAndItemSpansRelativeToTraceStart()
     {
-        var traceStart = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var traceStart = new DateTime(2026,
+            1,
+            1,
+            0,
+            0,
+            0,
+            DateTimeKind.Utc);
         using var root = StartActivity("pipeline", traceStart);
         using var item = StartActivity("item", traceStart.AddMilliseconds(10));
         item.SetTag("rivulet.item_index", 7);
@@ -154,9 +165,7 @@ public sealed class DemoRunMonitorExternalTests
             .ShouldBe((true, null, 0d, 30d, false, false));
     }
 
-    [Theory]
-    [InlineData("retry", ActivityStatusCode.Unset, false)]
-    [InlineData("other", ActivityStatusCode.Error, true)]
+    [Theory, InlineData("retry", ActivityStatusCode.Unset, false), InlineData("other", ActivityStatusCode.Error, true)]
     public void OtelSpan_WarnsOnRetryOrTransientError(string eventName, ActivityStatusCode status, bool isError)
     {
         using var activity = StartActivity("item", DateTime.UtcNow);

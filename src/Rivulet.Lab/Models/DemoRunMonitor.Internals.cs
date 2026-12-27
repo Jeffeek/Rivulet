@@ -27,7 +27,9 @@ public sealed partial class DemoRunMonitor
     {
         lock (_gate)
         {
-            if (_latenciesMs.Count == 0) return 0;
+            if (_latenciesMs.Count == 0)
+                return 0;
+
             var sorted = _latenciesMs.OrderBy(static v => v).ToArray();
             var index = (int)Math.Ceiling(sorted.Length * 0.95) - 1;
             return sorted[Math.Clamp(index, 0, sorted.Length - 1)];
@@ -41,22 +43,23 @@ public sealed partial class DemoRunMonitor
     }
 
     private List<DemoActiveItemSnapshot> BuildActiveItemsLocked(long now) =>
-        _items.OrderBy(static kv => kv.Value.StartTicks)
+    [
+        .. _items.OrderBy(static kv => kv.Value.StartTicks)
             .Where(static kv => !kv.Value.Finished && kv.Value.StartTicks != 0)
             .Select(kv => new DemoActiveItemSnapshot(
                 kv.Key,
                 kv.Value.Attempts,
                 kv.Value.Retrying,
                 Stopwatch.GetElapsedTime(kv.Value.StartTicks, now).TotalMilliseconds))
-            .ToList();
+    ];
 
     private StageState GetStageLocked(string name)
     {
-        if (!_stages.TryGetValue(name, out var stage))
-        {
-            stage = new StageState();
-            _stages[name] = stage;
-        }
+        if (_stages.TryGetValue(name, out var stage))
+            return stage;
+
+        stage = new StageState();
+        _stages[name] = stage;
 
         return stage;
     }
@@ -89,8 +92,22 @@ public sealed partial class DemoRunMonitor
                 p95 = sorted[Math.Clamp(index, 0, sorted.Length - 1)];
             }
 
-            result.Add(new DemoStageSnapshot(name, stage.Started, stage.Completed, failed, retries, stage.Active,
-                elapsedMs, throughput, utilization, avg, p95, itemsIn, itemsOut, stage.Concurrency, stage.QueueDepth));
+            result.Add(new DemoStageSnapshot(
+                name,
+                stage.Started,
+                stage.Completed,
+                failed,
+                retries,
+                stage.Active,
+                elapsedMs,
+                throughput,
+                utilization,
+                avg,
+                p95,
+                itemsIn,
+                itemsOut,
+                stage.Concurrency,
+                stage.QueueDepth));
         }
 
         return result;
@@ -99,48 +116,46 @@ public sealed partial class DemoRunMonitor
     private List<DemoFileSnapshot> BuildFileSnapshotsLocked(long now)
     {
         var result = new List<DemoFileSnapshot>(_fileOrder.Count);
-        foreach (var path in _fileOrder)
-        {
-            var f = _files[path];
-            var elapsed = f is { StartTicks: not 0, EndTicks: not 0 }
-                ? Stopwatch.GetElapsedTime(f.StartTicks, f.EndTicks).TotalMilliseconds
-                : f.StartTicks != 0
-                    ? Stopwatch.GetElapsedTime(f.StartTicks, now).TotalMilliseconds
-                    : 0;
-            result.Add(new DemoFileSnapshot(
-                path,
-                f.StartTicks != 0 && f.EndTicks == 0,
-                f.EndTicks != 0,
-                f.Failed,
-                f.Bytes,
-                f.Records,
-                elapsed,
-                f.StartedAt));
-        }
+        result.AddRange(from path in _fileOrder
+                        let f = _files[path]
+                        let elapsed = f is { StartTicks: not 0, EndTicks: not 0 }
+                            ? Stopwatch.GetElapsedTime(f.StartTicks, f.EndTicks).TotalMilliseconds
+                            : f.StartTicks != 0
+                                ? Stopwatch.GetElapsedTime(f.StartTicks, now).TotalMilliseconds
+                                : 0
+                        select new DemoFileSnapshot(path,
+                            f.StartTicks != 0 && f.EndTicks == 0,
+                            f.EndTicks != 0,
+                            f.Failed,
+                            f.Bytes,
+                            f.Records,
+                            elapsed,
+                            f.StartedAt));
 
         return result;
     }
 
     private DownloadState GetDownloadLocked(string path)
     {
-        if (!_downloads.TryGetValue(path, out var state))
-        {
-            state = new DownloadState();
-            _downloads[path] = state;
-        }
+        if (_downloads.TryGetValue(path, out var state))
+            return state;
+
+        state = new DownloadState();
+        _downloads[path] = state;
 
         return state;
     }
 
     private List<DemoDownloadSnapshot> BuildDownloadSnapshotsLocked() =>
-        _downloads.Select(static kv => new DemoDownloadSnapshot(
-                kv.Key,
-                kv.Value.Bytes,
-                kv.Value.TotalBytes,
-                kv.Value.Resumed,
-                kv.Value.ResumeOffset,
-                kv.Value.Completed))
-            .ToList();
+    [
+        .. _downloads.Select(static kv => new DemoDownloadSnapshot(
+            kv.Key,
+            kv.Value.Bytes,
+            kv.Value.TotalBytes,
+            kv.Value.Resumed,
+            kv.Value.ResumeOffset,
+            kv.Value.Completed))
+    ];
 
     private sealed class ItemState(long startTicks)
     {
@@ -148,8 +163,6 @@ public sealed partial class DemoRunMonitor
         public int Attempts { get; set; } = 1;
         public bool Retrying { get; set; }
         public bool Finished { get; set; }
-        public bool Failed { get; set; }
-        public double DurationMs { get; set; }
     }
 
     private sealed class StageState
@@ -173,9 +186,8 @@ public sealed partial class DemoRunMonitor
         public double? FinalElapsedMs;
     }
 
-    private sealed class FileState(string path)
+    private sealed class FileState
     {
-        public string Path { get; } = path;
         public long StartTicks { get; set; }
         public long EndTicks { get; set; }
         public long Bytes { get; set; }

@@ -20,10 +20,11 @@ public sealed class DemoHttpTelemetryHandlerTests
     public async Task Send_Response_RecordsStatusRetryAfterAndAttemptPerPath()
     {
         var monitor = new DemoRunMonitor();
-        using var invoker = Invoker(monitor, static () => new HttpResponseMessage(HttpStatusCode.TooManyRequests)
-        {
-            Headers = { RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(90)) }
-        });
+        using var invoker = Invoker(monitor,
+            static () => new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Headers = { RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(90)) }
+            });
 
         await Send(invoker, "http://localhost/a?x=1");
         await Send(invoker, "http://localhost/a");
@@ -37,10 +38,11 @@ public sealed class DemoHttpTelemetryHandlerTests
     public async Task Send_DateRetryAfter_IsNotRecorded()
     {
         var monitor = new DemoRunMonitor();
-        using var invoker = Invoker(monitor, static () => new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            Headers = { RetryAfter = new RetryConditionHeaderValue(DateTimeOffset.UnixEpoch) }
-        });
+        using var invoker = Invoker(monitor,
+            static () => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Headers = { RetryAfter = new RetryConditionHeaderValue(DateTimeOffset.UnixEpoch) }
+            });
 
         await Send(invoker, "http://localhost/a");
 

@@ -214,7 +214,7 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
             var itemIds = itemSpans.Select(static s => s.ItemIndex!.Value).Distinct().ToList();
             ItemsTraced = itemIds.Count;
             ErrorSpans = itemSpans
-                .Where(static s => s.IsError && s.Completed)
+                .Where(static s => s is { IsError: true, Completed: true })
                 .Select(static s => s.ItemIndex!.Value)
                 .Distinct()
                 .Count();
@@ -284,7 +284,7 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
         var hidden = Math.Max(0, children.Count - maxChildren);
         MoreSpansText = hidden > 0 ? $"  +{hidden} more child spans" : string.Empty;
 
-        _selectedSpan = children.FirstOrDefault(static s => s.IsError && s.Completed)
+        _selectedSpan = children.FirstOrDefault(static s => s is { IsError: true, Completed: true })
                         ?? children.FirstOrDefault(static s => s.IsWarn)
                         ?? children.FirstOrDefault()
                         ?? root;
@@ -303,7 +303,9 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
             ? $"rivulet.retries={retriesTag.Value}"
             : span.IsError
                 ? "Error · non-transient"
-                : hasStateEvent ? span.Events.First(static e => !e.Name.Equals("retry", StringComparison.OrdinalIgnoreCase)).Name : string.Empty;
+                : hasStateEvent
+                    ? span.Events.First(static e => !e.Name.Equals("retry", StringComparison.OrdinalIgnoreCase)).Name
+                    : string.Empty;
         return new OtelSpanRow
         {
             Name = name,
@@ -311,7 +313,7 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
             IsChild = !span.IsRoot,
             Left = left,
             Width = Math.Max(3, Math.Min(width, TimelineWidth - left)),
-            IsError = span.IsError && span.Completed,
+            IsError = span is { IsError: true, Completed: true },
             IsWarn = span.IsWarn || !span.Completed,
             HasMarker = marker.Length > 0,
             MarkerLeft = left + Math.Max(3, width) + 4,
@@ -332,8 +334,7 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
         }
 
         foreach (var tag in selected.Tags)
-            SpanTags.Add(new OtelTagRow(tag.Key, tag.Value,
-                tag.Key == "rivulet.error.transient" && string.Equals(tag.Value, "False", StringComparison.OrdinalIgnoreCase)));
+            SpanTags.Add(new OtelTagRow(tag.Key, tag.Value, tag.Key == "rivulet.error.transient" && string.Equals(tag.Value, "False", StringComparison.OrdinalIgnoreCase)));
 
         var root = monitor?.OtelSpans.FirstOrDefault(static s => s.IsRoot);
         var exportTag = root?.Tags.FirstOrDefault(static t => t.Key == "export.target");
@@ -430,15 +431,16 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
         RunMonitoredAsync((token, monitor) => DemoExecutor.RunOpenTelemetryAsync(
-            token,
-            new OpenTelemetryRunOptions(
-                Operation,
-                ExportTarget,
-                Tracing,
-                RetryEvents,
-                CircuitEvents,
-                AdaptiveEvents,
-                Items,
-                Concurrency),
-            monitor), ct);
+                token,
+                new OpenTelemetryRunOptions(
+                    Operation,
+                    ExportTarget,
+                    Tracing,
+                    RetryEvents,
+                    CircuitEvents,
+                    AdaptiveEvents,
+                    Items,
+                    Concurrency),
+                monitor),
+            ct);
 }

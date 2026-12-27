@@ -7,7 +7,7 @@ namespace Rivulet.Lab.Models;
 
 public sealed partial class DemoRunMonitor
 {
-    public void ItemStarted(int index)
+    internal void ItemStarted(int index)
     {
         var now = Stopwatch.GetTimestamp();
         lock (_gate)
@@ -23,17 +23,17 @@ public sealed partial class DemoRunMonitor
                 state.Attempts = 1;
                 state.Retrying = false;
                 state.Finished = false;
-                state.Failed = false;
             }
 
             _started++;
             _active++;
-            if (_active > _maxActive) _maxActive = _active;
+            if (_active > _maxActive)
+                _maxActive = _active;
             AddEventLocked("OnStartItemAsync", index, state.Attempts, "Started processing");
         }
     }
 
-    public void ItemCompleted(int index)
+    internal void ItemCompleted(int index)
     {
         var now = Stopwatch.GetTimestamp();
         lock (_gate)
@@ -52,18 +52,20 @@ public sealed partial class DemoRunMonitor
                 }
 
                 state.Retrying = false;
-                state.DurationMs = durationMs;
             }
 
             _completed++;
             _latenciesMs.Add(durationMs);
             _completions.Add(new DemoCompletionSnapshot(index, durationMs, false, attempts, DateTime.Now));
-            AddEventLocked("OnCompleteItemAsync", index, attempts,
+            AddEventLocked(
+                "OnCompleteItemAsync",
+                index,
+                attempts,
                 string.Create(CultureInfo.InvariantCulture, $"{durationMs:0.0} ms"));
         }
     }
 
-    public void ItemRetried(int index, int attempt, Exception exception)
+    internal void ItemRetried(int index, int attempt, Exception exception)
     {
         lock (_gate)
         {
@@ -97,31 +99,32 @@ public sealed partial class DemoRunMonitor
                 }
 
                 state.Retrying = false;
-                state.Failed = true;
-                state.DurationMs = durationMs;
             }
 
             _errorsCount++;
             _completions.Add(new DemoCompletionSnapshot(index, durationMs, true, attempts, DateTime.Now));
+            // ReSharper disable BadListLineBreaks
             _errors.Add(new DemoErrorSnapshot(index, attempts, exception.GetType().Name, exception.Message, isTransient, false, DateTime.Now));
-            AddEventLocked("OnErrorAsync", index, attempts,
-                $"{exception.GetType().Name}: {exception.Message} (transient={isTransient.ToString().ToLowerInvariant()})");
+            // ReSharper restore BadListLineBreaks
+            AddEventLocked("OnErrorAsync", index, attempts, $"{exception.GetType().Name}: {exception.Message} (transient={isTransient.ToString().ToLowerInvariant()})");
         }
     }
 
-    public void ItemFallback(int index, Exception exception)
+    internal void ItemFallback(int index, Exception exception)
     {
         lock (_gate)
         {
             _items.TryGetValue(index, out var state);
             var attempts = state?.Attempts ?? 1;
             _fallbacks++;
+            // ReSharper disable BadListLineBreaks
             _errors.Add(new DemoErrorSnapshot(index, attempts, exception.GetType().Name, exception.Message, false, true, DateTime.Now));
+            // ReSharper restore BadListLineBreaks
             AddEventLocked("OnFallback", index, attempts, $"{exception.GetType().Name}: {exception.Message}");
         }
     }
 
-    public void ItemThrottled(int count)
+    internal void ItemThrottled(int count)
     {
         lock (_gate)
         {
@@ -130,7 +133,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void ItemDrained(int count)
+    internal void ItemDrained(int count)
     {
         lock (_gate)
         {
@@ -139,7 +142,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void NoteCircuitState(string state)
+    internal void NoteCircuitState(string state)
     {
         lock (_gate)
         {
@@ -148,7 +151,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void NoteConcurrency(int concurrency)
+    internal void NoteConcurrency(int concurrency)
     {
         lock (_gate)
         {
@@ -157,7 +160,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void NoteProgress(ProgressSnapshot snapshot)
+    internal void NoteProgress(ProgressSnapshot snapshot)
     {
         lock (_gate)
         {
@@ -166,7 +169,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void NoteMetrics(MetricsSnapshot snapshot)
+    internal void NoteMetrics(MetricsSnapshot snapshot)
     {
         lock (_gate)
         {
@@ -178,7 +181,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void StageQueueDepth(string name, int depth)
+    internal void StageQueueDepth(string name, int depth)
     {
         lock (_gate)
         {
@@ -187,7 +190,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void RegisterStage(string name, int concurrency)
+    internal void RegisterStage(string name, int concurrency)
     {
         lock (_gate)
         {
@@ -196,7 +199,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void StageItemStarted(string name, int index)
+    internal void StageItemStarted(string name, int index)
     {
         var now = Stopwatch.GetTimestamp();
         lock (_gate)
@@ -217,12 +220,11 @@ public sealed partial class DemoRunMonitor
                 item.Attempts = 1;
                 item.Retrying = false;
                 item.Finished = false;
-                item.Failed = false;
             }
         }
     }
 
-    public void StageItemCompleted(string name, int index)
+    internal void StageItemCompleted(string name, int index)
     {
         var now = Stopwatch.GetTimestamp();
         lock (_gate)
@@ -231,18 +233,17 @@ public sealed partial class DemoRunMonitor
             stage.Completed++;
             stage.Active = Math.Max(0, stage.Active - 1);
             stage.LastActivityTicks = now;
-            if (stage.Items.TryGetValue(index, out var item) && item.StartTicks != 0)
-            {
-                var duration = Stopwatch.GetElapsedTime(item.StartTicks, now).TotalMilliseconds;
-                item.Finished = true;
-                item.DurationMs = duration;
-                stage.DurationSumMs += duration;
-                stage.LatenciesMs.Add(duration);
-            }
+            if (!stage.Items.TryGetValue(index, out var item) || item.StartTicks == 0)
+                return;
+
+            var duration = Stopwatch.GetElapsedTime(item.StartTicks, now).TotalMilliseconds;
+            item.Finished = true;
+            stage.DurationSumMs += duration;
+            stage.LatenciesMs.Add(duration);
         }
     }
 
-    public void StageItemRetried(string name, int index, int attempt, Exception exception)
+    internal void StageItemRetried(string name, int index, int attempt)
     {
         lock (_gate)
         {
@@ -258,7 +259,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void StageItemFailed(string name, int index, Exception exception)
+    internal void StageItemFailed(string name, int index, Exception exception)
     {
         var now = Stopwatch.GetTimestamp();
         lock (_gate)
@@ -274,20 +275,19 @@ public sealed partial class DemoRunMonitor
                 if (!item.Finished && item.StartTicks != 0)
                 {
                     item.Finished = true;
-                    item.Failed = true;
                     var duration = Stopwatch.GetElapsedTime(item.StartTicks, now).TotalMilliseconds;
-                    item.DurationMs = duration;
                     stage.DurationSumMs += duration;
                     stage.LatenciesMs.Add(duration);
                 }
             }
 
             _errorsCount++;
+            // ReSharper disable once BadListLineBreaks
             _stageErrors.Add(new DemoStageErrorSnapshot(name, index, attempts, exception.GetType().Name, exception.Message, DateTime.Now));
         }
     }
 
-    public void PipelineCompleted(PipelineResult result)
+    internal void PipelineCompleted(PipelineResult result)
     {
         lock (_gate)
         {

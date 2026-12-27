@@ -229,9 +229,11 @@ public sealed class HttpParallelExtensionsTests
         callbackStatus.ShouldBe(HttpStatusCode.InternalServerError);
     }
 
-    [Theory]
-    [InlineData(0, 1)]
-    [InlineData(2, 3)]
+    [
+        Theory,
+        InlineData(0, 1),
+        InlineData(2, 3)
+    ]
     public async Task GetParallelAsync_WithTransientError_ShouldSendOneRequestPlusRetries(int maxRetries, int expectedRequests)
     {
         var requests = 0;

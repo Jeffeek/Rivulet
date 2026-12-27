@@ -34,25 +34,25 @@ public sealed class MainWindowTests
         }
     });
 
-    private static void Press(Window window, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
+    private static void Press(TopLevel window, Key key, RawInputModifiers modifiers = RawInputModifiers.None)
     {
         window.KeyPress(key, modifiers, PhysicalKey.None, null);
         window.KeyRelease(key, modifiers, PhysicalKey.None, null);
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static Border Overlay(MainWindow window) => window.FindControl<Border>("JumpOverlay")!;
+    private static Border Overlay(Control window) => window.FindControl<Border>("JumpOverlay")!;
 
-    private static ListBox JumpList(MainWindow window) => window.FindControl<ListBox>("JumpList")!;
+    private static ListBox JumpList(Control window) => window.FindControl<ListBox>("JumpList")!;
 
-    private static TextBox JumpFilter(MainWindow window) => window.FindControl<TextBox>("JumpFilter")!;
+    private static TextBox JumpFilter(Control window) => window.FindControl<TextBox>("JumpFilter")!;
 
-    private static ContentControl PageHost(MainWindow window) => window.FindControl<ContentControl>("PageHost")!;
+    private static ContentControl PageHost(Control window) => window.FindControl<ContentControl>("PageHost")!;
 
-    private static List<string> JumpKeys(MainWindow window) =>
-        JumpList(window).Items.Cast<NavItemViewModel>().Select(static e => e.Key).ToList();
+    private static IEnumerable<string> JumpKeys(Control window) =>
+        JumpList(window).Items.Cast<NavItemViewModel>().Select(static e => e.Key).ToArray();
 
-    private static void Filter(MainWindow window, string query)
+    private static void Filter(Control window, string query)
     {
         JumpFilter(window).Text = query;
         Dispatcher.UIThread.RunJobs();
@@ -68,7 +68,7 @@ public sealed class MainWindowTests
         return core;
     }
 
-    private static void FocusPageTextEntry(MainWindow window)
+    private static void FocusPageTextEntry(Control window)
     {
         var host = new TextBox();
         PageHost(window).Content = host;
@@ -183,7 +183,7 @@ public sealed class MainWindowTests
 
             // The enter animation attaches a slide transform and fades back to full opacity.
             PageHost(window).RenderTransform.ShouldBeOfType<TranslateTransform>();
-            await Ui.WaitUntil(() => PageHost(window).Opacity == 1);
+            await Ui.WaitUntil(() => Math.Abs(PageHost(window).Opacity - 1) < 0.001);
         }
         finally
         {
@@ -207,12 +207,8 @@ public sealed class MainWindowTests
         JumpList(window).ItemCount.ShouldBe(0);
     });
 
-    [Theory]
-    [InlineData("sql", "Sql,SqlServer,PostgreSql,MySql")]
-    [InlineData("  POLLY ", "Polly")]
-    [InlineData("file i", "IO")]
-    [InlineData("opentelemetry", "OpenTelemetry")]
-    [InlineData("zzz", "")]
+    [Theory, InlineData("sql", "Sql,SqlServer,PostgreSql,MySql"), InlineData("  POLLY ", "Polly"), InlineData("file i", "IO"),
+     InlineData("opentelemetry", "OpenTelemetry"), InlineData("zzz", "")]
     public Task Palette_Filter_MatchesLabelOrKey(string query, string expected) => WithWindow((window, _) =>
     {
         Press(window, Key.P, RawInputModifiers.Control);
@@ -256,10 +252,8 @@ public sealed class MainWindowTests
         shell.CurrentPage.ShouldBeSameAs(page);
     });
 
-    [Theory]
-    [InlineData("polly", 0, typeof(PollyViewModel))]
-    [InlineData("", 1, typeof(CoreViewModel))]
-    [InlineData("appear", 0, typeof(AppearanceViewModel))]
+    [Theory, InlineData("polly", 0, typeof(PollyViewModel)), InlineData("", 1, typeof(CoreViewModel)),
+     InlineData("appear", 0, typeof(AppearanceViewModel))]
     public Task Palette_Enter_OpensSelectedScreen(string query, int downs, Type pageType) => WithWindow((window, shell) =>
     {
         Press(window, Key.P, RawInputModifiers.Control);
@@ -334,9 +328,7 @@ public sealed class MainWindowTests
         core.IsRunning.ShouldBeFalse();
     });
 
-    [Theory]
-    [InlineData("Overview")]
-    [InlineData("Appearance")]
+    [Theory, InlineData("Overview"), InlineData("Appearance")]
     public Task CtrlEnter_OutsideDemoScreens_DoesNotNavigate(string key) => WithWindow((window, shell) =>
     {
         shell.Navigate(key);

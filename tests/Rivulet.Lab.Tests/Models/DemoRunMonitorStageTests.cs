@@ -17,7 +17,7 @@ public sealed class DemoRunMonitorStageTests
         _monitor.StageItemStarted("Fetch", 1);
         _monitor.StageItemStarted("Fetch", 2);
         _monitor.StageItemCompleted("Fetch", 0);
-        _monitor.StageItemRetried("Fetch", 1, 1, new IOException("again"));
+        _monitor.StageItemRetried("Fetch", 1, 1);
         _monitor.StageItemFailed("Fetch", 1, new IOException("dead"));
         _monitor.StageQueueDepth("Save", 3);
 
@@ -74,7 +74,8 @@ public sealed class DemoRunMonitorStageTests
         {
             StageResults =
             [
-                new StageResult { StageName = "A", ItemsIn = 100, ItemsOut = 90, ItemsFailed = 5, TotalRetries = 7, Elapsed = TimeSpan.FromSeconds(2) },
+                new StageResult
+                    { StageName = "A", ItemsIn = 100, ItemsOut = 90, ItemsFailed = 5, TotalRetries = 7, Elapsed = TimeSpan.FromSeconds(2) },
                 new StageResult { StageName = "B", ItemsIn = 90, ItemsOut = 90 }
             ]
         };

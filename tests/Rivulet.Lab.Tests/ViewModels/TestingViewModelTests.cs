@@ -30,12 +30,30 @@ public sealed class TestingViewModelTests
         vm.Assertions[1].Failed.ShouldBeTrue();
     });
 
-    [Theory]
-    [InlineData("Chaos failure storm", 8, 100, "70%", 10, 8)]
-    [InlineData("Bounded channel backpressure", 8, 10, "10%", 3, 8)]
-    [InlineData("Retry with virtual time", 5, 50, "30%", 10, 5)]
+    [Theory, InlineData("Chaos failure storm",
+         8,
+         100,
+         "70%",
+         10,
+         8), InlineData("Bounded channel backpressure",
+         8,
+         10,
+         "10%",
+         3,
+         8), InlineData("Retry with virtual time",
+         5,
+         50,
+         "30%",
+         10,
+         5)]
     public Task Scenario_WhileStopped_AppliesPreset(
-        string scenario, int concurrency, int delayMs, string rate, int capacity, int limit) => Ui.Run(() =>
+        string scenario,
+        int concurrency,
+        int delayMs,
+        string rate,
+        int capacity,
+        int limit
+    ) => Ui.Run(() =>
     {
         var vm = new TestingViewModel { Items = 7, ChaosEnabled = false };
         vm.Scenario = vm.Scenarios.First(s => s != scenario);
@@ -97,9 +115,11 @@ public sealed class TestingViewModelTests
     [Fact]
     public Task AsserterLimit_BelowObservedPeak_ViolatesInvariant() => Ui.Run(static () =>
     {
-        var vm = new TestingViewModel { MaxObservedConcurrency = 4, CurrentConcurrency = 2 };
-
-        vm.AsserterLimit = 3;
+        var vm = new TestingViewModel
+        {
+            MaxObservedConcurrency = 4, CurrentConcurrency = 2,
+            AsserterLimit = 3
+        };
 
         vm.Violations.ShouldBe(1);
         vm.ViolationsText.ShouldBe("1 violations");
@@ -116,9 +136,7 @@ public sealed class TestingViewModelTests
         vm.ConcurrencyInvariantText.ShouldBe("Max concurrency ≤ 4 ✓");
     });
 
-    [Theory]
-    [InlineData(true, 20)]
-    [InlineData(false, 0)]
+    [Theory, InlineData(true, 20), InlineData(false, 0)]
     public Task Run_ProcessesAllItemsInVirtualTime(bool chaos, int faults) => Ui.Run(async () =>
     {
         // One worker: the executor can publish the item count out of order when several finish together.
@@ -137,7 +155,7 @@ public sealed class TestingViewModelTests
         vm.ChannelWritten.ShouldBe(20);
         vm.HasEvents.ShouldBeTrue();
         vm.EventRows[0].Event.ShouldStartWith("All 20 items completed · virtual time 00:00:20");
-        vm.EventRows.Count(static e => e.Component == "VirtualTimeProvider" && e.Event == "Advanced 10s").ShouldBe(2);
+        vm.EventRows.Count(static e => e is { Component: "VirtualTimeProvider", Event: "Advanced 10s" }).ShouldBe(2);
         vm.EventRows.Count(static e => e.Component == "ChaosInjector").ShouldBe(faults > 0 ? 1 : 0);
         vm.EventRows[^1].Event.ShouldStartWith("Bench started");
         vm.Assertions[0].Passed.ShouldBeTrue();
@@ -162,10 +180,13 @@ public sealed class TestingViewModelTests
     [Fact]
     public Task Run_BoundedChannel_WritesThreeTimesCapacity() => Ui.Run(static async () =>
     {
-        var vm = new TestingViewModel { Scenario = "Bounded channel backpressure" };
-        vm.Items = 10;
-        vm.ArtificialDelayMs = 0;
-        vm.MaxConcurrency = 1;
+        var vm = new TestingViewModel
+        {
+            Scenario = "Bounded channel backpressure",
+            Items = 10,
+            ArtificialDelayMs = 0,
+            MaxConcurrency = 1
+        };
 
         await DemoViewModelBaseTests.RunToCompletion(vm);
 

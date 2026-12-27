@@ -293,8 +293,10 @@ public sealed partial class CsvViewModel : DemoViewModelBase
             if (IsParse)
                 OutputRows.Add(new CsvOutputRow(firstName));
             else
+            {
                 for (var i = 0; i < InputFiles.Count; i++)
                     OutputRows.Add(new CsvOutputRow(DemoSpec.CsvOutputFileName(IsTransform ? "enriched" : "copy", i + 1)));
+            }
         }
 
         if (IsParse)
@@ -304,11 +306,11 @@ public sealed partial class CsvViewModel : DemoViewModelBase
         }
 
         var files = monitor?.Files ?? [];
-        for (var i = 0; i < OutputRows.Count; i++)
+        foreach (var row in OutputRows)
         {
-            var name = OutputRows[i].Name;
+            var name = row.Name;
             var file = files.FirstOrDefault(f => string.Equals(Path.GetFileName(f.Path), name, StringComparison.OrdinalIgnoreCase));
-            OutputRows[i].Written = (int)Math.Min(int.MaxValue, file?.Records ?? 0);
+            row.Written = (int)Math.Min(int.MaxValue, file?.Records ?? 0);
         }
     }
 
@@ -391,12 +393,14 @@ public sealed partial class CsvViewModel : DemoViewModelBase
             row.HasError = hasError;
             row.IsDone = file?.Completed == true || hasError;
             row.IsActive = file?.Active == true && !hasError;
-            row.IsQueued = file is null || (!row.IsDone && !row.IsActive);
+            row.IsQueued = file is null || row is { IsDone: false, IsActive: false };
             row.StateText = hasError
                 ? "Failed"
-                : row.IsActive ? "Reading / writing"
-                : row.IsDone ? "Done"
-                : "Queued";
+                : row.IsActive
+                    ? "Reading / writing"
+                    : row.IsDone
+                        ? "Done"
+                        : "Queued";
         }
 
         RowsProcessed = (int)Math.Min(int.MaxValue, processed);
@@ -429,17 +433,18 @@ public sealed partial class CsvViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
         RunMonitoredAsync((ct, monitor) => DemoExecutor.RunCsvAsync(
-            ct,
-            new CsvRunOptions(
-                Concurrency,
-                Retries,
-                StreamOrdered,
-                IsMultiType,
-                Header,
-                Culture,
-                Encoding,
-                BufferSize,
-                ErrorMode,
-                Mode),
-            monitor), cancellationToken);
+                ct,
+                new CsvRunOptions(
+                    Concurrency,
+                    Retries,
+                    StreamOrdered,
+                    IsMultiType,
+                    Header,
+                    Culture,
+                    Encoding,
+                    BufferSize,
+                    ErrorMode,
+                    Mode),
+                monitor),
+            cancellationToken);
 }

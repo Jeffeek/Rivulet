@@ -110,14 +110,25 @@ public sealed class DemoOptionsTests
 
     [Fact]
     public void TestingScenarioPreset_ToOptions_CopiesEveryField() =>
-        new TestingScenarioPreset("s", 1, 2, 0.5, 4, 5, 6, 7).ToOptions()
-            .ShouldBe(new TestingRunOptions("s", 1, 2, 0.5, 4, 5, 6, 7));
+        new TestingScenarioPreset("s",
+                1,
+                2,
+                0.5,
+                4,
+                5,
+                6,
+                7).ToOptions()
+            .ShouldBe(new TestingRunOptions("s",
+                1,
+                2,
+                0.5,
+                4,
+                5,
+                6,
+                7));
 
-    [Theory]
-    [InlineData("LowLatency", "LowLatency")]
-    [InlineData("HighThroughput", "HighThroughput")]
-    [InlineData("lowlatency", "HighThroughput")]
-    [InlineData(null, "HighThroughput")]
+    [Theory, InlineData("LowLatency", "LowLatency"), InlineData("HighThroughput", "HighThroughput"), InlineData("lowlatency", "HighThroughput"),
+     InlineData(null, "HighThroughput")]
     public void HostingProfilesFor_ResolvesByExactName(string? name, string expected) =>
         HostingProfiles.For(name).Name.ShouldBe(expected);
 
@@ -136,7 +147,17 @@ public sealed class DemoOptionsTests
     [Fact]
     public void ProviderOptions_OptionalSettings_DefaultToSafeValues()
     {
-        var o = new ProviderRunOptions(5000, 4, ErrorMode.FailFast, "Csv", "File", "t", ",", "\"", true, "s", 10);
+        var o = new ProviderRunOptions(5000,
+            4,
+            ErrorMode.FailFast,
+            "Csv",
+            "File",
+            "t",
+            ",",
+            "\"",
+            true,
+            "s",
+            10);
 
         InRange(o.TimeoutSeconds, DemoLimits.CommandTimeoutMinSeconds, DemoLimits.CommandTimeoutMaxSeconds);
         o.KeepIdentity.ShouldBeFalse();

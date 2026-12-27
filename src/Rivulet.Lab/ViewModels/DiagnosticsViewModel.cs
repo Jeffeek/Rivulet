@@ -377,22 +377,23 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
         RunMonitoredAsync((token, monitor) => DemoExecutor.RunDiagnosticsAsync(
-            token,
-            new DiagnosticsRunOptions(
-                Items,
-                Concurrency,
-                FailureRate,
-                IsConsoleOn,
-                IsFileOn,
-                IsJsonOn,
-                IsPrometheusOn,
-                IsAggregatorOn,
-                AggregationWindowSeconds,
-                MaxErrorRate,
-                MaxFailureCount,
-                FilePath,
-                RotateMb,
-                JsonPath,
-                PollIntervalMs),
-            monitor), ct);
+                token,
+                new DiagnosticsRunOptions(
+                    Items,
+                    Concurrency,
+                    FailureRate,
+                    IsConsoleOn,
+                    IsFileOn,
+                    IsJsonOn,
+                    IsPrometheusOn,
+                    IsAggregatorOn,
+                    AggregationWindowSeconds,
+                    MaxErrorRate,
+                    MaxFailureCount,
+                    FilePath,
+                    RotateMb,
+                    JsonPath,
+                    PollIntervalMs),
+                monitor),
+            ct);
 }

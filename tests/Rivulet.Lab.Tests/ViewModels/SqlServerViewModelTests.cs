@@ -39,9 +39,7 @@ public sealed class SqlServerViewModelTests
         vm.ErrorsCaption.ShouldBe("clean run");
     });
 
-    [Theory]
-    [InlineData(1, "1 failed batch", "1")]
-    [InlineData(3, "3 failed batches", "3")]
+    [Theory, InlineData(1, "1 failed batch", "1"), InlineData(3, "3 failed batches", "3")]
     public Task Errors_DescribesFailedBatches(int errors, string caption, string text) => Ui.Run(() =>
     {
         var vm = new SqlServerViewModel { Errors = errors };

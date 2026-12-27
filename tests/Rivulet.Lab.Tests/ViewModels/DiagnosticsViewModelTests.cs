@@ -30,11 +30,14 @@ public sealed class DiagnosticsViewModelTests
         ]);
     });
 
-    [Theory]
-    [InlineData(100, 9, "Healthy", "Healthy (<10% error rate)")]
-    [InlineData(100, 10, "Degraded", "Degraded (≥10% error rate)")]
-    [InlineData(100, 50, "Unhealthy", "Unhealthy (≥ 50 failures)")]
-    public Task Health_FollowsThresholds(int started, int failures, string health, string threshold) => Ui.Run(() =>
+    [Theory, InlineData(100, 9, "Healthy", "Healthy (<10% error rate)"), InlineData(100, 10, "Degraded", "Degraded (≥10% error rate)"),
+     InlineData(100, 50, "Unhealthy", "Unhealthy (≥ 50 failures)")]
+    public Task Health_FollowsThresholds(
+        int started,
+        int failures,
+        string health,
+        string threshold
+    ) => Ui.Run(() =>
     {
         var vm = new DiagnosticsViewModel { MaxFailureCount = 50, Started = started, Failures = failures };
 

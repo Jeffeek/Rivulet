@@ -355,12 +355,13 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
         while (_renderedStageErrors < stageErrors.Count)
         {
             var e = stageErrors[_renderedStageErrors++];
-            ErrorRows.Insert(0, new PipelineErrorRow(
-                e.Stage,
-                $"#{e.Index + 1}",
-                e.ExceptionType,
-                e.Message,
-                e.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture)));
+            ErrorRows.Insert(0,
+                new PipelineErrorRow(
+                    e.Stage,
+                    $"#{e.Index + 1}",
+                    e.ExceptionType,
+                    e.Message,
+                    e.Timestamp.ToString(TimeFormats.Clock, CultureInfo.InvariantCulture)));
             while (ErrorRows.Count > 50)
                 ErrorRows.RemoveAt(ErrorRows.Count - 1);
         }
@@ -394,15 +395,7 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
 
     private void UpdateStageMetrics() => UpdateStageMetrics(null, null);
 
-    private void UpdateStageMetrics(DemoRunMonitor? monitor)
-    {
-        UpdateStageMetrics(monitor, monitor?.Stages.ToDictionary(static s => s.Name, StringComparer.Ordinal));
-    }
-
-    private void UpdateStageMetrics(
-        DemoRunMonitor? monitor,
-        IReadOnlyDictionary<string, DemoStageSnapshot>? snapshots
-    )
+    private void UpdateStageMetrics(DemoRunMonitor? monitor, IReadOnlyDictionary<string, DemoStageSnapshot>? snapshots)
     {
         StageMetrics.Clear();
         BufferRows.Clear();
@@ -443,8 +436,7 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
             s.AvgLatencyMs = snapshot?.AvgLatencyMs ?? 0;
             s.P95Ms = snapshot?.P95Ms ?? 0;
             s.IsActive = snapshot is { Active: > 0 };
-            s.IsDrained = monitor?.IsCompleted == true
-                          || snapshot is { Started: > 0, Active: 0 } && snapshot.Started == snapshot.Completed + snapshot.Failed;
+            s.IsDrained = monitor?.IsCompleted == true || (snapshot is { Started: > 0, Active: 0 } && snapshot.Started == snapshot.Completed + snapshot.Failed);
             s.IsLast = i == Stages.Count - 1;
             s.BufferCapacityAfter = BufferCapacity;
             if (!s.IsLast)
@@ -525,14 +517,15 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
         RunMonitoredAsync((ct, monitor) => DemoExecutor.RunPipelineAsync(
-            ct,
-            new PipelineRunOptions(
-                SelectedPipeline,
-                Stages.Select(static s => new PipelineStageSpec(s.Name, s.StageType, s.Concurrency)).ToList(),
-                ExecutionMode,
-                PipelineRetries,
-                CircuitBreakerThreshold,
-                RateLimitPerSecond,
-                BufferCapacity),
-            monitor), cancellationToken);
+                ct,
+                new PipelineRunOptions(
+                    SelectedPipeline,
+                    Stages.Select(static s => new PipelineStageSpec(s.Name, s.StageType, s.Concurrency)).ToList(),
+                    ExecutionMode,
+                    PipelineRetries,
+                    CircuitBreakerThreshold,
+                    RateLimitPerSecond,
+                    BufferCapacity),
+                monitor),
+            cancellationToken);
 }

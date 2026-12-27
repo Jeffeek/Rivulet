@@ -21,11 +21,7 @@ public sealed class DemoExecutorCsvTests
     private static IEnumerable<DemoFileSnapshot> Named(DemoRunMonitor monitor, string prefix) =>
         monitor.Files.Where(f => Path.GetFileName(f.Path).StartsWith(prefix, StringComparison.Ordinal));
 
-    [Theory]
-    [InlineData("UTF-8")]
-    [InlineData("UTF-8 BOM")]
-    [InlineData("ASCII")]
-    [InlineData("Latin1")]
+    [Theory, InlineData("UTF-8"), InlineData("UTF-8 BOM"), InlineData("ASCII"), InlineData("Latin1")]
     public async Task RunCsv_Transform_EnrichesRecordsAndFailsMalformedFile(string encoding)
     {
         var monitor = await Run(Lenient with { Concurrency = 1, EncodingName = encoding });
@@ -37,14 +33,12 @@ public sealed class DemoExecutorCsvTests
             new("#3", "CUSTOMER 1-3", "31.50", "SMB")
         ]);
         monitor.Errors.ShouldHaveSingleItem().Message.ShouldContain("N/A");
-        Named(monitor, "enriched-").Count(static f => f.Completed && !f.Failed).ShouldBe(3);
+        Named(monitor, "enriched-").Count(static f => f is { Completed: true, Failed: false }).ShouldBe(3);
         monitor.Files.Count(static f => f.Failed).ShouldBe(1);
         Directory.Exists(Path.GetDirectoryName(monitor.Files[0].Path)).ShouldBeFalse();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Theory, InlineData(false), InlineData(true)]
     public async Task RunCsv_Parse_PreviewsRawRecords(bool multiType)
     {
         var monitor = await Run(Lenient with { Mode = "Parse", MultiType = multiType });
@@ -71,7 +65,7 @@ public sealed class DemoExecutorCsvTests
     [Fact]
     public async Task RunCsv_TransformCollectAndContinue_ThrowsForTheMalformedFile()
     {
-        var error = await Should.ThrowAsync<AggregateException>(() =>
+        var error = await Should.ThrowAsync<AggregateException>(static () =>
             Run(CsvRunOptions.Default with { Mode = "Transform", ErrorMode = ErrorMode.CollectAndContinue }));
 
         error.InnerExceptions.ShouldHaveSingleItem().Message.ShouldContain("N/A");
@@ -118,9 +112,7 @@ public sealed class DemoExecutorCsvTests
         monitor.Files.ShouldBeEmpty();
     }
 
-    [Theory]
-    [InlineData("Parse")]
-    [InlineData("Write")]
+    [Theory, InlineData("Parse"), InlineData("Write")]
     public async Task RunCsv_CollectAndContinue_KeepsReadableRecords(string mode)
     {
         var monitor = await Run(CsvRunOptions.Default with { Mode = mode, MultiType = false, ErrorMode = ErrorMode.CollectAndContinue });
@@ -129,9 +121,7 @@ public sealed class DemoExecutorCsvTests
         monitor.Errors.ShouldHaveSingleItem().Message.ShouldContain("N/A");
     }
 
-    [Theory]
-    [InlineData("de-DE")]
-    [InlineData("fr-FR")]
+    [Theory, InlineData("de-DE"), InlineData("fr-FR")]
     public async Task RunCsv_CultureWithCommaDecimals_KeepsTheAmounts(string culture)
     {
         var monitor = await Run(Lenient with { Mode = "Transform", Concurrency = 1, Culture = culture });
@@ -142,10 +132,7 @@ public sealed class DemoExecutorCsvTests
         first.Segment.ShouldBe("SMB");
     }
 
-    [Theory]
-    [InlineData("Transform", false)]
-    [InlineData("Write", false)]
-    [InlineData("Parse", true)]
+    [Theory, InlineData("Transform", false), InlineData("Write", false), InlineData("Parse", true)]
     public async Task RunCsv_WithoutHeader_ReadsColumnsByPosition(string mode, bool multiType)
     {
         var monitor = await Run(Lenient with { Mode = mode, Header = false, MultiType = multiType });

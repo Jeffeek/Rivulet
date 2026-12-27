@@ -255,9 +255,11 @@ public sealed class PipelineExecutionTests
         capturedResult.ItemsPerSecond.ShouldBeGreaterThan(0);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
     public async Task ExecuteAsync_EveryStage_CountsItemsInAndOutOnce(bool flushTimeout)
     {
         TimeSpan? timeout = flushTimeout ? TimeSpan.FromMinutes(1) : null;

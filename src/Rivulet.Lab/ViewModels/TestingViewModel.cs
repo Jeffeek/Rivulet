@@ -356,8 +356,7 @@ public sealed partial class TestingViewModel : DemoViewModelBase
     {
         OnReset();
         BeginRun();
-        AddEvent(ClockText, "VirtualTimeProvider", "#1",
-            $"Bench started · scenario \"{Scenario}\" · {Items} items · virtual delay {VirtualDelaySeconds} s · max concurrency {MaxConcurrency}");
+        AddEvent(ClockText, "VirtualTimeProvider", "#1", $"Bench started · scenario \"{Scenario}\" · {Items} items · virtual delay {VirtualDelaySeconds} s · max concurrency {MaxConcurrency}");
         UpdateAssertions();
     }
 
@@ -394,22 +393,19 @@ public sealed partial class TestingViewModel : DemoViewModelBase
         if (InjectedFaults > _lastFaults)
         {
             _lastFaults = InjectedFaults;
-            AddEvent(ClockText, "ChaosInjector", $"#{Math.Min(Items, ItemsProcessed)}",
-                $"Injected ChaosException total {InjectedFaults} · recovered {Recovered} · {(ChaosEnabled ? FailureRatePercent : 0):0}% rate, {ArtificialDelayMs} ms delay");
+            AddEvent(ClockText, "ChaosInjector", $"#{Math.Min(Items, ItemsProcessed)}", $"Injected ChaosException total {InjectedFaults} · recovered {Recovered} · {(ChaosEnabled ? FailureRatePercent : 0):0}% rate, {ArtificialDelayMs} ms delay");
         }
 
         if (ChannelWritten > _lastWritten)
         {
             _lastWritten = ChannelWritten;
-            AddEvent(ClockText, "FakeChannel<int>", "—",
-                $"Written {ChannelWritten} · Read {ChannelRead} · Buffered {ChannelBuffered} / {FakeChannelCapacity}");
+            AddEvent(ClockText, "FakeChannel<int>", "—", $"Written {ChannelWritten} · Read {ChannelRead} · Buffered {ChannelBuffered} / {FakeChannelCapacity}");
         }
 
         if (MaxObservedConcurrency > _lastPeak)
         {
             _lastPeak = MaxObservedConcurrency;
-            AddEvent(ClockText, "ConcurrencyAsserter", $"#{Math.Min(Items, ItemsProcessed)}",
-                $"Peak observed concurrency {MaxObservedConcurrency} (limit {AsserterLimit})");
+            AddEvent(ClockText, "ConcurrencyAsserter", $"#{Math.Min(Items, ItemsProcessed)}", $"Peak observed concurrency {MaxObservedConcurrency} (limit {AsserterLimit})");
         }
 
         UpdateTimeline(monitor);
@@ -429,8 +425,7 @@ public sealed partial class TestingViewModel : DemoViewModelBase
         if (!_completionLogged)
         {
             _completionLogged = true;
-            AddEvent(ClockText, "VirtualTimeProvider", $"#{Items}",
-                $"All {ItemsProcessed} items completed · virtual time {ShortClock} · {InjectedFaults} faults recovered {Recovered}");
+            AddEvent(ClockText, "VirtualTimeProvider", $"#{Items}", $"All {ItemsProcessed} items completed · virtual time {ShortClock} · {InjectedFaults} faults recovered {Recovered}");
             UpdateTimeline(monitor);
             UpdateAssertions();
         }
@@ -440,15 +435,16 @@ public sealed partial class TestingViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
         RunMonitoredAsync((ct, monitor) => DemoExecutor.RunTestingAsync(
-            ct,
-            new TestingRunOptions(
-                Scenario,
-                Items,
-                MaxConcurrency,
-                ChaosEnabled ? FailureRatePercent / 100.0 : 0,
-                ArtificialDelayMs,
-                VirtualDelaySeconds,
-                FakeChannelCapacity,
-                AsserterLimit),
-            monitor), cancellationToken);
+                ct,
+                new TestingRunOptions(
+                    Scenario,
+                    Items,
+                    MaxConcurrency,
+                    ChaosEnabled ? FailureRatePercent / 100.0 : 0,
+                    ArtificialDelayMs,
+                    VirtualDelaySeconds,
+                    FakeChannelCapacity,
+                    AsserterLimit),
+                monitor),
+            cancellationToken);
 }

@@ -59,7 +59,7 @@ public sealed class MySqlViewModelTests
         {
             Table = "orders (id, sku, qty)",
             FieldTerminator = ";",
-            LineTerminator = "\\r\\n",
+            LineTerminator = @"\r\n",
             Concurrency = 2,
             BatchSize = 25_000,
             ActiveWorkers = 3
@@ -90,10 +90,13 @@ public sealed class MySqlViewModelTests
         vm.HasNoErrors.ShouldBeFalse();
     });
 
-    [Theory]
-    [InlineData("CSV files", 6_250, 8, 8)]
-    [InlineData("CSV strings", 25_000, 2, 2)]
-    public Task Run_LoadsEveryBatch(string source, int batchSize, int batches, int files) => Ui.Run(async () =>
+    [Theory, InlineData("CSV files", 6_250, 8, 8), InlineData("CSV strings", 25_000, 2, 2)]
+    public Task Run_LoadsEveryBatch(
+        string source,
+        int batchSize,
+        int batches,
+        int files
+    ) => Ui.Run(async () =>
     {
         var vm = new MySqlViewModel { Source = source, BatchSize = batchSize };
 

@@ -5,13 +5,13 @@ namespace Rivulet.Lab.Models;
 
 public sealed partial class DemoRunMonitor
 {
-    public void FileStarted(string path)
+    internal void FileStarted(string path)
     {
         lock (_gate)
         {
             if (!_files.TryGetValue(path, out var file))
             {
-                file = new FileState(path);
+                file = new FileState();
                 _files[path] = file;
                 _fileOrder.Add(path);
             }
@@ -25,13 +25,13 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void FileCompleted(string path, FileOperationResult result)
+    internal void FileCompleted(string path, FileOperationResult result)
     {
         lock (_gate)
         {
             if (!_files.TryGetValue(path, out var file))
             {
-                file = new FileState(path);
+                file = new FileState();
                 _files[path] = file;
                 _fileOrder.Add(path);
             }
@@ -42,13 +42,13 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void FileFailed(string path, Exception exception)
+    internal void FileFailed(string path)
     {
         lock (_gate)
         {
             if (!_files.TryGetValue(path, out var file))
             {
-                file = new FileState(path);
+                file = new FileState();
                 _files[path] = file;
                 _fileOrder.Add(path);
             }
@@ -58,17 +58,18 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void HttpAttempt(string path, int statusCode, string? retryAfter, double elapsedMs)
+    internal void HttpAttempt(string path, int statusCode, string? retryAfter, double elapsedMs)
     {
         lock (_gate)
         {
             var attempt = _httpAttemptCounters.GetValueOrDefault(path) + 1;
             _httpAttemptCounters[path] = attempt;
+            // ReSharper disable once BadListLineBreaks
             _httpAttempts.Add(new DemoHttpAttemptSnapshot(path, attempt, statusCode, retryAfter, elapsedMs, DateTime.Now));
         }
     }
 
-    public void DownloadProgress(Uri uri, long bytes, long? totalBytes)
+    internal void DownloadProgress(Uri uri, long bytes, long? totalBytes)
     {
         var path = uri.AbsolutePath;
         lock (_gate)
@@ -79,7 +80,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void DownloadResumed(Uri uri, long offset)
+    internal void DownloadResumed(Uri uri, long offset)
     {
         var path = uri.AbsolutePath;
         lock (_gate)
@@ -90,7 +91,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void DownloadCompleted(Uri uri, string destinationPath, long bytes)
+    internal void DownloadCompleted(Uri uri, long bytes)
     {
         var path = uri.AbsolutePath;
         lock (_gate)
@@ -102,7 +103,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public int PollyAttemptStarted(int item)
+    internal int PollyAttemptStarted(int item)
     {
         lock (_gate)
         {
@@ -113,17 +114,18 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void PollyAttemptCompleted(int item, int attempt, double startOffsetMs, string outcome, string detail)
+    internal void PollyAttemptCompleted(int item, int attempt, double startOffsetMs, string outcome, string detail)
     {
         lock (_gate)
         {
             _pollyActiveAttempts = Math.Max(0, _pollyActiveAttempts - 1);
             var duration = Math.Max(0, _clock.Elapsed.TotalMilliseconds - startOffsetMs);
+            // ReSharper disable once BadListLineBreaks
             _pollyAttempts.Add(new DemoPollyAttemptSnapshot(item, attempt, startOffsetMs, duration, outcome, detail));
         }
     }
 
-    public void OtelActivityStarted(Activity activity)
+    internal void OtelActivityStarted(Activity activity)
     {
         lock (_gate)
         {
@@ -133,7 +135,7 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void OtelActivityStopped(Activity activity)
+    internal void OtelActivityStopped(Activity activity)
     {
         lock (_gate)
         {
@@ -152,14 +154,13 @@ public sealed partial class DemoRunMonitor
 
             int? itemIndex = null;
             var itemTag = activity.TagObjects.FirstOrDefault(static tag => tag.Key == "rivulet.item_index");
-            if (itemTag.Key is not null && int.TryParse(FormatTagValue(itemTag.Value), System.Globalization.NumberStyles.Integer,
-                    System.Globalization.CultureInfo.InvariantCulture, out var index))
+            if (itemTag.Key is not null && int.TryParse(FormatTagValue(itemTag.Value), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var index))
                 itemIndex = index;
 
             var isRoot = itemIndex is null && activity.Parent is null;
             var hasRetry = events.Any(static e => string.Equals(e.Name, "retry", StringComparison.OrdinalIgnoreCase));
             var isError = activity.Status == ActivityStatusCode.Error;
-            var isNonTransient = activity.TagObjects.Any(static tag => tag.Key == "rivulet.error.transient" && tag.Value is false);
+            var isNonTransient = activity.TagObjects.Any(static tag => tag is ("rivulet.error.transient", false));
             _otelSpans.Add(new DemoOtelSpanSnapshot(
                 activity.DisplayName,
                 isRoot,

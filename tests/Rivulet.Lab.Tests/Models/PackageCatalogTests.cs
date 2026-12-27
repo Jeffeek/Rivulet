@@ -57,11 +57,7 @@ public sealed class PackageCatalogTests
         PackageCatalog.Find("nope").ShouldBeNull();
     }
 
-    [Theory]
-    [InlineData("1.2.3+abc123", "1.2.3")]
-    [InlineData("1.2.3-beta.1", "1.2.3-beta.1")]
-    [InlineData(" ", "")]
-    [InlineData(null, "")]
+    [Theory, InlineData("1.2.3+abc123", "1.2.3"), InlineData("1.2.3-beta.1", "1.2.3-beta.1"), InlineData(" ", ""), InlineData(null, "")]
     public void TrimVersion_DropsBuildMetadata(string? informational, string expected) =>
         PackageCatalog.TrimVersion(informational).ShouldBe(expected);
 

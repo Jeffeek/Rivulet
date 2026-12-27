@@ -17,11 +17,12 @@ public sealed class FlowPulseTests
     {
         var pulse = Pulse();
 
-        return Host(pulse, async window =>
-        {
-            Snapshot(window).ShouldContain(static c => c.Red > 180 && c.Green < 80);
-            await WaitForMovement(window);
-        });
+        return Host(pulse,
+            static window =>
+            {
+                Snapshot(window).ShouldContain(static c => c.Red > 180 && c.Green < 80);
+                return WaitForMovement(window);
+            });
     });
 
     [Fact]
@@ -30,19 +31,16 @@ public sealed class FlowPulseTests
         var pulse = Pulse();
         pulse.Stroke = null;
 
-        return Host(pulse, static window =>
-        {
-            Snapshot(window).ShouldContain(static c => c.Red < 60 && c.Green > 180 && c.Blue > 180);
-            return Task.CompletedTask;
-        });
+        return Host(pulse,
+            static window =>
+            {
+                Snapshot(window).ShouldContain(static c => c.Red < 60 && c.Green > 180 && c.Blue > 180);
+                return Task.CompletedTask;
+            });
     });
 
-    [Theory]
-    [InlineData(false, 100, 10, false, true)]
-    [InlineData(true, 100, 10, true, true)]
-    [InlineData(true, 100, 10, false, false)]
-    [InlineData(true, 5, 10, false, true)]
-    [InlineData(true, 100, 1, false, true)]
+    [Theory, InlineData(false, 100, 10, false, true), InlineData(true, 100, 10, true, true), InlineData(true, 100, 10, false, false),
+     InlineData(true, 5, 10, false, true), InlineData(true, 100, 1, false, true)]
     public Task Render_InactiveMotionOffOrTooSmall_LeavesFrameBlank(
         bool active,
         double width,
@@ -61,11 +59,12 @@ public sealed class FlowPulseTests
         pulse.Width = width;
         pulse.Height = height;
 
-        return Host(pulse, static window =>
-        {
-            IsBlank(window).ShouldBeTrue();
-            return Task.CompletedTask;
-        });
+        return Host(pulse,
+            static window =>
+            {
+                IsBlank(window).ShouldBeTrue();
+                return Task.CompletedTask;
+            });
     });
 
     [Fact]
@@ -73,15 +72,16 @@ public sealed class FlowPulseTests
     {
         var pulse = Pulse();
 
-        return Host(pulse, async window =>
-        {
-            pulse.Active = false;
-            IsBlank(window).ShouldBeTrue();
+        return Host(pulse,
+            window =>
+            {
+                pulse.Active = false;
+                IsBlank(window).ShouldBeTrue();
 
-            pulse.Active = true;
-            IsBlank(window).ShouldBeFalse();
-            await WaitForMovement(window);
-        });
+                pulse.Active = true;
+                IsBlank(window).ShouldBeFalse();
+                return WaitForMovement(window);
+            });
     });
 
     [Fact]
@@ -89,15 +89,16 @@ public sealed class FlowPulseTests
     {
         var pulse = Pulse();
 
-        return Host(pulse, async window =>
-        {
-            Ui.DisableMotion();
-            IsBlank(window).ShouldBeTrue();
+        return Host(pulse,
+            static window =>
+            {
+                Ui.DisableMotion();
+                IsBlank(window).ShouldBeTrue();
 
-            AppearanceService.Instance.Update(static s => s.ReduceMotion = false);
-            IsBlank(window).ShouldBeFalse();
-            await WaitForMovement(window);
-        });
+                AppearanceService.Instance.Update(static s => s.ReduceMotion = false);
+                IsBlank(window).ShouldBeFalse();
+                return WaitForMovement(window);
+            });
     });
 
     [Fact]
@@ -106,12 +107,13 @@ public sealed class FlowPulseTests
         Ui.DisableMotion();
         var pulse = Pulse();
 
-        return Host(pulse, async window =>
-        {
-            AppearanceService.Instance.Update(static s => s.ReduceMotion = false);
+        return Host(pulse,
+            static window =>
+            {
+                AppearanceService.Instance.Update(static s => s.ReduceMotion = false);
 
-            await WaitForMovement(window);
-        });
+                return WaitForMovement(window);
+            });
     });
 
     [Fact]
@@ -119,13 +121,14 @@ public sealed class FlowPulseTests
     {
         var pulse = Pulse();
 
-        return Host(pulse, async window =>
-        {
-            AppearanceService.Instance.Update(static s => s.Accent = AccentChoice.Cyan);
+        return Host(pulse,
+            static window =>
+            {
+                AppearanceService.Instance.Update(static s => s.Accent = AccentChoice.Cyan);
 
-            IsBlank(window).ShouldBeFalse();
-            await WaitForMovement(window);
-        });
+                IsBlank(window).ShouldBeFalse();
+                return WaitForMovement(window);
+            });
     });
 
     [Fact]
@@ -134,16 +137,17 @@ public sealed class FlowPulseTests
         var pulse = Pulse();
         var panel = new Panel { Children = { pulse } };
 
-        return Host(panel, async window =>
-        {
-            panel.Children.Remove(pulse);
-            IsBlank(window).ShouldBeTrue();
+        return Host(panel,
+            window =>
+            {
+                panel.Children.Remove(pulse);
+                IsBlank(window).ShouldBeTrue();
 
-            panel.Children.Add(pulse);
-            Dispatcher.UIThread.RunJobs();
-            IsBlank(window).ShouldBeFalse();
-            await WaitForMovement(window);
-        });
+                panel.Children.Add(pulse);
+                Dispatcher.UIThread.RunJobs();
+                IsBlank(window).ShouldBeFalse();
+                return WaitForMovement(window);
+            });
     });
 
     private static FlowPulse Pulse() => new()
@@ -157,14 +161,15 @@ public sealed class FlowPulseTests
         VerticalAlignment = VerticalAlignment.Top
     };
 
-    private static Task Host(Control content, Func<Window, Task> body) => Ui.Host(content, window =>
-    {
-        window.Width = 100;
-        window.Height = 20;
-        window.Background = Brushes.Black;
-        Dispatcher.UIThread.RunJobs();
-        return body(window);
-    });
+    private static Task Host(Control content, Func<Window, Task> body) => Ui.Host(content,
+        window =>
+        {
+            window.Width = 100;
+            window.Height = 20;
+            window.Background = Brushes.Black;
+            Dispatcher.UIThread.RunJobs();
+            return body(window);
+        });
 
     private static SKColor[] Snapshot(Window window)
     {

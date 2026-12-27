@@ -69,17 +69,19 @@ public static class AsyncParallelLinq
                             token.ThrowIfCancellationRequested();
                             var itemCount = i + 1;
                             if (!await TryWriteWithBackpressureTrackingAsync(
-                                    channel.Writer,
-                                    (i, item),
-                                    itemCount,
-                                    options,
-                                    infrastructure.MetricsTracker,
-                                    token)
-                                .ConfigureAwait(false))
+                                        channel.Writer,
+                                        (i, item),
+                                        itemCount,
+                                        options,
+                                        // ReSharper disable once AccessToDisposedClosure
+                                        infrastructure.MetricsTracker,
+                                        token)
+                                    .ConfigureAwait(false))
                                 break;
 
                             i++;
                             if (options.Metrics is not null)
+                                // ReSharper disable once AccessToDisposedClosure
                                 infrastructure.MetricsTracker.SetQueueDepth(channel.Reader.Count);
                         }
 
@@ -91,6 +93,7 @@ public static class AsyncParallelLinq
                         channel.Writer.TryComplete();
 
                         if (completed)
+                            // ReSharper disable once AccessToDisposedClosure
                             await ReportDrainAsync(options, infrastructure.MetricsTracker, remaining).ConfigureAwait(false);
                     }
                 },
@@ -102,6 +105,7 @@ public static class AsyncParallelLinq
                         await foreach (var (idx, item) in channel.Reader.ReadAllAsync(token).ConfigureAwait(false))
                         {
                             if (options.Metrics is not null)
+                                // ReSharper disable once AccessToDisposedClosure
                                 infrastructure.MetricsTracker.SetQueueDepth(channel.Reader.Count);
 
                             await ExecuteWorkerLoopBodyAsync(
@@ -228,13 +232,13 @@ public static class AsyncParallelLinq
                             token.ThrowIfCancellationRequested();
                             var itemCount = i + 1;
                             if (!await TryWriteWithBackpressureTrackingAsync(
-                                    input.Writer,
-                                    (i, item),
-                                    itemCount,
-                                    options,
-                                    infrastructure.MetricsTracker,
-                                    token)
-                                .ConfigureAwait(false))
+                                        input.Writer,
+                                        (i, item),
+                                        itemCount,
+                                        options,
+                                        infrastructure.MetricsTracker,
+                                        token)
+                                    .ConfigureAwait(false))
                                 break;
 
                             i++;
@@ -711,7 +715,7 @@ public static class AsyncParallelLinq
     ///     Records a drain event and invokes <see cref="ParallelOptionsRivulet.OnDrainAsync" /> when the producer
     ///     has finished writing and workers are draining the remaining queued items.
     /// </summary>
-    private static async ValueTask ReportDrainAsync(
+    private static ValueTask ReportDrainAsync(
         ParallelOptionsRivulet options,
         MetricsTrackerBase metricsTracker,
         int remainingItems
@@ -719,8 +723,7 @@ public static class AsyncParallelLinq
     {
         metricsTracker.IncrementDrainEvents();
 
-        if (options.OnDrainAsync is not null)
-            await options.OnDrainAsync(remainingItems).ConfigureAwait(false);
+        return options.OnDrainAsync?.Invoke(remainingItems) ?? ValueTask.CompletedTask;
     }
 
     /// <summary>

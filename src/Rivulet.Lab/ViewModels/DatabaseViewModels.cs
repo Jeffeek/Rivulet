@@ -123,9 +123,11 @@ public sealed partial class SqlViewModel : DemoViewModelBase
     public string TimeoutCaption => $"{CommandTimeout} s timeout";
     public string WaitingText => $"Waiting: {Waiting}";
     public string RowsMaterializedText => _rowsMaterialized.ToString("N0", CultureInfo.InvariantCulture);
+
     public string LatencyText => Monitor is { Completed: > 0 } monitor
         ? string.Format(CultureInfo.InvariantCulture, "{0:0.0} ms", monitor.AverageLatencyMs)
         : "—";
+
     public string PoolTabSummary => $"Active {PoolConnections} · Idle {PoolMax - PoolConnections} · Waiting {Waiting} · Max pool size {PoolMax}";
 
     public string TableName => DemoSpec.SqlTableName(Provider);
@@ -334,12 +336,12 @@ public sealed partial class SqlViewModel : DemoViewModelBase
         RebuildLanes();
         NotifyComputed();
 
-        if (monitor.IsCompleted)
-        {
-            PoolConnections = 0;
-            UpdatePoolSlots();
-            FinishRun();
-        }
+        if (!monitor.IsCompleted)
+            return;
+
+        PoolConnections = 0;
+        UpdatePoolSlots();
+        FinishRun();
     }
 
     private void AddRow(DemoCompletionSnapshot completion)
@@ -410,16 +412,17 @@ public sealed partial class SqlViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
         RunMonitoredAsync((token, monitor) => DemoExecutor.RunSqlAsync(
-            token,
-            new SqlRunOptions(
-                Provider,
-                Mode,
-                CommandTimeout,
-                Concurrency,
-                Isolation,
-                UseTransaction,
-                ErrorMode),
-            monitor), ct);
+                token,
+                new SqlRunOptions(
+                    Provider,
+                    Mode,
+                    CommandTimeout,
+                    Concurrency,
+                    Isolation,
+                    UseTransaction,
+                    ErrorMode),
+                monitor),
+            ct);
 }
 
 public sealed partial class SqlServerViewModel : DemoViewModelBase
@@ -468,9 +471,11 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
     public int ActiveStreams => Monitor?.Active ?? 0;
     public int TotalBatches => (int)Math.Ceiling(TotalRows / (double)Math.Max(1, BatchSize));
     public string BatchCaption => $"{ActiveStreams} active · {BatchSize / 1000.0:0.#}k/batch";
+
     public string ThroughputText => RowsLoaded == 0 || Monitor is null
         ? "0 rows/s"
         : string.Format(CultureInfo.InvariantCulture, "{0:N0} rows/s", RowsLoaded / Math.Max(0.1, Monitor.Elapsed.TotalSeconds));
+
     public string ErrorsText => Errors.ToString(CultureInfo.InvariantCulture);
     public string ErrorsCaption => Errors > 0 ? $"{Errors} failed batch{(Errors == 1 ? "" : "es")}" : RowsLoaded > 0 ? "clean run" : "no errors";
     public string StreamsCaption => $"{Concurrency} streams";
@@ -661,11 +666,11 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
         RebuildBatches(monitor);
         NotifyComputed();
 
-        if (monitor.IsCompleted)
-        {
-            NotifyComputed();
-            FinishRun();
-        }
+        if (!monitor.IsCompleted)
+            return;
+
+        NotifyComputed();
+        FinishRun();
     }
 
     private void NotifyComputed()
@@ -678,25 +683,27 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
         RunMonitoredAsync((token, monitor) => DemoExecutor.RunSqlServerSimulatedAsync(
-            token,
-            new ProviderRunOptions(
-                BatchSize,
-                Concurrency,
-                ErrorMode,
-                "Binary",
-                SourceType,
-                "dbo.Users",
-                ",",
-                "\"",
-                true,
-                "Source",
-                TotalRows,
-                Timeout,
-                KeepIdentity,
-                CheckConstraints),
-            monitor), ct);
+                token,
+                new ProviderRunOptions(
+                    BatchSize,
+                    Concurrency,
+                    ErrorMode,
+                    "Binary",
+                    SourceType,
+                    "dbo.Users",
+                    ",",
+                    "\"",
+                    true,
+                    "Source",
+                    TotalRows,
+                    Timeout,
+                    KeepIdentity,
+                    CheckConstraints),
+                monitor),
+            ct);
 }
 
+// ReSharper disable once MemberCanBeInternal
 public sealed partial class PostgreSqlViewModel : DemoViewModelBase
 {
     private int _renderedErrors;
@@ -767,9 +774,11 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
     public int TotalBatches => (int)Math.Ceiling(TotalRows / (double)Math.Max(1, BatchSize));
     public int ActiveImporters => Monitor?.Active ?? 0;
     public string BatchCaption => $"{ActiveImporters} active";
+
     public string ThroughputText => RowsLoaded == 0 || Monitor is null
         ? "0 rows/s"
         : string.Format(CultureInfo.InvariantCulture, "{0:N0} rows/s", RowsLoaded / Math.Max(0.1, Monitor.Elapsed.TotalSeconds));
+
     public string ImportersCaption => $"{Concurrency} parallel importers";
     public string FormatTabHint => Format;
     public string ImporterName => Format switch { "Binary" => "NpgsqlBeginBinaryImport", "CSV" => "NpgsqlBeginTextImport", _ => "COPY FROM STDIN" };
@@ -981,11 +990,11 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
         RebuildBatches(monitor);
         NotifyComputed();
 
-        if (monitor.IsCompleted)
-        {
-            NotifyComputed();
-            FinishRun();
-        }
+        if (!monitor.IsCompleted)
+            return;
+
+        NotifyComputed();
+        FinishRun();
     }
 
     private void NotifyComputed()
@@ -998,19 +1007,20 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
         RunMonitoredAsync((token, monitor) => DemoExecutor.RunPostgreSqlSimulatedAsync(token,
-            new ProviderRunOptions(
-                BatchSize,
-                Concurrency,
-                ErrorMode.CollectAndContinue,
-                Format,
-                "Source",
-                TargetTable,
-                Delimiter,
-                Quote,
-                Header,
-                "Rows",
-                TotalRows),
-            monitor), ct);
+                new ProviderRunOptions(
+                    BatchSize,
+                    Concurrency,
+                    ErrorMode.CollectAndContinue,
+                    Format,
+                    "Source",
+                    TargetTable,
+                    Delimiter,
+                    Quote,
+                    Header,
+                    "Rows",
+                    TotalRows),
+                monitor),
+            ct);
 }
 
 // ReSharper disable once MemberCanBeInternal
@@ -1061,9 +1071,11 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
     public int TotalBatches => (int)Math.Ceiling(TotalRows / (double)Math.Max(1, BatchSize));
     public int Batches => Monitor is null ? 0 : Monitor.Completed + Monitor.ErrorCount;
     public string BatchesText => Batches.ToString(CultureInfo.InvariantCulture);
+
     public string ThroughputText => RowsLoaded == 0 || Monitor is null
         ? "0 rows/s"
         : string.Format(CultureInfo.InvariantCulture, "{0:N0} rows/s", RowsLoaded / Math.Max(0.1, Monitor.Elapsed.TotalSeconds));
+
     public string FilesCaption => IsCsvFiles ? $"{DemoSpec.MySqlFileCount} CSV files" : "in-memory CSV strings";
     public string FilesValueText => IsCsvFiles ? DemoSpec.MySqlFileCount.ToString(CultureInfo.InvariantCulture) : "0";
     public string FilesHeader => Source;
@@ -1320,12 +1332,12 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
         RebuildFiles(monitor);
         NotifyComputed();
 
-        if (monitor.IsCompleted)
-        {
-            ActiveWorkers = 0;
-            NotifyComputed();
-            FinishRun();
-        }
+        if (!monitor.IsCompleted)
+            return;
+
+        ActiveWorkers = 0;
+        NotifyComputed();
+        FinishRun();
     }
 
     private void NotifyComputed()
@@ -1339,18 +1351,19 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
         RunMonitoredAsync((token, monitor) => DemoExecutor.RunMySqlSimulatedAsync(token,
-            new ProviderRunOptions(
-                BatchSize,
-                Concurrency,
-                ErrorMode.CollectAndContinue,
-                "CSV",
-                "Source",
-                TargetTable,
-                FieldTerminator,
-                "\"",
-                false,
-                Source,
-                TotalRows,
-                LineTerminator: LineTerminator),
-            monitor), ct);
+                new ProviderRunOptions(
+                    BatchSize,
+                    Concurrency,
+                    ErrorMode.CollectAndContinue,
+                    "CSV",
+                    "Source",
+                    TargetTable,
+                    FieldTerminator,
+                    "\"",
+                    false,
+                    Source,
+                    TotalRows,
+                    LineTerminator: LineTerminator),
+                monitor),
+            ct);
 }

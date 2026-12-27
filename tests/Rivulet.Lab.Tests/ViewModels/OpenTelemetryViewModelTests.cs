@@ -24,10 +24,7 @@ public sealed class OpenTelemetryViewModelTests
         new[] { vm.AxisLabel1, vm.AxisLabel2, vm.AxisLabel3, vm.AxisLabelEnd }.ShouldBe(["500 ms", "1000 ms", "1500 ms", "2000 ms"]);
     });
 
-    [Theory]
-    [InlineData(0, "OTLP :4317")]
-    [InlineData(1, "Jaeger :14268")]
-    [InlineData(2, "Prometheus :9090")]
+    [Theory, InlineData(0, "OTLP :4317"), InlineData(1, "Jaeger :14268"), InlineData(2, "Prometheus :9090")]
     public Task ExportTarget_HasShortLabel(int index, string expected) => Ui.Run(() =>
     {
         var vm = new OpenTelemetryViewModel();
@@ -107,8 +104,8 @@ public sealed class OpenTelemetryViewModelTests
         root.IsRootRow.ShouldBeTrue();
         root.IsChild.ShouldBeFalse();
         root.Top.ShouldBe(8);
-        vm.SpanRows.Skip(1).ShouldAllBe(static r => r.IsChild && r.Top == 7 && r.Left >= 0 && r.Width >= 3);
-        vm.SpanRows.ShouldAllBe(static r => r.StatusLeft == r.Left + r.Width + 6 && r.MarkerTextLeft == r.MarkerLeft + 12);
+        vm.SpanRows.Skip(1).ShouldAllBe(static r => r.IsChild && Math.Abs(r.Top - 7) < 0.001 && r.Left >= 0 && r.Width >= 3);
+        vm.SpanRows.ShouldAllBe(static r => Math.Abs(r.StatusLeft - (r.Left + r.Width + 6)) < 0.001 && Math.Abs(r.MarkerTextLeft - (r.MarkerLeft + 12)) < 0.001);
         vm.MoreSpansText.ShouldBe("  +4 more child spans");
         vm.SelectedItemIndex.ShouldBe(0);
         vm.SpanTags.ShouldContain(static t => t.Key == "rivulet.error.transient" && t.IsError);

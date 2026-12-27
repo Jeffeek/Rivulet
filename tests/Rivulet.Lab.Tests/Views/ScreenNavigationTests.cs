@@ -11,23 +11,12 @@ namespace Rivulet.Lab.Tests.Views;
 
 public sealed class ScreenNavigationTests
 {
-    [Theory]
-    [InlineData("Overview", typeof(OverviewView))]
-    [InlineData("Appearance", typeof(AppearanceView))]
-    [InlineData("Core", typeof(CoreView))]
-    [InlineData("Pipeline", typeof(PipelineView))]
-    [InlineData("Diagnostics", typeof(DiagnosticsView))]
-    [InlineData("OpenTelemetry", typeof(OpenTelemetryView))]
-    [InlineData("Csv", typeof(CsvView))]
-    [InlineData("Http", typeof(HttpView))]
-    [InlineData("IO", typeof(IoView))]
-    [InlineData("Sql", typeof(SqlView))]
-    [InlineData("SqlServer", typeof(SqlServerView))]
-    [InlineData("PostgreSql", typeof(PostgreSqlView))]
-    [InlineData("MySql", typeof(MySqlView))]
-    [InlineData("Polly", typeof(PollyView))]
-    [InlineData("Hosting", typeof(HostingView))]
-    [InlineData("Testing", typeof(TestingView))]
+    [Theory, InlineData("Overview", typeof(OverviewView)), InlineData("Appearance", typeof(AppearanceView)), InlineData("Core", typeof(CoreView)),
+     InlineData("Pipeline", typeof(PipelineView)), InlineData("Diagnostics", typeof(DiagnosticsView)),
+     InlineData("OpenTelemetry", typeof(OpenTelemetryView)), InlineData("Csv", typeof(CsvView)), InlineData("Http", typeof(HttpView)),
+     InlineData("IO", typeof(IoView)), InlineData("Sql", typeof(SqlView)), InlineData("SqlServer", typeof(SqlServerView)),
+     InlineData("PostgreSql", typeof(PostgreSqlView)), InlineData("MySql", typeof(MySqlView)), InlineData("Polly", typeof(PollyView)),
+     InlineData("Hosting", typeof(HostingView)), InlineData("Testing", typeof(TestingView))]
     public Task Navigate_RealizesViewRendersAndLogsNoBindingErrors(string key, Type viewType) => Ui.Run(() =>
     {
         Ui.DisableMotion();
@@ -67,7 +56,12 @@ public sealed class ScreenNavigationTests
 
         public bool IsEnabled(LogEventLevel level, string area) => level >= LogEventLevel.Warning && area == LogArea.Binding;
 
-        public void Log(LogEventLevel level, string area, object? source, string messageTemplate)
+        public void Log(
+            LogEventLevel level,
+            string area,
+            object? source,
+            string messageTemplate
+        )
         {
             if (IsEnabled(level, area)) Errors.Add($"{source?.GetType().Name}: {messageTemplate}");
         }

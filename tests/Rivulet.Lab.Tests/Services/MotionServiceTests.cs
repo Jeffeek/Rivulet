@@ -12,9 +12,7 @@ public sealed class MotionServiceTests
     // Long enough that an animation is still pending while the test interrupts it.
     private const int Pending = 600_000;
 
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
+    [Theory, InlineData(true, true), InlineData(false, false)]
     public Task Animations_MotionOff_LeaveControlUntouched(bool reduceMotion, bool extraMotions) => Ui.Run(() =>
     {
         AppearanceService.Instance.Update(s =>
@@ -44,32 +42,30 @@ public sealed class MotionServiceTests
         MotionService.PulseOnce(null);
     }));
 
-    [Theory]
-    [InlineData("enter")]
-    [InlineData("flash")]
-    [InlineData("pulse")]
+    [Theory, InlineData("enter"), InlineData("flash"), InlineData("pulse")]
     public Task OpacityAnimation_Finished_RestoresFullOpacity(string kind) => Ui.Run(() =>
     {
         var control = new Border { Opacity = 0.3 };
 
-        return Ui.Host(control, async _ =>
-        {
-            switch (kind)
+        return Ui.Host(control,
+            async _ =>
             {
-                case "enter":
-                    MotionService.PlayEnter(control, offsetY: 0);
-                break;
-                case "flash":
-                    MotionService.Flash(control);
-                break;
-                default:
-                    MotionService.PulseOnce(control);
-                break;
-            }
+                switch (kind)
+                {
+                    case "enter":
+                        MotionService.PlayEnter(control, 0);
+                    break;
+                    case "flash":
+                        MotionService.Flash(control);
+                    break;
+                    default:
+                        MotionService.PulseOnce(control);
+                    break;
+                }
 
-            await Ui.WaitUntil(() => control.Opacity == 1);
-            control.RenderTransform.ShouldBeNull();
-        });
+                await Ui.WaitUntil(() => Math.Abs(control.Opacity - 1) < 0.001);
+                control.RenderTransform.ShouldBeNull();
+            });
     });
 
     [Fact]
@@ -77,13 +73,14 @@ public sealed class MotionServiceTests
     {
         var control = new Border { Opacity = 0.3 };
 
-        return Ui.Host(control, async _ =>
-        {
-            MotionService.PlayEnter(control, offsetY: 20);
-            var translate = control.RenderTransform.ShouldBeOfType<TranslateTransform>();
+        return Ui.Host(control,
+            _ =>
+            {
+                MotionService.PlayEnter(control, 20);
+                var translate = control.RenderTransform.ShouldBeOfType<TranslateTransform>();
 
-            await Ui.WaitUntil(() => control.Opacity == 1 && translate.Y == 0);
-        });
+                return Ui.WaitUntil(() => Math.Abs(control.Opacity - 1) < 0.001 && translate.Y == 0);
+            });
     });
 
     [Fact]
@@ -98,10 +95,7 @@ public sealed class MotionServiceTests
         control.RenderTransform.ShouldBeSameAs(translate);
     });
 
-    [Theory]
-    [InlineData("rotate")]
-    [InlineData("operations")]
-    [InlineData("group")]
+    [Theory, InlineData("rotate"), InlineData("operations"), InlineData("group")]
     public Task Transforms_ExistingRenderTransform_IsKeptAndExtended(string kind) => Ui.Run(() =>
     {
         ITransform existing = kind switch
@@ -139,9 +133,7 @@ public sealed class MotionServiceTests
         children[1].ShouldBeOfType<ScaleTransform>().ScaleX.ShouldBe(0);
     });
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Theory, InlineData(false), InlineData(true)]
     public Task Transforms_ReplacedByCaller_AreRecreated(bool startWithGroup) => Ui.Run(() =>
     {
         var control = new Border { RenderTransform = startWithGroup ? new RotateTransform(10) : null };
@@ -193,9 +185,7 @@ public sealed class MotionServiceTests
         (scale.ScaleX, scale.ScaleY).ShouldBe((1, 1));
     });
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Theory, InlineData(false), InlineData(true)]
     public Task Reset_WithoutScale_RestoresOpacityAndOffset(bool shaken) => Ui.Run(() =>
     {
         var control = new Border { Opacity = 0.2 };
@@ -212,19 +202,20 @@ public sealed class MotionServiceTests
     {
         var control = new Border();
 
-        return Ui.Host(control, async _ =>
-        {
-            MotionService.PlayEnter(control, offsetY: 0, delayMs: Pending);
-            control.Opacity = 0.2;
+        return Ui.Host(control,
+            async _ =>
+            {
+                MotionService.PlayEnter(control, 0, delayMs: Pending);
+                control.Opacity = 0.2;
 
-            Ui.DisableMotion();
-            await Ui.WaitUntil(() => control.Opacity == 1);
+                Ui.DisableMotion();
+                await Ui.WaitUntil(() => Math.Abs(control.Opacity - 1) < 0.001);
 
-            AppearanceService.Instance.Update(static s => s.ReduceMotion = false);
-            control.Opacity = 0.3;
-            MotionService.PulseOnce(control);
-            await Ui.WaitUntil(() => control.Opacity == 1);
-        });
+                AppearanceService.Instance.Update(static s => s.ReduceMotion = false);
+                control.Opacity = 0.3;
+                MotionService.PulseOnce(control);
+                await Ui.WaitUntil(() => Math.Abs(control.Opacity - 1) < 0.001);
+            });
     });
 
     [Fact]
@@ -233,18 +224,19 @@ public sealed class MotionServiceTests
         var control = new Border();
         var panel = new Panel { Children = { control } };
 
-        return Ui.Host(panel, async _ =>
-        {
-            MotionService.PulseOnce(control, delayMs: Pending);
+        return Ui.Host(panel,
+            _ =>
+            {
+                MotionService.PulseOnce(control, Pending);
 
-            panel.Children.Remove(control);
-            panel.Children.Add(control);
+                panel.Children.Remove(control);
+                panel.Children.Add(control);
 
-            // Would be skipped as overlapping if the pending run were still registered.
-            control.Opacity = 0.3;
-            MotionService.PulseOnce(control);
-            await Ui.WaitUntil(() => control.Opacity == 1);
-        });
+                // Would be skipped as overlapping if the pending run were still registered.
+                control.Opacity = 0.3;
+                MotionService.PulseOnce(control);
+                return Ui.WaitUntil(() => Math.Abs(control.Opacity - 1) < 0.001);
+            });
     });
 
     [Fact]
@@ -252,14 +244,15 @@ public sealed class MotionServiceTests
     {
         var control = new Border();
 
-        return Ui.Host(control, async _ =>
-        {
-            MotionService.PlayEnter(control, offsetY: 20, durationMs: 300);
-            var translate = control.RenderTransform.ShouldBeOfType<TranslateTransform>();
+        return Ui.Host(control,
+            async _ =>
+            {
+                MotionService.PlayEnter(control, 20, 300);
+                var translate = control.RenderTransform.ShouldBeOfType<TranslateTransform>();
 
-            await Ui.WaitUntil(() => translate.Y > 0);
-            await Ui.WaitUntil(() => translate.Y == 0);
-        });
+                await Ui.WaitUntil(() => translate.Y > 0);
+                await Ui.WaitUntil(() => translate.Y == 0);
+            });
     });
 
     [Fact]
@@ -267,14 +260,15 @@ public sealed class MotionServiceTests
     {
         var control = new Border();
 
-        return Ui.Host(control, async _ =>
-        {
-            MotionService.ShakeX(control, amplitude: 8, durationMs: 300);
-            var translate = control.RenderTransform.ShouldBeOfType<TranslateTransform>();
+        return Ui.Host(control,
+            async _ =>
+            {
+                MotionService.ShakeX(control, 8, 300);
+                var translate = control.RenderTransform.ShouldBeOfType<TranslateTransform>();
 
-            await Ui.WaitUntil(() => translate.X != 0);
-            await Ui.WaitUntil(() => translate.X == 0);
-        });
+                await Ui.WaitUntil(() => translate.X != 0);
+                await Ui.WaitUntil(() => translate.X == 0);
+            });
     });
 
     [Fact]
@@ -282,14 +276,15 @@ public sealed class MotionServiceTests
     {
         var control = new Border();
 
-        return Ui.Host(control, async _ =>
-        {
-            MotionService.GrowX(control);
-            var scale = control.RenderTransform.ShouldBeOfType<ScaleTransform>();
-            scale.ScaleX.ShouldBe(0);
+        return Ui.Host(control,
+            _ =>
+            {
+                MotionService.GrowX(control);
+                var scale = control.RenderTransform.ShouldBeOfType<ScaleTransform>();
+                scale.ScaleX.ShouldBe(0);
 
-            await Ui.WaitUntil(() => scale.ScaleX == 1);
-        });
+                return Ui.WaitUntil(() => Math.Abs(scale.ScaleX - 1) < 0.001);
+            });
     });
 
     [Fact]
@@ -298,14 +293,15 @@ public sealed class MotionServiceTests
         var control = new Border();
         var panel = new Panel { Children = { control } };
 
-        return Ui.Host(panel, _ =>
-        {
-            MotionService.GrowX(control, delayMs: Pending);
+        return Ui.Host(panel,
+            _ =>
+            {
+                MotionService.GrowX(control, delayMs: Pending);
 
-            panel.Children.Remove(control);
+                panel.Children.Remove(control);
 
-            control.RenderTransform.ShouldBeOfType<ScaleTransform>().ScaleX.ShouldBe(1);
-            return Task.CompletedTask;
-        });
+                control.RenderTransform.ShouldBeOfType<ScaleTransform>().ScaleX.ShouldBe(1);
+                return Task.CompletedTask;
+            });
     });
 }

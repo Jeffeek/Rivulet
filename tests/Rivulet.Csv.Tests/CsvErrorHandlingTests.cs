@@ -194,9 +194,11 @@ public sealed partial class CsvErrorHandlingTests : TempDirectoryFixture
         errorFilePath.ShouldBe(csvPath);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
     public async Task ParseCsvParallelAsync_WithUnreadableFile_ShouldInvokeOnFileErrorOnce(bool missing)
     {
         var goodPath = Path.Join(TestDirectory, "good.csv");

@@ -14,6 +14,7 @@ public sealed class ParallelOptionsRivulet
     [Flags]
     private enum SpecifiedProperty : uint
     {
+        // ReSharper disable once UnusedMember.Local
         None = 0,
         MaxDegreeOfParallelism = 1 << 0,
         PerItemTimeout = 1 << 1,
@@ -592,14 +593,18 @@ public sealed class ParallelOptionsRivulet
             merged._rateLimit = overrides._rateLimit is not null ? new RateLimitOptions(overrides._rateLimit) : null;
 
         if ((specified & SpecifiedProperty.CircuitBreaker) != 0)
+        {
             merged._circuitBreaker = overrides._circuitBreaker is not null
                 ? new CircuitBreakerOptions(overrides._circuitBreaker)
                 : null;
+        }
 
         if ((specified & SpecifiedProperty.AdaptiveConcurrency) != 0)
+        {
             merged._adaptiveConcurrency = overrides._adaptiveConcurrency is not null
                 ? new AdaptiveConcurrencyOptions(overrides._adaptiveConcurrency)
                 : null;
+        }
 
         if ((specified & SpecifiedProperty.OnTokenBucketCreated) != 0)
             merged._onTokenBucketCreated = overrides._onTokenBucketCreated;
@@ -618,35 +623,35 @@ public sealed class ParallelOptionsRivulet
             case nameof(MaxDegreeOfParallelism) when value is int maxDegreeOfParallelism:
                 _maxDegreeOfParallelism = maxDegreeOfParallelism;
                 _specifiedFields |= SpecifiedProperty.MaxDegreeOfParallelism;
-                break;
+            break;
             case nameof(ChannelCapacity) when value is int channelCapacity:
                 _channelCapacity = channelCapacity;
                 _specifiedFields |= SpecifiedProperty.ChannelCapacity;
-                break;
+            break;
             case nameof(MaxRetries) when value is int maxRetries:
                 _maxRetries = maxRetries;
                 _specifiedFields |= SpecifiedProperty.MaxRetries;
-                break;
+            break;
             case nameof(OrderedOutput) when value is bool orderedOutput:
                 _orderedOutput = orderedOutput;
                 _specifiedFields |= SpecifiedProperty.OrderedOutput;
-                break;
+            break;
             case nameof(PerItemTimeout) when value is TimeSpan perItemTimeout:
                 _perItemTimeout = perItemTimeout;
                 _specifiedFields |= SpecifiedProperty.PerItemTimeout;
-                break;
+            break;
             case nameof(BaseDelay) when value is TimeSpan baseDelay:
                 _baseDelay = baseDelay;
                 _specifiedFields |= SpecifiedProperty.BaseDelay;
-                break;
+            break;
             case nameof(ErrorMode) when value is ErrorMode errorMode:
                 _errorMode = errorMode;
                 _specifiedFields |= SpecifiedProperty.ErrorMode;
-                break;
+            break;
             case nameof(BackoffStrategy) when value is BackoffStrategy backoffStrategy:
                 _backoffStrategy = backoffStrategy;
                 _specifiedFields |= SpecifiedProperty.BackoffStrategy;
-                break;
+            break;
         }
     }
 }

@@ -5,9 +5,7 @@ namespace Rivulet.Lab.Tests.Models;
 
 public sealed class PipelineModelsTests
 {
-    [Theory]
-    [InlineData(false, "8 workers", "×8")]
-    [InlineData(true, "size 8", "size 8")]
+    [Theory, InlineData(false, "8 workers", "×8"), InlineData(true, "size 8", "size 8")]
     public void StageItem_ConcurrencyLabels_DependOnBatching(bool isBatch, string extra, string concurrency)
     {
         var stage = new StageItem("Fetch", "SelectParallel", 8, isBatch: isBatch);
@@ -78,10 +76,7 @@ public sealed class PipelineModelsTests
         stage.BatchFormingText.ShouldBe("#1 (3/5)");
     }
 
-    [Theory]
-    [InlineData(true, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
+    [Theory, InlineData(true, true, true), InlineData(true, false, false), InlineData(false, true, false)]
     public void StageItem_ShowBatchForming_OnlyForActiveBatchStage(bool isBatch, bool isActive, bool expected) =>
         new StageItem("S", "Batch", 5, isBatch: isBatch) { IsActive = isActive }.ShowBatchForming.ShouldBe(expected);
 
@@ -89,7 +84,12 @@ public sealed class PipelineModelsTests
     public void PipelineTableRows_KeepColumnOrder()
     {
         var error = new PipelineErrorRow("Fetch", "#1", "IOException", "boom", "12:00:00");
-        var metric = new PipelineStageMetric("Fetch", "SelectParallel", "10", "9", "4.5/s", "50%");
+        var metric = new PipelineStageMetric("Fetch",
+            "SelectParallel",
+            "10",
+            "9",
+            "4.5/s",
+            "50%");
 
         (error.Stage, error.Item, error.Exception, error.Detail, error.Time).ShouldBe(("Fetch", "#1", "IOException", "boom", "12:00:00"));
         (metric.Stage, metric.Type, metric.In, metric.Out, metric.Throughput, metric.Util)
@@ -105,9 +105,7 @@ public sealed class PipelineModelsTests
         row.Text.ShouldBe("3 / 100");
     }
 
-    [Theory]
-    [InlineData(0, "#1 (0/5)")]
-    [InlineData(7, "#2 (2/5)")]
+    [Theory, InlineData(0, "#1 (0/5)"), InlineData(7, "#2 (2/5)")]
     public void StageItem_BatchFormingText_NumbersTheFormingBatch(int inCount, string expected) =>
         new StageItem("S", "Batch", 5) { InCount = inCount }.BatchFormingText.ShouldBe(expected);
 }

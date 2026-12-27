@@ -271,7 +271,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
         WorkerRows.Clear();
         var shown = Math.Min(Math.Max(1, Concurrency), 6);
         for (var i = 0; i < shown; i++) WorkerRows.Add(new IoWorkerRow($"W{i + 1}"));
-        UpdateRows([], []);
+        UpdateRows([], (HashSet<string>)[]);
     }
 
     protected override void OnStarted()
@@ -310,15 +310,15 @@ public sealed partial class IoViewModel : DemoViewModelBase
         UpdateRows(files, failedNames);
         LogFileActivity(files, failedNames);
 
-        if (monitor.IsCompleted)
-        {
-            ActiveWorkers = 0;
-            UpdateRows(files, failedNames);
-            FinishRun();
-        }
+        if (!monitor.IsCompleted)
+            return;
+
+        ActiveWorkers = 0;
+        UpdateRows(files, failedNames);
+        FinishRun();
     }
 
-    private int CountCompletedLogicalFiles(IReadOnlyList<DemoFileSnapshot> files, HashSet<string> failedNames)
+    private int CountCompletedLogicalFiles(IReadOnlyList<DemoFileSnapshot> files, IReadOnlySet<string> failedNames)
     {
         var count = 0;
         for (var i = 0; i < TotalFiles; i++)
@@ -331,7 +331,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
         return count;
     }
 
-    private void LogFileActivity(IReadOnlyList<DemoFileSnapshot> files, HashSet<string> failedNames)
+    private void LogFileActivity(IEnumerable<DemoFileSnapshot> files, IReadOnlySet<string> failedNames)
     {
         foreach (var file in files)
         {
@@ -362,7 +362,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
         while (OutputRows.Count > 20) OutputRows.RemoveAt(OutputRows.Count - 1);
     }
 
-    private void UpdateRows(IReadOnlyList<DemoFileSnapshot> files, HashSet<string> failedNames)
+    private void UpdateRows(IReadOnlyList<DemoFileSnapshot> files, IReadOnlySet<string> failedNames)
     {
         for (var i = 0; i < GlobRows.Count; i++)
         {
@@ -376,7 +376,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
             var active = matches.Any(static f => f.Active || f.Failed);
             row.IsDone = done || failed;
             row.IsActive = active && !row.IsDone;
-            row.IsQueued = !row.IsDone && !row.IsActive;
+            row.IsQueued = row is { IsDone: false, IsActive: false };
             row.StateText = failed ? "Failed" : row.IsDone ? "Done" : row.IsActive ? "In flight" : "Queued";
         }
 
@@ -408,10 +408,14 @@ public sealed partial class IoViewModel : DemoViewModelBase
         foreach (var file in files.OrderByDescending(static f => f.StartedAt).Take(2))
         {
             var stage = file.Failed
-                ? failedNames.Contains(Path.GetFileName(file.Path)) ? "failed" : "retrying"
-                : file.Completed ? OperationVerb + "ed"
-                : file.Active ? "in flight"
-                : "queued";
+                ? failedNames.Contains(Path.GetFileName(file.Path))
+                    ? "failed"
+                    : "retrying"
+                : file.Completed
+                    ? OperationVerb + "ed"
+                    : file.Active
+                        ? "in flight"
+                        : "queued";
             FileDetailRows.Add(new IoFileDetailRow(
                 Path.Combine(Operation is "Read" or "Delete" ? SourceDir : TargetDir, Path.GetFileName(file.Path)),
                 string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB", file.Bytes / 1024.0),
@@ -422,16 +426,17 @@ public sealed partial class IoViewModel : DemoViewModelBase
 
     protected override Task RunLibraryDemoAsync(CancellationToken cancellationToken) =>
         RunMonitoredAsync((ct, monitor) => DemoExecutor.RunIoAsync(
-            ct,
-            new IoRunOptions(
-                Operation,
-                Concurrency,
-                Retries,
-                CreateDirectories,
-                OverwriteExisting,
-                GlobPattern,
-                SourceDir,
-                TargetDir,
-                AtomicWrite),
-            monitor), cancellationToken);
+                ct,
+                new IoRunOptions(
+                    Operation,
+                    Concurrency,
+                    Retries,
+                    CreateDirectories,
+                    OverwriteExisting,
+                    GlobPattern,
+                    SourceDir,
+                    TargetDir,
+                    AtomicWrite),
+                monitor),
+            cancellationToken);
 }

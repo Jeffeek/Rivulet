@@ -3,7 +3,9 @@
     "Configuration": {
       "CodeCoverage": {
         "Sources": {
-          "Exclude": [ ".*\\.axaml$" ]
+          "Exclude": [
+            ".*\\.axaml$"
+          ]
         }
       }
     }

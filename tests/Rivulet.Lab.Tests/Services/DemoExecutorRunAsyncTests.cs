@@ -35,18 +35,8 @@ public sealed class DemoExecutorRunAsyncTests
         return monitor;
     }
 
-    [Theory]
-    [InlineData("Core")]
-    [InlineData("Pipeline")]
-    [InlineData("Csv")]
-    [InlineData("Http")]
-    [InlineData("IO")]
-    [InlineData("Sql")]
-    [InlineData("Polly")]
-    [InlineData("Diagnostics")]
-    [InlineData("OpenTelemetry")]
-    [InlineData("Hosting")]
-    [InlineData("Testing")]
+    [Theory, InlineData("Core"), InlineData("Pipeline"), InlineData("Csv"), InlineData("Http"), InlineData("IO"), InlineData("Sql"),
+     InlineData("Polly"), InlineData("Diagnostics"), InlineData("OpenTelemetry"), InlineData("Hosting"), InlineData("Testing")]
     public async Task RunAsync_KnownKey_RunsThatDemo(string key)
     {
         var monitor = await RunThenCancel(key, m => HasRun(key, m));
@@ -54,10 +44,7 @@ public sealed class DemoExecutorRunAsyncTests
         HasRun(key, monitor).ShouldBeTrue();
     }
 
-    [Theory]
-    [InlineData("Nope")]
-    [InlineData("sql")]
-    [InlineData("")]
+    [Theory, InlineData("Nope"), InlineData("sql"), InlineData("")]
     public async Task RunAsync_UnknownKey_DoesNothing(string key)
     {
         var monitor = new DemoRunMonitor();
@@ -73,17 +60,8 @@ public sealed class DemoExecutorRunAsyncTests
     public Task RunAsync_WithoutMonitor_Completes() =>
         Should.NotThrowAsync(static () => DemoExecutor.RunAsync("Sql", TestContext.Current.CancellationToken));
 
-    [Theory]
-    [InlineData("Core")]
-    [InlineData("Csv")]
-    [InlineData("Http")]
-    [InlineData("IO")]
-    [InlineData("Sql")]
-    [InlineData("Polly")]
-    [InlineData("Diagnostics")]
-    [InlineData("OpenTelemetry")]
-    [InlineData("Hosting")]
-    [InlineData("Testing")]
+    [Theory, InlineData("Core"), InlineData("Csv"), InlineData("Http"), InlineData("IO"), InlineData("Sql"), InlineData("Polly"),
+     InlineData("Diagnostics"), InlineData("OpenTelemetry"), InlineData("Hosting"), InlineData("Testing")]
     public async Task RunAsync_AlreadyCanceled_IsNotReportedAsFailure(string key)
     {
         var monitor = new DemoRunMonitor();
@@ -95,20 +73,12 @@ public sealed class DemoExecutorRunAsyncTests
     }
 
     // Csv is left out: its malformed sample row is a genuine failure that can win the race against the cancellation.
-    [Theory]
-    [InlineData("Core")]
-    [InlineData("Pipeline")]
-    [InlineData("Http")]
-    [InlineData("IO")]
-    [InlineData("Sql")]
-    [InlineData("Polly")]
-    [InlineData("Diagnostics")]
-    [InlineData("OpenTelemetry")]
-    [InlineData("Hosting")]
-    [InlineData("Testing")]
+    [Theory, InlineData("Core"), InlineData("Pipeline"), InlineData("Http"), InlineData("IO"), InlineData("Sql"), InlineData("Polly"),
+     InlineData("Diagnostics"), InlineData("OpenTelemetry"), InlineData("Hosting"), InlineData("Testing")]
     public async Task RunAsync_CanceledMidRun_IsNotReportedAsFailure(string key)
     {
-        var monitor = await RunThenCancel(key, static m => m.Started > 0 || m.Stages.Any(static s => s.Started > 0) || m.HostingProcessed > 0 || m.TestingItems > 0);
+        var monitor = await RunThenCancel(key,
+            static m => m.Started > 0 || m.Stages.Any(static s => s.Started > 0) || m.HostingProcessed > 0 || m.TestingItems > 0);
 
         monitor.IsFailed.ShouldBeFalse();
     }

@@ -35,12 +35,7 @@ public sealed class HttpViewModelTests
         vm.ClientCaption.ShouldBe("\"api\"");
     });
 
-    [Theory]
-    [InlineData("ok")]
-    [InlineData("warn")]
-    [InlineData("fail")]
-    [InlineData("run")]
-    [InlineData("pending")]
+    [Theory, InlineData("ok"), InlineData("warn"), InlineData("fail"), InlineData("run"), InlineData("pending")]
     public void RequestRow_KindDrivesFlags(string kind)
     {
         var row = new HttpRequestRow("/a") { Kind = kind };
@@ -82,9 +77,10 @@ public sealed class HttpViewModelTests
     [Fact]
     public Task Endpoints_WhenStopped_RebuildsBoard() => Ui.Run(static () =>
     {
-        var vm = new HttpViewModel();
-
-        vm.Endpoints = "/a, /b";
+        var vm = new HttpViewModel
+        {
+            Endpoints = "/a, /b"
+        };
 
         vm.BoardRows.Select(static r => r.Path).ShouldBe(["/a", "/b"]);
         vm.CompletedText.ShouldBe("0 / 2");
@@ -198,9 +194,7 @@ public sealed class HttpViewModelTests
         vm.BoardRows.ShouldAllBe(static r => r.IsPending);
     });
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Theory, InlineData(true), InlineData(false)]
     public Task RunDownloads_CompletesEveryFile(bool resume) => Ui.Run(async () =>
     {
         var vm = new HttpViewModel { Mode = "Downloads", EnableResume = resume };

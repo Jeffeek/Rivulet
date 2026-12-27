@@ -17,15 +17,13 @@ public sealed class DemoExecutorPipelineTests
         return monitor;
     }
 
-    [Theory]
-    [InlineData("ExecuteAsync")]
-    [InlineData("executestreamasync")]
+    [Theory, InlineData("ExecuteAsync"), InlineData("executestreamasync")]
     public async Task RunPipeline_Preset_ProcessesAllItemsThroughEveryStage(string mode)
     {
         var monitor = await Run(Fast with { ExecutionMode = mode });
 
         var stages = monitor.Stages.ToDictionary(static s => s.Name);
-        stages.Keys.ShouldBe(["FetchUrls", "ParseContent", "Batch", "SaveBatch"], ignoreOrder: true);
+        stages.Keys.ShouldBe(["FetchUrls", "ParseContent", "Batch", "SaveBatch"], true);
         stages["FetchUrls"].Completed.ShouldBe(240);
         stages["FetchUrls"].Concurrency.ShouldBe(8);
         stages["SaveBatch"].Completed.ShouldBe(48);
@@ -33,14 +31,8 @@ public sealed class DemoExecutorPipelineTests
         monitor.StageErrors.ShouldBeEmpty();
     }
 
-    [Theory]
-    [InlineData("SelectParallel", 240)]
-    [InlineData("SelectManyParallel", 240)]
-    [InlineData("Tap", 240)]
-    [InlineData("Buffer", 240)]
-    [InlineData("Throttle", 240)]
-    [InlineData("Batch", 48)]
-    [InlineData("BatchSelectParallel", 48)]
+    [Theory, InlineData("SelectParallel", 240), InlineData("SelectManyParallel", 240), InlineData("Tap", 240), InlineData("Buffer", 240),
+     InlineData("Throttle", 240), InlineData("Batch", 48), InlineData("BatchSelectParallel", 48)]
     public async Task RunPipeline_SingleStage_ProducesExpectedItemCount(string stageType, int expected)
     {
         // The rate only matters to the Throttle stage; it is high enough not to slow the others.
@@ -65,7 +57,7 @@ public sealed class DemoExecutorPipelineTests
     {
         var monitor = await Run(Fast with { Stages = [], Name = " " });
 
-        monitor.Stages.Select(static s => s.Name).ShouldBe(["FetchUrls", "ParseContent", "Batch", "SaveBatch"], ignoreOrder: true);
+        monitor.Stages.Select(static s => s.Name).ShouldBe(["FetchUrls", "ParseContent", "Batch", "SaveBatch"], true);
     }
 
     [Fact]

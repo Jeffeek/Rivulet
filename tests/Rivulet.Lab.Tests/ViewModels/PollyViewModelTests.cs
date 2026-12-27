@@ -6,10 +6,6 @@ namespace Rivulet.Lab.Tests.ViewModels;
 
 public sealed class PollyViewModelTests
 {
-    private static bool EveryItemHasResult(PollyViewModel vm) =>
-        vm.CompletedText == "16 / 16"
-        && vm.AttemptRows.Where(static a => a.Outcome.StartsWith("Result ")).Select(static a => a.Item).Distinct().Count() == 16;
-
     [Fact]
     public Task Constructor_ShowsEmptyRace() => Ui.Run(static () =>
     {
@@ -32,12 +28,16 @@ public sealed class PollyViewModelTests
         vm.HasOutput.ShouldBeFalse();
     });
 
-    [Theory]
-    [InlineData("Hedging", "Hedging ×4 → Delay 25 ms", "Hedging race", "SelectParallelWithHedgingAsync")]
-    [InlineData("Result retry", "ResultRetry(HTTP 503) ×5", "Result retry", "SelectParallelWithResultRetryAsync")]
-    [InlineData("Convert to Polly", "ToPollyPipeline → Retry ×5 → Timeout 9 s", "Converted Polly pipeline", ".ToPollyPipeline();")]
-    [InlineData("Apply policy", "Retry ×5 → Timeout 9 s", "Policy execution", ".AddTimeout(TimeSpan.FromSeconds(9))")]
-    public Task SetIntegrationMode_DescribesPipeline(string mode, string chain, string title, string snippet) => Ui.Run(() =>
+    [Theory, InlineData("Hedging", "Hedging ×4 → Delay 25 ms", "Hedging race", "SelectParallelWithHedgingAsync"),
+     InlineData("Result retry", "ResultRetry(HTTP 503) ×5", "Result retry", "SelectParallelWithResultRetryAsync"),
+     InlineData("Convert to Polly", "ToPollyPipeline → Retry ×5 → Timeout 9 s", "Converted Polly pipeline", ".ToPollyPipeline();"),
+     InlineData("Apply policy", "Retry ×5 → Timeout 9 s", "Policy execution", ".AddTimeout(TimeSpan.FromSeconds(9))")]
+    public Task SetIntegrationMode_DescribesPipeline(
+        string mode,
+        string chain,
+        string title,
+        string snippet
+    ) => Ui.Run(() =>
     {
         var vm = new PollyViewModel
         {
@@ -67,11 +67,7 @@ public sealed class PollyViewModelTests
         vm.CodeSnippet.ShouldContain("MaxDegreeOfParallelism = 3,");
     });
 
-    [Theory]
-    [InlineData("Hedging", 100)]
-    [InlineData("Hedging", 0)]
-    [InlineData("Result retry", 100)]
-    [InlineData("Apply policy", 100)]
+    [Theory, InlineData("Hedging", 100), InlineData("Hedging", 0), InlineData("Result retry", 100), InlineData("Apply policy", 100)]
     public Task Run_CompletesAllItemsAndRecordsAttempts(string mode, int hedgingDelayMs) => Ui.Run(async () =>
     {
         var vm = new PollyViewModel { IntegrationMode = mode, HedgingDelayMs = hedgingDelayMs };
@@ -96,12 +92,10 @@ public sealed class PollyViewModelTests
 
         vm.RaceRows.Select(static r => r.Item).ShouldBe(Enumerable.Range(1, 16).Select(static i => $"#{i} · /items/{i}"));
         vm.RaceRows.ShouldAllBe(r => r.Caption.StartsWith($"{mode} · ") && r.Bar1Left >= 0 && r.Bar1Width >= 60);
-        vm.RaceRows.ShouldAllBe(static r => r.Bar1TextLeft == r.Bar1Left + 8 && r.Bar2TextLeft == r.Bar2Left + 8 && r.Bar2Top == 24);
+        vm.RaceRows.ShouldAllBe(static r => Math.Abs(r.Bar1TextLeft - (r.Bar1Left + 8)) < 0.001 && Math.Abs(r.Bar2TextLeft - (r.Bar2Left + 8)) < 0.001 && Math.Abs(r.Bar2Top - 24) < 0.001);
     });
 
-    [Theory]
-    [InlineData("Apply policy", "HTTP 429", "HttpRequestException")]
-    [InlineData("Apply policy", "TimeoutException", "TimeoutException")]
+    [Theory, InlineData("Apply policy", "HTTP 429", "HttpRequestException"), InlineData("Apply policy", "TimeoutException", "TimeoutException")]
     public Task Run_TransientFaults_ShowRetryBar(string mode, string resultRetry, string exception) => Ui.Run(async () =>
     {
         var vm = new PollyViewModel { IntegrationMode = mode, ResultRetry = resultRetry };
@@ -145,13 +139,7 @@ public sealed class PollyViewModelTests
         vm.HasNoOutput.ShouldBeTrue();
     });
 
-    [Theory]
-    [InlineData("loser")]
-    [InlineData("hedge")]
-    [InlineData("primary")]
-    [InlineData("retry")]
-    [InlineData("fail")]
-    [InlineData("policy")]
+    [Theory, InlineData("loser"), InlineData("hedge"), InlineData("primary"), InlineData("retry"), InlineData("fail"), InlineData("policy")]
     public void RaceRow_BarKind_SetsExactlyOneFlag(string kind)
     {
         var row = new PollyRaceRow { Bar1Kind = kind, Bar2Kind = kind };

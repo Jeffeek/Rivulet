@@ -32,12 +32,18 @@ public sealed class PostgreSqlViewModelTests
         vm.HasNoErrors.ShouldBeTrue();
     });
 
-    [Theory]
-    [InlineData("Binary", "NpgsqlBeginBinaryImport", "Fastest · lowest memory", "COPY users (id, name, email) FROM STDIN (FORMAT BINARY)")]
-    [InlineData("CSV", "NpgsqlBeginTextImport", "CSV text with delimiter, quote and header",
-        "COPY users (id, name, email) FROM STDIN (FORMAT CSV, HEADER, DELIMITER ',', QUOTE '\"')")]
-    [InlineData("Text", "COPY FROM STDIN", "Delimited text stream", "COPY users (id, name, email) FROM STDIN (FORMAT TEXT, DELIMITER ',')")]
-    public Task SetFormat_UpdatesCopyCommand(string format, string importer, string hint, string command) => Ui.Run(() =>
+    [Theory, InlineData("Binary", "NpgsqlBeginBinaryImport", "Fastest · lowest memory", "COPY users (id, name, email) FROM STDIN (FORMAT BINARY)"),
+     InlineData("CSV",
+         "NpgsqlBeginTextImport",
+         "CSV text with delimiter, quote and header",
+         "COPY users (id, name, email) FROM STDIN (FORMAT CSV, HEADER, DELIMITER ',', QUOTE '\"')"),
+     InlineData("Text", "COPY FROM STDIN", "Delimited text stream", "COPY users (id, name, email) FROM STDIN (FORMAT TEXT, DELIMITER ',')")]
+    public Task SetFormat_UpdatesCopyCommand(
+        string format,
+        string importer,
+        string hint,
+        string command
+    ) => Ui.Run(() =>
     {
         var vm = new PostgreSqlViewModel();
 
@@ -58,11 +64,13 @@ public sealed class PostgreSqlViewModelTests
     [Fact]
     public Task CsvOptions_AreReflectedInCopyCommand() => Ui.Run(static () =>
     {
-        var vm = new PostgreSqlViewModel { Format = "CSV" };
-
-        vm.Header = false;
-        vm.Delimiter = ";";
-        vm.Quote = "|";
+        var vm = new PostgreSqlViewModel
+        {
+            Format = "CSV",
+            Header = false,
+            Delimiter = ";",
+            Quote = "|"
+        };
 
         vm.CopyCommandText.ShouldBe("COPY users (id, name, email) FROM STDIN (FORMAT CSV, DELIMITER ';', QUOTE '|')");
     });
