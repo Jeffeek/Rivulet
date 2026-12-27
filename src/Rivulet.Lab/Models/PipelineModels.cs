@@ -50,25 +50,19 @@ public sealed partial class StageItem(string name,
     public string BatchFormingText => $"#{(InCount / Math.Max(1, Concurrency)) + 1} ({InCount % Math.Max(1, Concurrency)}/{Concurrency})";
     public bool ShowBatchForming => IsBatch && IsActive;
 
-    // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnIsLastChanged(bool value) => OnPropertyChanged(nameof(IsNotLast));
 
-    // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnInCountChanged(int value)
     {
         OnPropertyChanged(nameof(InOutText));
         OnPropertyChanged(nameof(BatchFormingText));
     }
 
-    // ReSharper disable UnusedParameterInPartialMethod
-
     partial void OnOutCountChanged(int value) => OnPropertyChanged(nameof(InOutText));
     partial void OnThroughputChanged(double value) => OnPropertyChanged(nameof(ThroughputText));
     partial void OnBufferedAfterChanged(int value) => OnPropertyChanged(nameof(BufferAfterText));
     partial void OnBufferCapacityAfterChanged(int value) => OnPropertyChanged(nameof(BufferAfterText));
     partial void OnIsActiveChanged(bool value) => OnPropertyChanged(nameof(ShowBatchForming));
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     public System.Windows.Input.ICommand? SelectCommand { get; set; }
 }

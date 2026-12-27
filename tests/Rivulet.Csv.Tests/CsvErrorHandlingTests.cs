@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using CsvHelper;
 using Rivulet.Base.Tests;
 using Rivulet.Core;
@@ -352,10 +351,7 @@ public sealed partial class CsvErrorHandlingTests : TempDirectoryFixture
         exception.Message.ShouldContain("Price");
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class Product
     {
         public int Id { get; set; }

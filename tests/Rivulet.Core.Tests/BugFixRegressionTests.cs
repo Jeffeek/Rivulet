@@ -641,8 +641,12 @@ public sealed class BugFixRegressionTests
         var ct = TestContext.Current.CancellationToken;
         var workerToken = CancellationToken.None;
 
-        // ReSharper disable once ConvertToLocalFunction
-        var run = async () =>
+        await Run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        workerToken.IsCancellationRequested.ShouldBeTrue();
+        return;
+
+        async Task Run()
         {
             await foreach (var _ in AsyncEnumerable.Range(0, 1_000).SelectParallelStreamAsync(
                                (i, token) =>
@@ -653,11 +657,7 @@ public sealed class BugFixRegressionTests
                                new() { MaxDegreeOfParallelism = 4, ChannelCapacity = 2, OrderedOutput = orderedOutput },
                                ct))
                 break;
-        };
-
-        await run().WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        workerToken.IsCancellationRequested.ShouldBeTrue();
+        }
     }
 
     [
@@ -670,18 +670,18 @@ public sealed class BugFixRegressionTests
     {
         var ct = TestContext.Current.CancellationToken;
 
-        // ReSharper disable once ConvertToLocalFunction
-        var run = async () =>
+        var ex = await Should.ThrowAsync<InvalidOperationException>(Run().WaitAsync(TimeSpan.FromSeconds(10), ct));
+        ex.Message.ShouldBe("consumer failed");
+        return;
+
+        async Task Run()
         {
             await foreach (var _ in AsyncEnumerable.Range(0, 1_000).SelectParallelStreamAsync(
                                static (i, _) => ValueTask.FromResult(i),
                                new() { MaxDegreeOfParallelism = 4, ChannelCapacity = 2, ErrorMode = errorMode },
                                ct))
                 throw new InvalidOperationException("consumer failed");
-        };
-
-        var ex = await Should.ThrowAsync<InvalidOperationException>(run().WaitAsync(TimeSpan.FromSeconds(10), ct));
-        ex.Message.ShouldBe("consumer failed");
+        }
     }
 
     [
@@ -693,8 +693,9 @@ public sealed class BugFixRegressionTests
     {
         var ct = TestContext.Current.CancellationToken;
 
-        // ReSharper disable once ConvertToLocalFunction
-        var run = async () =>
+        return Run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        async Task Run()
         {
             await foreach (var _ in AsyncEnumerable.Range(0, 1_000).BatchParallelStreamAsync(
                                10,
@@ -703,9 +704,7 @@ public sealed class BugFixRegressionTests
                                withBatchTimeout ? TimeSpan.FromSeconds(1) : null,
                                ct))
                 break;
-        };
-
-        return run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        }
     }
 
     [
@@ -719,8 +718,12 @@ public sealed class BugFixRegressionTests
         var results = new List<int>();
 
         // Item 0 fails and is skipped, so every later result waits in the reorder buffer and is only emitted by the final flush.
-        // ReSharper disable once ConvertToLocalFunction
-        var run = async () =>
+        await Run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        results.ShouldBe(breakDuringFlush ? new[] { 1 } : Enumerable.Range(1, 19).ToArray());
+        return;
+
+        async Task Run()
         {
             await foreach (var result in AsyncEnumerable.Range(0, 20).SelectParallelStreamAsync(
                                static (i, _) => i == 0 ? throw new InvalidOperationException("item 0") : ValueTask.FromResult(i),
@@ -730,11 +733,7 @@ public sealed class BugFixRegressionTests
                 results.Add(result);
                 if (breakDuringFlush) break;
             }
-        };
-
-        await run().WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        results.ShouldBe(breakDuringFlush ? new[] { 1 } : Enumerable.Range(1, 19).ToArray());
+        }
     }
 
     [Fact]
@@ -745,8 +744,13 @@ public sealed class BugFixRegressionTests
         int[]? first = null;
 
         // The timer flushes [1, 2, 3] while the next read is still pending; breaking then must cancel that read, not hang on it.
-        // ReSharper disable once ConvertToLocalFunction
-        var run = async () =>
+        await Run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await sourceDisposed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        first.ShouldBe([1, 2, 3]);
+        return;
+
+        async Task Run()
         {
             await foreach (var batch in StallingSource(sourceDisposed, ct).BatchParallelStreamAsync(
                                10,
@@ -758,13 +762,7 @@ public sealed class BugFixRegressionTests
                 first = batch;
                 break;
             }
-        };
-
-        await run().WaitAsync(TimeSpan.FromSeconds(10), ct);
-        await sourceDisposed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        first.ShouldBe([1, 2, 3]);
-        return;
+        }
 
         static async IAsyncEnumerable<int> StallingSource(TaskCompletionSource disposed, [EnumeratorCancellation] CancellationToken token = default)
         {
@@ -795,8 +793,13 @@ public sealed class BugFixRegressionTests
         var batches = new List<int[]>();
 
         // The source only resumes after the consumer receives a batch, so without a timer-driven flush this never completes.
-        // ReSharper disable once ConvertToLocalFunction
-        var run = async () =>
+        await Run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        batches[0].ShouldBe([1, 2, 3]);
+        batches.SelectMany(static b => b).ShouldBe(Enumerable.Range(1, 5));
+        return;
+
+        async Task Run()
         {
             await foreach (var batch in StallingSource(resume.Task, ct).BatchParallelStreamAsync(
                                10,
@@ -808,13 +811,7 @@ public sealed class BugFixRegressionTests
                 batches.Add(batch);
                 resume.TrySetResult();
             }
-        };
-
-        await run().WaitAsync(TimeSpan.FromSeconds(10), ct);
-
-        batches[0].ShouldBe([1, 2, 3]);
-        batches.SelectMany(static b => b).ShouldBe(Enumerable.Range(1, 5));
-        return;
+        }
 
         static async IAsyncEnumerable<int> StallingSource(Task resume, [EnumeratorCancellation] CancellationToken token = default)
         {
@@ -874,7 +871,6 @@ public sealed class BugFixRegressionTests
                 TargetLatency = TimeSpan.FromMilliseconds(50),
                 OnConcurrencyChange = (_, next) =>
                 {
-                    // ReSharper disable once AccessToModifiedClosure
                     if (next > Volatile.Read(ref peak)) Volatile.Write(ref peak, next);
                     return ValueTask.CompletedTask;
                 }
@@ -890,7 +886,7 @@ public sealed class BugFixRegressionTests
             options,
             ct);
 
-        Volatile.Read(ref peak).ShouldBeGreaterThan(1);
+        peak.ShouldBeGreaterThan(1);
     }
 
     #endregion

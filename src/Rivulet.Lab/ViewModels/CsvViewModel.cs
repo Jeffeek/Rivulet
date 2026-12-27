@@ -28,7 +28,6 @@ public sealed partial class CsvSourceRow(string name, int total) : FileStateRow(
     public double Percent => Total > 0 ? Processed * 100.0 / Total : 0;
     public string PercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", Percent);
 
-    // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnProcessedChanged(int value)
     {
         OnPropertyChanged(nameof(RowsText));
@@ -47,7 +46,6 @@ public sealed partial class CsvOutputRow(string name) : ObservableObject
     public string Name { get; } = name;
     public string WrittenText => string.Format(CultureInfo.InvariantCulture, "{0:N0} written", Written);
 
-    // ReSharper disable once UnusedParameterInPartialMethod
     partial void OnWrittenChanged(int value) => OnPropertyChanged(nameof(WrittenText));
 }
 
@@ -97,8 +95,7 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     public override string ScreenTitle => "Parallel CSV parse, transform and write";
     public override string ScreenSubtitle => "Streaming CsvHelper-backed file workers mapping Order records to EnrichedOrder with ordered output.";
 
-    // ReSharper disable once MemberCanBePrivate.Global
-    public static int TotalRows => DemoSpec.CsvTotalRows;
+    private static int TotalRows => DemoSpec.CsvTotalRows;
     public string ProcessedText => string.Format(CultureInfo.InvariantCulture, "{0:N0} / {1:N0}", RowsProcessed, TotalRows);
     public string PercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", RowsProcessed * 100.0 / TotalRows);
     public bool IsParse => Mode == "Parse";
@@ -187,7 +184,6 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     [RelayCommand]
     private void SetMode(string mode) => Mode = mode;
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnModeChanged(string value)
     {
         OnPropertyChanged(nameof(IsParse));
@@ -241,8 +237,6 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     partial void OnHeaderChanged(bool value) => OnPropertyChanged(nameof(CodeSnippet));
     partial void OnRetriesChanged(int value) => OnPropertyChanged(nameof(CodeSnippet));
     partial void OnErrorModeChanged(ErrorMode value) => OnPropertyChanged(nameof(CodeSnippet));
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     protected override void OnReset()
     {

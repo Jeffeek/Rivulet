@@ -5,11 +5,6 @@ using Rivulet.Core;
 using Rivulet.Core.Resilience;
 using Rivulet.Polly;
 
-// ReSharper disable ArgumentsStyleOther
-// ReSharper disable ArgumentsStyleAnonymousFunction
-// ReSharper disable ArgumentsStyleLiteral
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-
 Console.WriteLine("=== Rivulet.Polly Sample ===\n");
 
 using var httpClient = new HttpClient();

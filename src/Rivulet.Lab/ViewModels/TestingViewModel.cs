@@ -30,7 +30,6 @@ public sealed class TestTimelineRow
     public bool IsSuccess => Kind == "success";
 }
 
-// ReSharper disable once MemberCanBeInternal
 public sealed partial class TestingViewModel : DemoViewModelBase
 {
     private int _lastFaults;
@@ -141,7 +140,6 @@ public sealed partial class TestingViewModel : DemoViewModelBase
             OnPropertyChanged(nameof(VirtualClockPill));
     }
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnItemsChanged(int value)
     {
         OnPropertyChanged(nameof(ItemsText));
@@ -253,8 +251,6 @@ public sealed partial class TestingViewModel : DemoViewModelBase
         AsserterLimit = preset.AsserterLimit;
         OnReset();
     }
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     private void UpdateAssertions()
     {

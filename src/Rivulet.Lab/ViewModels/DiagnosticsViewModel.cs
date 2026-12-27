@@ -303,7 +303,6 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
     }
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnCompletedChanged(int value) => NotifyComputed();
     partial void OnRetriesChanged(int value) => NotifyComputed();
     partial void OnThrottlesChanged(int value) => NotifyComputed();
@@ -370,8 +369,6 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
         RefreshCards();
         NotifyComputed();
     }
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
         RunMonitoredAsync((token, monitor) => DemoExecutor.RunDiagnosticsAsync(

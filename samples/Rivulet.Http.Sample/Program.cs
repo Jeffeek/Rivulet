@@ -2,8 +2,6 @@ using System.Text;
 using System.Text.Json;
 using Rivulet.Core;
 
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-
 Console.WriteLine("=== Rivulet.Http Sample ===\n");
 
 using var httpClient = new HttpClient();

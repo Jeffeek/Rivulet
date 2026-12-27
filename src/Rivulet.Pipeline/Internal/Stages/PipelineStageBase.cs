@@ -11,7 +11,7 @@ namespace Rivulet.Pipeline.Internal.Stages;
 internal abstract class PipelineStageBase<TIn, TOut>(string name, StageOptions options) : IInternalPipelineStage, IPipelineStage<TIn, TOut>
 {
     public string Name { get; } = name ?? throw new ArgumentNullException(nameof(name));
-    public StageOptions Options { get; } = options ?? throw new ArgumentNullException(nameof(options));
+    private StageOptions Options { get; } = options ?? throw new ArgumentNullException(nameof(options));
 
     public virtual async IAsyncEnumerable<TOut> ExecuteAsync(
         IAsyncEnumerable<TIn> input,

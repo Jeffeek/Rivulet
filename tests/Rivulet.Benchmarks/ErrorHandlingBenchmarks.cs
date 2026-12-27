@@ -10,7 +10,6 @@ namespace Rivulet.Benchmarks;
     MarkdownExporter
 ]
 // ReSharper disable once ClassCanBeSealed.Global
-// ReSharper disable once MemberCanBeFileLocal
 public class ErrorHandlingBenchmarks
 {
     private const int ItemCount = 500;

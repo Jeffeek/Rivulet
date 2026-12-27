@@ -2,9 +2,6 @@ using Npgsql;
 using Rivulet.Core;
 using Rivulet.Sql.PostgreSql;
 
-// ReSharper disable ArgumentsStyleLiteral
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-
 Console.WriteLine("=== Rivulet.Sql.PostgreSql Sample ===\n");
 Console.WriteLine("NOTE: Configure connection string before running!\n");
 

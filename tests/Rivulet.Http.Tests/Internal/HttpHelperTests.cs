@@ -1,14 +1,9 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Rivulet.Http.Internal;
 
 namespace Rivulet.Http.Tests.Internal;
 
-[
-    SuppressMessage("ReSharper", "ArgumentsStyleLiteral"),
-    SuppressMessage("ReSharper", "ArgumentsStyleNamedExpression")
-]
 public sealed class HttpHelperTests
 {
     [Fact]

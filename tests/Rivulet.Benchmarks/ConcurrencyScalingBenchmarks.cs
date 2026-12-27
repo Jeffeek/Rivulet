@@ -7,7 +7,6 @@ namespace Rivulet.Benchmarks;
     MemoryDiagnoser,
     MarkdownExporter
 ]
-// ReSharper disable once MemberCanBeFileLocal
 // ReSharper disable once ClassCanBeSealed.Global
 public class ConcurrencyScalingBenchmarks
 {

@@ -64,8 +64,13 @@ public sealed partial class DemoRunMonitor
         {
             var attempt = _httpAttemptCounters.GetValueOrDefault(path) + 1;
             _httpAttemptCounters[path] = attempt;
-            // ReSharper disable once BadListLineBreaks
-            _httpAttempts.Add(new DemoHttpAttemptSnapshot(path, attempt, statusCode, retryAfter, elapsedMs, DateTime.Now));
+            _httpAttempts.Add(new DemoHttpAttemptSnapshot(
+                path,
+                attempt,
+                statusCode,
+                retryAfter,
+                elapsedMs,
+                DateTime.Now));
         }
     }
 
@@ -120,8 +125,13 @@ public sealed partial class DemoRunMonitor
         {
             _pollyActiveAttempts = Math.Max(0, _pollyActiveAttempts - 1);
             var duration = Math.Max(0, _clock.Elapsed.TotalMilliseconds - startOffsetMs);
-            // ReSharper disable once BadListLineBreaks
-            _pollyAttempts.Add(new DemoPollyAttemptSnapshot(item, attempt, startOffsetMs, duration, outcome, detail));
+            _pollyAttempts.Add(new DemoPollyAttemptSnapshot(
+                item,
+                attempt,
+                startOffsetMs,
+                duration,
+                outcome,
+                detail));
         }
     }
 

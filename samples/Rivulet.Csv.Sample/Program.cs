@@ -1,11 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using CsvHelper;
 using Rivulet.Core;
 using Rivulet.Core.Observability;
 using Rivulet.Core.Resilience;
 using Rivulet.Csv;
-
-// ReSharper disable ArgumentsStyleLiteral
 
 Console.WriteLine("=== Rivulet.Csv Sample ===\n");
 
@@ -305,11 +302,7 @@ Directory.CreateDirectory(outputDir);
 
 #region Model Classes
 
-[
-    CsvRecord,
-    SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local"),
-    SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Local")
-]
+[CsvRecord]
 internal sealed partial class Product
 {
     public int Id { get; set; }
@@ -318,7 +311,7 @@ internal sealed partial class Product
     public string Category { get; set; } = string.Empty;
 }
 
-[CsvRecord, SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local")]
+[CsvRecord]
 internal sealed partial class Customer
 {
     public int Id { get; set; }

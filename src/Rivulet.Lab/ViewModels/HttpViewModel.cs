@@ -42,7 +42,6 @@ public sealed partial class HttpRequestRow(string path) : ObservableObject
     }
 }
 
-// ReSharper disable once MemberCanBeInternal
 public sealed partial class HttpViewModel : DemoViewModelBase
 {
     private int _renderedErrors;
@@ -169,7 +168,6 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     [RelayCommand]
     private void SetMode(string mode) => Mode = mode;
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnModeChanged(string value)
     {
         OnPropertyChanged(nameof(IsRequests));
@@ -250,8 +248,6 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     partial void OnClientNameChanged(string value) => OnPropertyChanged(nameof(CodeSnippet));
 
     partial void OnDestinationFolderChanged(string value) => OnPropertyChanged(nameof(DownloadFileName));
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     private List<string> CurrentPaths() => IsDownloads
         ? [.. Enumerable.Range(1, DemoSpec.HttpFileCount).Select(static i => DemoSpec.HttpDownloadPath(i))]

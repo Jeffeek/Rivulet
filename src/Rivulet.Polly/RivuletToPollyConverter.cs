@@ -11,7 +11,6 @@ namespace Rivulet.Polly;
 /// <summary>
 ///     Converts Rivulet resilience options to Polly resilience pipelines.
 /// </summary>
-[SuppressMessage("ReSharper", "MemberCanBeInternal")]
 public static class RivuletToPollyConverter
 {
     /// <summary>

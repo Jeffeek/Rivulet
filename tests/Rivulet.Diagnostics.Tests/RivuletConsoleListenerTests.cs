@@ -63,35 +63,32 @@ public sealed class RivuletConsoleListenerTests : IDisposable
 
         try
         {
-            using var listener = new RivuletConsoleListener();
-
-            try
+            using (new RivuletConsoleListener())
             {
-                // Operations must run long enough for EventCounter polling (1 second interval)
-                // 10 items * 100ms / 2 parallelism = 500ms of operation time
-                await Enumerable.Range(1, 10)
-                    .ToAsyncEnumerable()
-                    .SelectParallelStreamAsync<int, int>(static async (_, ct) =>
-                        {
-                            await Task.Delay(100, ct);
-                            throw new InvalidOperationException("Test");
-                        },
-                        new() { MaxDegreeOfParallelism = 2, ErrorMode = ErrorMode.CollectAndContinue },
-                        cancellationToken: TestContext.Current.CancellationToken)
-                    .ToListAsync(TestContext.Current.CancellationToken);
-            }
-            catch
-            {
-                // Expected
+                try
+                {
+                    // Operations must run long enough for EventCounter polling (1 second interval)
+                    // 10 items * 100ms / 2 parallelism = 500ms of operation time
+                    await Enumerable.Range(1, 10)
+                        .ToAsyncEnumerable()
+                        .SelectParallelStreamAsync<int, int>(static async (_, ct) =>
+                            {
+                                await Task.Delay(100, ct);
+                                throw new InvalidOperationException("Test");
+                            },
+                            new() { MaxDegreeOfParallelism = 2, ErrorMode = ErrorMode.CollectAndContinue },
+                            cancellationToken: TestContext.Current.CancellationToken)
+                        .ToListAsync(TestContext.Current.CancellationToken);
+                }
+                catch
+                {
+                    // Expected
+                }
+
+                // Wait for EventCounters to fire - increased for CI/CD reliability
+                await Task.Delay(2000, TestContext.Current.CancellationToken);
             }
 
-            // Wait for EventCounters to fire - increased for CI/CD reliability
-            await Task.Delay(2000, TestContext.Current.CancellationToken);
-
-            // Dispose listener before reading output to prevent race condition
-            // where background EventSource writes conflict with ToString()
-            // ReSharper disable once DisposeOnUsingVariable
-            listener.Dispose();
             await Task.Delay(100, TestContext.Current.CancellationToken);
 
             var output = consoleOutput.ToString();
@@ -252,25 +249,23 @@ public sealed class RivuletConsoleListenerTests : IDisposable
 
         try
         {
-            using var listener = new RivuletConsoleListener(false);
+            using (new RivuletConsoleListener(false))
+            {
+                // Run many operations to generate millions of items
+                await Enumerable.Range(1, 10000)
+                    .ToAsyncEnumerable()
+                    .SelectParallelStreamAsync(static async (x, _) =>
+                        {
+                            await Task.CompletedTask;
+                            return x;
+                        },
+                        new() { MaxDegreeOfParallelism = 100 },
+                        cancellationToken: TestContext.Current.CancellationToken)
+                    .ToListAsync(TestContext.Current.CancellationToken);
 
-            // Run many operations to generate millions of items
-            await Enumerable.Range(1, 10000)
-                .ToAsyncEnumerable()
-                .SelectParallelStreamAsync(static async (x, _) =>
-                    {
-                        await Task.CompletedTask;
-                        return x;
-                    },
-                    new() { MaxDegreeOfParallelism = 100 },
-                    cancellationToken: TestContext.Current.CancellationToken)
-                .ToListAsync(TestContext.Current.CancellationToken);
+                await Task.Delay(1500, TestContext.Current.CancellationToken);
+            }
 
-            await Task.Delay(1500, TestContext.Current.CancellationToken);
-
-            // Dispose listener before checking output
-            // ReSharper disable once DisposeOnUsingVariable
-            listener.Dispose();
             await Task.Delay(100, TestContext.Current.CancellationToken);
 
             _ = consoleOutput.ToString();
@@ -292,24 +287,23 @@ public sealed class RivuletConsoleListenerTests : IDisposable
 
         try
         {
-            using var listener = new RivuletConsoleListener(false);
+            using (new RivuletConsoleListener(false))
+            {
+                // Run thousands of operations
+                await Enumerable.Range(1, 2000)
+                    .ToAsyncEnumerable()
+                    .SelectParallelStreamAsync(static async (x, _) =>
+                        {
+                            await Task.CompletedTask;
+                            return x;
+                        },
+                        new() { MaxDegreeOfParallelism = 50 },
+                        cancellationToken: TestContext.Current.CancellationToken)
+                    .ToListAsync(TestContext.Current.CancellationToken);
 
-            // Run thousands of operations
-            await Enumerable.Range(1, 2000)
-                .ToAsyncEnumerable()
-                .SelectParallelStreamAsync(static async (x, _) =>
-                    {
-                        await Task.CompletedTask;
-                        return x;
-                    },
-                    new() { MaxDegreeOfParallelism = 50 },
-                    cancellationToken: TestContext.Current.CancellationToken)
-                .ToListAsync(TestContext.Current.CancellationToken);
+                await Task.Delay(1500, TestContext.Current.CancellationToken);
+            }
 
-            await Task.Delay(1500, TestContext.Current.CancellationToken);
-
-            // ReSharper disable once DisposeOnUsingVariable
-            listener.Dispose();
             await Task.Delay(100, TestContext.Current.CancellationToken);
         }
         finally

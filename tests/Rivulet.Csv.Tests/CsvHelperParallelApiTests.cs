@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using CsvHelper;
 using Rivulet.Base.Tests;
 using Rivulet.Core;
@@ -120,10 +119,7 @@ public sealed partial class CsvHelperParallelApiTests : TempDirectoryFixture
         }
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class Product
     {
         public int Id { get; set; }

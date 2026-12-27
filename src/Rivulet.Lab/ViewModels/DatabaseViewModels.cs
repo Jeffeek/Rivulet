@@ -188,7 +188,6 @@ public sealed partial class SqlViewModel : DemoViewModelBase
     [RelayCommand]
     private void SetMode(string m) => Mode = m;
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnModeChanged(string value)
     {
         OnPropertyChanged(nameof(IsQueries));
@@ -257,7 +256,6 @@ public sealed partial class SqlViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
         UpdatePoolSlots();
     }
-    // ReSharper restore UnusedParameterInPartialMethod
 
     private void UpdatePoolSlots()
     {
@@ -498,7 +496,6 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
     [RelayCommand]
     private void SetSourceType(string s) => SourceType = s;
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnSourceTypeChanged(string value)
     {
         OnPropertyChanged(nameof(IsDataTable));
@@ -567,7 +564,6 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(HasNoErrors));
         RebuildBatches();
     }
-    // ReSharper restore UnusedParameterInPartialMethod
 
     private void RebuildBatches() => RebuildBatches(Monitor);
 
@@ -682,7 +678,6 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
             ct);
 }
 
-// ReSharper disable once MemberCanBeInternal
 public sealed partial class PostgreSqlViewModel : DemoViewModelBase
 {
     private int _renderedErrors;
@@ -801,7 +796,6 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
 
     private (string Name, List<string> Columns) ParseTable() => TableSpec.Parse(Table);
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnFormatChanged(string value)
     {
         OnPropertyChanged(nameof(IsBinary));
@@ -867,8 +861,6 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(HasNoErrors));
         RebuildBatches();
     }
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     private void RebuildMappings()
     {
@@ -989,7 +981,6 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
             ct);
 }
 
-// ReSharper disable once MemberCanBeInternal
 public sealed partial class MySqlViewModel : DemoViewModelBase
 {
     private int _renderedErrors;
@@ -1019,8 +1010,7 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _activeWorkers;
 
-    // ReSharper disable once MemberCanBePrivate.Global
-    public static int TotalRows => DemoSpec.MySqlTotalRows;
+    private static int TotalRows => DemoSpec.MySqlTotalRows;
     public static string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
     public bool IsCsvFiles => Source == "CSV files";
     public bool IsCsvStrings => Source == "CSV strings";
@@ -1076,7 +1066,6 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
 
     private (string Name, List<string> Columns) ParseTable() => TableSpec.Parse(Table);
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnSourceChanged(string value)
     {
         OnPropertyChanged(nameof(IsCsvFiles));
@@ -1144,8 +1133,6 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
         RebuildBatches();
         RebuildFiles();
     }
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     private void RebuildMappings()
     {

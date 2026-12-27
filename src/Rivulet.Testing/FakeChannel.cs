@@ -70,7 +70,6 @@ public sealed class FakeChannel<T> : IDisposable
     /// <summary>
     ///     Reads an item from the channel and increments the read counter.
     /// </summary>
-    // ReSharper disable once MemberCanBeInternal
     public async ValueTask<T> ReadAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, nameof(FakeChannel<>));

@@ -45,8 +45,7 @@ public static class RivuletActivitySource
     /// <returns>An Activity if tracing is enabled, otherwise null.</returns>
     public static Activity? StartOperation(string operationName, int? totalItems = null)
     {
-        // ReSharper disable once RedundantArgumentDefaultValue
-        var activity = Source.StartActivity($"Rivulet.{operationName}", ActivityKind.Internal);
+        var activity = Source.StartActivity($"Rivulet.{operationName}");
 
         if (activity is not null && totalItems.HasValue)
             activity.SetTag(RivuletOpenTelemetryConstants.TagNames.TotalItems, totalItems.Value);
@@ -62,8 +61,7 @@ public static class RivuletActivitySource
     /// <returns>An Activity if tracing is enabled, otherwise null.</returns>
     public static Activity? StartItemActivity(string operationName, int itemIndex)
     {
-        // ReSharper disable once RedundantArgumentDefaultValue
-        var activity = Source.StartActivity($"Rivulet.{operationName}.Item", ActivityKind.Internal);
+        var activity = Source.StartActivity($"Rivulet.{operationName}.Item");
 
         activity?.SetTag(RivuletOpenTelemetryConstants.TagNames.ItemIndex, itemIndex);
 

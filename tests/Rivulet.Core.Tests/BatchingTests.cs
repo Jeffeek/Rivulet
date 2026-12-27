@@ -1054,7 +1054,6 @@ public sealed class BatchingTests
     [Fact]
     public async Task BatchParallelStreamAsync_Cancellation_StopsProcessing()
     {
-        var source = Enumerable.Range(1, 1000).ToAsyncEnumerable();
         using var cts = new CancellationTokenSource();
         var processedBatches = 0;
 
@@ -1064,7 +1063,7 @@ public sealed class BatchingTests
 
         async Task Act()
         {
-            // ReSharper disable once PossibleMultipleEnumeration
+            var source = Enumerable.Range(1, 1000).ToAsyncEnumerable();
             await foreach (var _ in source.BatchParallelStreamAsync(
                                10,
                                static async (batch, ct) =>

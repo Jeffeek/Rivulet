@@ -83,9 +83,7 @@ public sealed class SqlErrorHelperTests
             exception,
             "PostgreSqlCopy",
             100,
-            "TestTable",
-            // ReSharper disable once RedundantArgumentDefaultValue
-            null);
+            "TestTable");
 
         wrappedException.Message.ShouldNotContain("Command:");
     }

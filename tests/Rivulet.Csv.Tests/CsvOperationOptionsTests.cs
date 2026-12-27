@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using CsvHelper;
@@ -523,10 +522,7 @@ public sealed partial class CsvOperationOptionsTests : TempDirectoryFixture
         writeFile.Configuration.ShouldBe(config);
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class Product
     {
         [CsvColumn(Index = 0)]

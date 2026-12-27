@@ -154,7 +154,6 @@ public sealed partial class HostingViewModel : DemoViewModelBase
             Stop();
     }
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnNamedProfileChanged(string value) => NotifyHost();
 
     partial void OnProcessedChanged(int value)
@@ -190,8 +189,6 @@ public sealed partial class HostingViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
         RefreshLogHeader();
     }
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     private void RefreshLogHeader()
     {

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using CsvHelper;
 using Rivulet.Base.Tests;
 using Rivulet.Core;
@@ -312,10 +311,7 @@ public sealed partial class CsvProgressAndMetricsTests : TempDirectoryFixture
         concurrencyChanges.Count.ShouldBeGreaterThanOrEqualTo(0);
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class Product
     {
         public int Id { get; set; }
@@ -323,10 +319,7 @@ public sealed partial class CsvProgressAndMetricsTests : TempDirectoryFixture
         public decimal Price { get; set; }
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class EnrichedProduct
     {
         public int Id { get; set; }

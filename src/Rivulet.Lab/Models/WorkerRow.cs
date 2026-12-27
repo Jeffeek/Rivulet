@@ -32,9 +32,7 @@ public abstract partial class WorkerLaneRow(string name) : ObservableObject
     public string ProgressText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", Progress);
     public string Label => $"{Name} · {File}";
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(ProgressText));
 
     partial void OnFileChanged(string value) => OnPropertyChanged(nameof(Label));
-    // ReSharper restore UnusedParameterInPartialMethod
 }

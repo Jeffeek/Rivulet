@@ -37,7 +37,6 @@ public static class CsvParallelExtensions
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A flattened list containing all records from all files.</returns>
     /// <exception cref="ArgumentNullException">Thrown when csvFiles is null.</exception>
-    // ReSharper disable once MemberCanBePrivate.Global
     public static async Task<IReadOnlyList<T>> ParseCsvParallelAsync<T>(
         this IEnumerable<RivuletCsvFile> csvFiles,
         CsvOperationOptions? options = null,
@@ -148,7 +147,6 @@ public static class CsvParallelExtensions
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A tuple of dictionaries, each mapping file paths to their parsed records.</returns>
     /// <exception cref="ArgumentNullException">Thrown when any file collection is null.</exception>
-    // ReSharper disable once MemberCanBeInternal
     public static async Task<(
         IReadOnlyDictionary<string, IReadOnlyList<T1>>,
         IReadOnlyDictionary<string, IReadOnlyList<T2>>,
@@ -191,7 +189,6 @@ public static class CsvParallelExtensions
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A tuple of dictionaries, each mapping file paths to their parsed records.</returns>
     /// <exception cref="ArgumentNullException">Thrown when any file collection is null.</exception>
-    // ReSharper disable once MemberCanBeInternal
     public static async Task<(
         IReadOnlyDictionary<string, IReadOnlyList<T1>>,
         IReadOnlyDictionary<string, IReadOnlyList<T2>>,
@@ -241,7 +238,6 @@ public static class CsvParallelExtensions
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>A tuple of dictionaries, each mapping file paths to their parsed records.</returns>
     /// <exception cref="ArgumentNullException">Thrown when any file collection is null.</exception>
-    // ReSharper disable once MemberCanBeInternal
     public static async Task<(
         IReadOnlyDictionary<string, IReadOnlyList<T1>>,
         IReadOnlyDictionary<string, IReadOnlyList<T2>>,
@@ -501,7 +497,6 @@ public static class CsvParallelExtensions
         /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
         /// <returns>A task representing the asynchronous operation.</returns>
         /// <exception cref="ArgumentNullException">Thrown when transformations or transformAsync is null.</exception>
-        // ReSharper disable once MemberCanBeInternal
         public Task TransformCsvParallelAsync(
             Func<TIn, CancellationToken, ValueTask<TOut>> transformAsync,
             CsvOperationOptions? options = null,

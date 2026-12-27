@@ -247,12 +247,16 @@ public sealed class PipelineExecutionTests
             .SelectParallel(static x => x * 2)
             .Build();
 
-        await pipeline.ExecuteAsync(Enumerable.Range(1, 10), TestContext.Current.CancellationToken);
+        await pipeline.ExecuteAsync(Enumerable.Range(1, 10).ToAsyncEnumerable(), TestContext.Current.CancellationToken);
 
         capturedResult.ShouldNotBeNull();
         capturedResult!.ItemsCompleted.ShouldBe(10);
         capturedResult.Elapsed.ShouldBeGreaterThan(TimeSpan.Zero);
         capturedResult.ItemsPerSecond.ShouldBeGreaterThan(0);
+        capturedResult.IsSuccess.ShouldBeTrue();
+        var stage = capturedResult.StageResults.ShouldHaveSingleItem();
+        stage.StageIndex.ShouldBe(0);
+        stage.ItemsPerSecond.ShouldBeGreaterThan(0);
     }
 
     [

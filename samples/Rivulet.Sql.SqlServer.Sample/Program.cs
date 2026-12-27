@@ -3,11 +3,6 @@ using Microsoft.Data.SqlClient;
 using Rivulet.Core;
 using Rivulet.Sql.SqlServer;
 
-// ReSharper disable ArgumentsStyleOther
-// ReSharper disable ArgumentsStyleLiteral
-
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-
 Console.WriteLine("=== Rivulet.Sql.SqlServer Sample ===\n");
 Console.WriteLine("NOTE: Configure connection string before running!\n");
 

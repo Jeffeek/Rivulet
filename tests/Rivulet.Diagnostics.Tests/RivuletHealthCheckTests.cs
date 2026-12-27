@@ -25,8 +25,7 @@ public sealed class RivuletHealthCheckTests
     public void HealthCheck_ShouldUseDefaultOptions_WhenOptionsIsNull()
     {
         using var exporter = new PrometheusExporter();
-        // ReSharper disable once RedundantArgumentDefaultValue
-        var act = () => new RivuletHealthCheck(exporter, null);
+        var act = () => new RivuletHealthCheck(exporter);
         act.ShouldNotThrow();
     }
 
@@ -225,8 +224,7 @@ public sealed class RivuletHealthCheckTests
     public void HealthCheck_Constructor_ShouldAcceptNullOptions()
     {
         using var exporter = new PrometheusExporter();
-        // ReSharper disable once RedundantArgumentDefaultValue
-        var act = () => new RivuletHealthCheck(exporter, null);
+        var act = () => new RivuletHealthCheck(exporter);
         act.ShouldNotThrow();
     }
 

@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Rivulet.Pipeline.Tests;
 
-[SuppressMessage("ReSharper", "ArgumentsStyleOther")]
 public sealed class BatchStageTests
 {
     [Fact]

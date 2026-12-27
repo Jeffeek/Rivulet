@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Rivulet.Core.Observability;
 using Rivulet.Core.Resilience;
 
@@ -8,14 +7,11 @@ namespace Rivulet.Core;
 ///     Configuration options for controlling parallel async operations, including concurrency limits,
 ///     error handling modes, retry policies, timeouts, and lifecycle hooks.
 /// </summary>
-[SuppressMessage("ReSharper", "MemberCanBeInternal")]
 public sealed class ParallelOptionsRivulet
 {
     [Flags]
     private enum SpecifiedProperty : uint
     {
-        // ReSharper disable once UnusedMember.Local
-        None = 0,
         MaxDegreeOfParallelism = 1 << 0,
         PerItemTimeout = 1 << 1,
         ErrorMode = 1 << 2,

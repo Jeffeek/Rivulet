@@ -41,7 +41,6 @@ public sealed class CsvFileConfiguration
     ///     Gets or sets a function to configure CsvHelper's reader options (separator, header detection, etc.).
     ///     The function receives the default options and returns a modified copy using <c>with</c> expressions.
     /// </summary>
-    // ReSharper disable once MemberCanBeInternal
     public Func<CsvReaderOptions, CsvReaderOptions>? ReaderConfigurationAction { get; init; }
 
     /// <summary>
@@ -70,13 +69,11 @@ public sealed class CsvOperationOptions : BaseFileOperationOptions
     ///     Gets or sets the culture used for parsing and formatting values.
     ///     Default is InvariantCulture.
     /// </summary>
-    // ReSharper disable once MemberCanBeInternal
     public CultureInfo Culture { get; init; } = CultureInfo.InvariantCulture;
 
     /// <summary>
     ///     Gets or sets the default file configuration applied to all files unless overridden per-file.
     /// </summary>
-    // ReSharper disable once MemberCanBeInternal
     public CsvFileConfiguration FileConfiguration { get; init; } = new();
 
     /// <summary>

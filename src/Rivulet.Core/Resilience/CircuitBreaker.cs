@@ -128,7 +128,6 @@ internal sealed class CircuitBreaker
         {
             _consecutiveSuccesses = 0;
 
-            // ReSharper disable once SwitchStatementMissingSomeEnumCasesNoDefault
             switch (_state)
             {
                 case CircuitBreakerState.HalfOpen:
@@ -156,6 +155,9 @@ internal sealed class CircuitBreaker
 
                     break;
                 }
+                case CircuitBreakerState.Open:
+                default:
+                    return;
             }
         }
     }

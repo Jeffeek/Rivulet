@@ -42,7 +42,6 @@ public sealed class BufferStageTests
     [Fact]
     public async Task Buffer_DecouplesProducerAndConsumer()
     {
-        var producerFinished = false;
         var consumerStarted = false;
 
         var pipeline = PipelineBuilder.Create<int>()
@@ -53,14 +52,11 @@ public sealed class BufferStageTests
             .Buffer(100) // Large buffer to decouple
             .Tap(_ =>
             {
-                // ReSharper disable once AccessToModifiedClosure
-                if (!producerFinished)
-                    consumerStarted = true;
+                consumerStarted = true;
             })
             .Build();
 
         await pipeline.ExecuteAsync(Enumerable.Range(1, 10), TestContext.Current.CancellationToken);
-        producerFinished = true;
 
         consumerStarted.ShouldBeTrue();
     }

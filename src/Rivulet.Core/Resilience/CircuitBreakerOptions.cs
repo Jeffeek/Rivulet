@@ -74,7 +74,6 @@ public sealed class CircuitBreakerOptions
     ///     Validates the circuit breaker options.
     /// </summary>
     /// <exception cref="ArgumentException">Thrown when options are invalid.</exception>
-    // ReSharper disable once MemberCanBeInternal
     private static void Validate(CircuitBreakerOptions options)
     {
         if (options.FailureThreshold <= 0)

@@ -11,16 +11,13 @@ public static class Motion
     public static readonly AttachedProperty<bool> EnterProperty =
         AvaloniaProperty.RegisterAttached<Control, bool>("Enter", typeof(Motion));
 
-    // ReSharper disable once MemberCanBePrivate.Global
-    public static readonly AttachedProperty<int> EnterDelayProperty =
+    private static readonly AttachedProperty<int> EnterDelayProperty =
         AvaloniaProperty.RegisterAttached<Control, int>("EnterDelay", typeof(Motion));
 
-    // ReSharper disable once MemberCanBePrivate.Global
-    public static readonly AttachedProperty<bool> GrowXProperty =
+    private static readonly AttachedProperty<bool> GrowXProperty =
         AvaloniaProperty.RegisterAttached<Control, bool>("GrowX", typeof(Motion));
 
-    // ReSharper disable once MemberCanBePrivate.Global
-    public static readonly AttachedProperty<bool> PulseProperty =
+    private static readonly AttachedProperty<bool> PulseProperty =
         AvaloniaProperty.RegisterAttached<Control, bool>("Pulse", typeof(Motion));
 
     public static readonly AttachedProperty<bool> FlashOnChangeProperty =
@@ -117,9 +114,7 @@ public static class Motion
             if (GetFlashOnChange(control))
                 MotionService.Flash(control, 0.45, MotionService.StandardMs);
             if (GetShakeOnTextChange(control))
-                // ReSharper disable RedundantArgumentDefaultValue
-                MotionService.ShakeX(control, 2, MotionService.ShakeMs);
-            // ReSharper restore RedundantArgumentDefaultValue
+                MotionService.ShakeX(control);
         };
     }
 }

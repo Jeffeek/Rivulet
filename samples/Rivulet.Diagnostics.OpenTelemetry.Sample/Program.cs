@@ -6,9 +6,6 @@ using OpenTelemetry.Trace;
 using Rivulet.Core;
 using Rivulet.Diagnostics.OpenTelemetry;
 
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-// ReSharper disable ArgumentsStyleLiteral
-
 Console.WriteLine("=== Rivulet.Diagnostics.OpenTelemetry Sample ===\n");
 
 // Configure OpenTelemetry with both tracing and metrics

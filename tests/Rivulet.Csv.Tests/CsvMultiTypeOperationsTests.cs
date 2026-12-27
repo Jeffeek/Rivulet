@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using CsvHelper;
 using Rivulet.Base.Tests;
 using Rivulet.Core;
@@ -359,11 +358,7 @@ public sealed partial class CsvMultiTypeOperationsTests : TempDirectoryFixture
 
     #region Test Models
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local"),
-        SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class Product
     {
         public int Id { get; set; }
@@ -371,11 +366,7 @@ public sealed partial class CsvMultiTypeOperationsTests : TempDirectoryFixture
         public decimal Price { get; set; }
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local"),
-        SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class Customer
     {
         public int Id { get; set; }
@@ -383,11 +374,7 @@ public sealed partial class CsvMultiTypeOperationsTests : TempDirectoryFixture
         public string Email { get; set; } = string.Empty;
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local"),
-        SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class Order
     {
         public int Id { get; set; }
@@ -396,22 +383,14 @@ public sealed partial class CsvMultiTypeOperationsTests : TempDirectoryFixture
         public int Quantity { get; set; }
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local"),
-        SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class Category
     {
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local"),
-        SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class Supplier
     {
         public int Id { get; set; }
