@@ -63,11 +63,10 @@ public abstract partial class DemoViewModelBase : ObservableObject
     private static readonly Geometry PlayGeometry = Geometry.Parse("M8 5v14l11-7z");
     private static readonly Geometry StopGeometry = Geometry.Parse("M6 6h12v12H6z");
     private static readonly Geometry PauseGeometry = Geometry.Parse("M6 19h4V5H6v14zm8-14v14h4V5h-4z");
-    private static readonly Geometry ResetGeometry = Geometry.Parse("M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z");
 
     public Geometry PrimaryIconGeometry => IsRunning ? StopGeometry : PlayGeometry;
     public Geometry PauseIconGeometry => IsPaused ? PlayGeometry : PauseGeometry;
-    public static Geometry ResetIconGeometry => ResetGeometry;
+    public static Geometry ResetIconGeometry { get; } = Geometry.Parse("M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z");
 
     public bool HasStatePill => IsRunning;
     public bool IsStopped => !IsRunning;

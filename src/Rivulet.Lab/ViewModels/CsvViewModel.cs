@@ -207,10 +207,7 @@ public sealed partial class CsvViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(PercentText));
     }
 
-    partial void OnErrorsChanged(int value)
-    {
-        OnPropertyChanged(nameof(HasNoErrors));
-    }
+    partial void OnErrorsChanged(int value) => OnPropertyChanged(nameof(HasNoErrors));
 
     partial void OnActiveWorkersChanged(int value)
     {
@@ -362,14 +359,14 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     {
         var files = monitor.Files;
         var inputFiles = files
-            .Where(f => InputFiles.Contains(Path.GetFileName(f.Path), StringComparer.OrdinalIgnoreCase))
+            .Where(static f => InputFiles.Contains(Path.GetFileName(f.Path), StringComparer.OrdinalIgnoreCase))
             .ToList();
 
         var errorFileNames = monitor.Errors
             .Where(static e => e.ItemIndex >= 0)
             .Select(static e => e.ItemIndex)
-            .Where(i => i < InputFiles.Count)
-            .Select(i => InputFiles[i])
+            .Where(static i => i < InputFiles.Count)
+            .Select(static i => InputFiles[i])
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         long processed = 0;

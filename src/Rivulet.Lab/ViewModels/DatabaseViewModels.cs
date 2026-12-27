@@ -229,10 +229,7 @@ public sealed partial class SqlViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(PoolTabSummary));
     }
 
-    partial void OnErrorsChanged(int value)
-    {
-        OnPropertyChanged(nameof(HasNoErrors));
-    }
+    partial void OnErrorsChanged(int value) => OnPropertyChanged(nameof(HasNoErrors));
 
     partial void OnPoolConnectionsChanged(int value)
     {

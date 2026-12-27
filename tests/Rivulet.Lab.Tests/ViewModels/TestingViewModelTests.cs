@@ -59,8 +59,11 @@ public sealed class TestingViewModelTests
         int limit
     ) => Ui.Run(() =>
     {
-        var vm = new TestingViewModel { Items = 7, ChaosEnabled = false };
-        vm.Scenario = TestingViewModel.Scenarios.First(s => s != scenario);
+        var vm = new TestingViewModel
+        {
+            Items = 7, ChaosEnabled = false,
+            Scenario = TestingViewModel.Scenarios.First(s => s != scenario)
+        };
 
         vm.Scenario = scenario;
 

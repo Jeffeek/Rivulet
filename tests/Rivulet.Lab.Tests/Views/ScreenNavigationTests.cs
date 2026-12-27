@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Headless;
@@ -70,63 +71,69 @@ public sealed class ScreenNavigationTests
         InlineData("PostgreSql"),
         InlineData("MySql")
     ]
-    public Task ColumnMappingTab_ListsParsedColumns(string key) => Ui.Run(async () =>
+    public Task ColumnMappingTab_ListsParsedColumns(string key) => Ui.Run(() =>
     {
         DemoViewModelBase vm = key == "MySql" ? new MySqlViewModel { Table = "orders (sku)" } : new PostgreSqlViewModel { Table = "orders (sku)" };
         Control view = key == "MySql" ? new MySqlView() : new PostgreSqlView();
         view.DataContext = vm;
 
-        await Ui.Host(view, _ =>
-        {
-            SelectTab(view, "Column mapping");
+        return Ui.Host(
+            view,
+            _ =>
+            {
+                SelectTab(view, "Column mapping");
 
-            Texts(view).ShouldContain(key == "MySql" ? "csv.sku" : "source.sku");
-            return Task.CompletedTask;
-        });
+                Texts(view).ShouldContain(key == "MySql" ? "csv.sku" : "source.sku");
+                return Task.CompletedTask;
+            });
     });
 
     [Fact]
-    public Task PollyEmptyTabs_ShowPlaceholders() => Ui.Run(static async () =>
+    public Task PollyEmptyTabs_ShowPlaceholders() => Ui.Run(static () =>
     {
         var view = new PollyView { DataContext = new PollyViewModel() };
 
-        await Ui.Host(view, _ =>
-        {
-            SelectTab(view, "Events");
-            Texts(view).ShouldContain("No events yet — run the demo.");
-            SelectTab(view, "Output");
-            Texts(view).ShouldContain("No output yet — run the demo.");
-            return Task.CompletedTask;
-        });
+        return Ui.Host(
+            view,
+            _ =>
+            {
+                SelectTab(view, "Events");
+                Texts(view).ShouldContain("No events yet — run the demo.");
+                SelectTab(view, "Output");
+                Texts(view).ShouldContain("No output yet — run the demo.");
+                return Task.CompletedTask;
+            });
     });
 
     [Fact]
-    public Task PipelineStage_ShowsDrainedDotOnlyWhenDrained() => Ui.Run(static async () =>
+    public Task PipelineStage_ShowsDrainedDotOnlyWhenDrained() => Ui.Run(static () =>
     {
         var vm = new PipelineViewModel();
         var view = new PipelineView { DataContext = vm };
 
-        await Ui.Host(view, _ =>
-        {
-            DrainedDots().ShouldBe(0);
-            vm.Stages[0].IsDrained = true;
-            Dispatcher.UIThread.RunJobs();
-            DrainedDots().ShouldBe(1);
-            return Task.CompletedTask;
-        });
+        return Ui.Host(
+            view,
+            _ =>
+            {
+                DrainedDots().ShouldBe(0);
+                vm.Stages[0].IsDrained = true;
+                Dispatcher.UIThread.RunJobs();
+                DrainedDots().ShouldBe(1);
+                return Task.CompletedTask;
+            });
 
         int DrainedDots() => view.GetVisualDescendants().OfType<Ellipse>()
             .Count(static e => e.IsEffectivelyVisible && ToolTip.GetTip(e) as string == "Drained");
     });
 
-    private static void SelectTab(Control view, string header)
+    private static void SelectTab(Visual view, string header)
     {
         var tabs = view.GetVisualDescendants().OfType<TabControl>().Single();
         tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(t => t.Header as string == header);
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static IEnumerable<string?> Texts(Control view) =>
+    private static IEnumerable<string?> Texts(Visual view) =>
         view.GetVisualDescendants().OfType<TextBlock>().Where(static t => t.IsEffectivelyVisible).Select(static t => t.Text);
 
     private sealed class BindingSink : ILogSink

@@ -247,10 +247,7 @@ public sealed partial class HttpViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
     }
 
-    partial void OnClientNameChanged(string value)
-    {
-        OnPropertyChanged(nameof(CodeSnippet));
-    }
+    partial void OnClientNameChanged(string value) => OnPropertyChanged(nameof(CodeSnippet));
 
     partial void OnDestinationFolderChanged(string value) => OnPropertyChanged(nameof(DownloadFileName));
 
