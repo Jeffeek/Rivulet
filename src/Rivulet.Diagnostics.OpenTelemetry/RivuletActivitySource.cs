@@ -19,22 +19,31 @@ namespace Rivulet.Diagnostics.OpenTelemetry;
 ///     .AddJaegerExporter()
 ///     .Build();
 /// 
-/// // Use Rivulet with automatic tracing
+/// // Optional root span that groups the item spans
+/// using var operation = RivuletActivitySource.StartOperation("FetchUrls");
+///
+/// // Use Rivulet with a span per item
 /// var results = await urls.SelectParallelAsync(
 ///     async (url, ct) => await httpClient.GetAsync(url, ct),
-///     RivuletActivitySource.CreateOptions(new ParallelOptionsRivulet
+///     new ParallelOptionsRivulet
 ///     {
 ///         MaxDegreeOfParallelism = 32
-///     }));
+///     }.WithOpenTelemetryTracing("FetchUrls"));
 /// </code>
 /// </example>
 public static class RivuletActivitySource
 {
     /// <summary>
+    ///     The name of <see cref="Source" />, to pass to <c>TracerProviderBuilder.AddSource</c>.
+    /// </summary>
+    // ReSharper disable once MemberCanBeInternal
+    public const string SourceName = RivuletSharedConstants.RivuletCore;
+
+    /// <summary>
     ///     The ActivitySource instance for creating activities.
     /// </summary>
     // ReSharper disable once MemberCanBeInternal
-    public static readonly ActivitySource Source = new(RivuletSharedConstants.RivuletCore,
+    public static readonly ActivitySource Source = new(SourceName,
         RivuletOpenTelemetryConstants.InstrumentationVersion);
 
     /// <summary>

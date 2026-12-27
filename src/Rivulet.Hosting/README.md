@@ -34,6 +34,8 @@ dotnet add package Rivulet.Hosting
 ### 1. Configure Services
 
 ```csharp
+using Rivulet.Core;
+using Rivulet.Core.Resilience;
 using Rivulet.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -41,12 +43,12 @@ var builder = WebApplication.CreateBuilder(args);
 // Register Rivulet with configuration from appsettings.json
 builder.Services.AddRivulet(builder.Configuration);
 
-// Or configure manually
-builder.Services.AddRivulet(options =>
+// Or configure in code. After AddRivulet(configuration), this overrides only the properties set here
+builder.Services.AddRivulet(new ParallelOptionsRivulet
 {
-    options.MaxDegreeOfParallelism = 10;
-    options.MaxRetries = 3;
-    options.BackoffStrategy = BackoffStrategy.Exponential;
+    MaxDegreeOfParallelism = 10,
+    MaxRetries = 3,
+    BackoffStrategy = BackoffStrategy.Exponential
 });
 
 var app = builder.Build();
@@ -130,7 +132,7 @@ public class MyService
 
 ### ParallelBackgroundService
 
-Simple background service for processing items one at a time:
+Simple background service that runs `ProcessItemAsync` for several items in parallel, up to `MaxDegreeOfParallelism`:
 
 ```csharp
 public class DataProcessorService : ParallelBackgroundService<DataItem>
@@ -249,10 +251,10 @@ builder.Services.AddHealthChecks()
         tags: new[] { "ready" });
 
 // Configure health check options
-builder.Services.Configure<RivuletHealthCheckOptions>(options =>
+builder.Services.AddSingleton(new RivuletHealthCheckOptions
 {
-    options.ErrorRateThreshold = 0.1;      // 10% error rate triggers degraded status
-    options.FailureCountThreshold = 100;   // 100 failures triggers unhealthy status
+    ErrorRateThreshold = 0.1,      // 10% error rate triggers degraded status
+    FailureCountThreshold = 100    // 100 failures triggers unhealthy status
 });
 
 // Health check automatically monitors metrics from Rivulet operations
@@ -323,6 +325,7 @@ Complete example of a .NET Worker Service:
 
 ```csharp
 // Program.cs
+using Rivulet.Diagnostics;
 using Rivulet.Hosting;
 
 var builder = Host.CreateApplicationBuilder(args);
@@ -335,6 +338,7 @@ builder.Services.AddHostedService<DataSyncWorker>();
 builder.Services.AddHostedService<NotificationWorker>();
 
 // Add health checks
+builder.Services.AddSingleton<PrometheusExporter>();
 builder.Services.AddHealthChecks()
     .AddCheck<RivuletHealthCheck>("rivulet");
 
@@ -421,7 +425,7 @@ public class MyService
 Background services automatically handle cancellation. Always respect the `CancellationToken`:
 
 ```csharp
-protected override async Task ProcessItemAsync(DataItem item, CancellationToken cancellationToken)
+protected override async ValueTask ProcessItemAsync(DataItem item, CancellationToken cancellationToken)
 {
     // Check cancellation frequently
     cancellationToken.ThrowIfCancellationRequested();
@@ -491,7 +495,8 @@ Configure appropriate parallelism based on workload:
 ### ServiceCollectionExtensions
 
 - `AddRivulet(IConfiguration)` - Register from configuration
-- `AddRivulet(Action<ParallelOptionsRivulet>)` - Register with action
+- `AddRivulet(ParallelOptionsRivulet)` - Register from an instance; only explicitly set properties are applied
+- `AddRivulet(Action<ParallelOptionsRivulet>)` - Obsolete: the options are init-only, so the action cannot change them
 - `AddRivulet(string, IConfiguration)` - Register named configuration
 
 ### ParallelBackgroundService<T>

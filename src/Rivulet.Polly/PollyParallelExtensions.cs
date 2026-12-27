@@ -31,9 +31,15 @@ public static class PollyParallelExtensions
         /// </remarks>
         /// <example>
         ///     <code>
-        /// var retryPolicy = Policy
-        ///     .Handle&lt;HttpRequestException&gt;()
-        ///     .WaitAndRetryAsync(3, retry => TimeSpan.FromSeconds(Math.Pow(2, retry)));
+        /// var retryPolicy = new ResiliencePipelineBuilder()
+        ///     .AddRetry(new RetryStrategyOptions
+        ///     {
+        ///         ShouldHandle = new PredicateBuilder().Handle&lt;HttpRequestException&gt;(),
+        ///         MaxRetryAttempts = 3,
+        ///         Delay = TimeSpan.FromSeconds(2),
+        ///         BackoffType = DelayBackoffType.Exponential
+        ///     })
+        ///     .Build();
         ///
         /// var results = await items.SelectParallelWithPolicyAsync(
         ///     async (item, ct) => await CallApiAsync(item, ct),

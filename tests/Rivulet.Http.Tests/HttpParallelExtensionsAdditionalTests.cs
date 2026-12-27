@@ -1,4 +1,9 @@
+using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.RegularExpressions;
 using Rivulet.Base.Tests;
 using Rivulet.Core;
 
@@ -268,6 +273,258 @@ public sealed class HttpParallelExtensionsAdditionalTests
         finally
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
+    }
+
+    [Fact]
+    public async Task GetParallelAsync_WithRetryAfterHeader_ShouldReplaceBackoff()
+    {
+        var timestamps = await RequestTwiceAsync(new(TimeSpan.FromMilliseconds(50)), TimeSpan.FromSeconds(20));
+
+        (timestamps[1] - timestamps[0]).ShouldBeLessThan(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task GetParallelAsync_WithRetryAfterDate_ShouldWaitUntilThatDate()
+    {
+        var retryAt = DateTimeOffset.UtcNow.AddSeconds(2);
+
+        var timestamps = await RequestTwiceAsync(new(retryAt), TimeSpan.FromMilliseconds(1));
+
+        // Timers may fire a few milliseconds early.
+        timestamps[1].ShouldBeGreaterThan(retryAt.AddMilliseconds(-100));
+    }
+
+    [Fact]
+    public async Task GetParallelAsync_WithRetryAfterDateInThePast_ShouldRetryImmediately()
+    {
+        var timestamps = await RequestTwiceAsync(new(DateTimeOffset.UtcNow.AddMinutes(-5)), TimeSpan.FromSeconds(20));
+
+        (timestamps[1] - timestamps[0]).ShouldBeLessThan(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task GetParallelAsync_WithRetryAfterLongerThanRequestTimeout_ShouldStillWaitForIt()
+    {
+        var timestamps = await RequestTwiceAsync(
+            new(TimeSpan.FromSeconds(2)),
+            TimeSpan.FromMilliseconds(1),
+            TimeSpan.FromMilliseconds(500));
+
+        (timestamps[1] - timestamps[0]).ShouldBeGreaterThan(TimeSpan.FromSeconds(1.9));
+    }
+
+    [Fact]
+    public async Task GetParallelAsync_WithRetryAfterAndNoRetriesLeft_ShouldFailWithoutWaiting()
+    {
+        using var httpClient = CreateTestClient(static (_, _) => Task.FromResult(TooManyRequests(new(TimeSpan.FromSeconds(20)))));
+        var elapsed = Stopwatch.StartNew();
+
+        await Should.ThrowAsync<HttpRequestException>(() => new[] { new Uri("http://test.local/") }.GetParallelAsync(
+            httpClient,
+            new() { ParallelOptions = new() { MaxRetries = 0 } }));
+
+        elapsed.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task DownloadParallelAsync_ShouldRespectRetryAfterSetting(bool respectHeader)
+    {
+        var filePath = Path.GetTempFileName();
+        try
+        {
+            var timestamps = new List<DateTimeOffset>();
+            using var httpClient = CreateTestClient((_, _) =>
+            {
+                timestamps.Add(DateTimeOffset.UtcNow);
+                return Task.FromResult(timestamps.Count == 1
+                    ? TooManyRequests(new(TimeSpan.FromSeconds(2)))
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("content") });
+            });
+
+            await new[] { (new Uri("http://test.local/file"), filePath) }.DownloadParallelAsync(
+                httpClient,
+                new()
+                {
+                    EnableResume = false,
+                    OverwriteExisting = true,
+                    HttpOptions = new()
+                    {
+                        RespectRetryAfterHeader = respectHeader,
+                        ParallelOptions = new() { MaxRetries = 1, BaseDelay = TimeSpan.FromMilliseconds(1) }
+                    }
+                },
+                TestContext.Current.CancellationToken);
+
+            timestamps.Count.ShouldBe(2);
+            (timestamps[1] - timestamps[0] > TimeSpan.FromSeconds(1.9)).ShouldBe(respectHeader);
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
+    }
+
+    private static HttpResponseMessage TooManyRequests(RetryConditionHeaderValue retryAfter)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+        response.Headers.RetryAfter = retryAfter;
+        return response;
+    }
+
+    private static async Task<List<DateTimeOffset>> RequestTwiceAsync(
+        RetryConditionHeaderValue retryAfter,
+        TimeSpan baseDelay,
+        TimeSpan? requestTimeout = null
+    )
+    {
+        var timestamps = new List<DateTimeOffset>();
+        using var httpClient = CreateTestClient((_, _) =>
+        {
+            timestamps.Add(DateTimeOffset.UtcNow);
+            return Task.FromResult(timestamps.Count == 1 ? TooManyRequests(retryAfter) : new(HttpStatusCode.OK));
+        });
+
+        var responses = await new[] { new Uri("http://test.local/") }.GetParallelAsync(
+            httpClient,
+            new()
+            {
+                RequestTimeout = requestTimeout ?? TimeSpan.FromSeconds(60),
+                ParallelOptions = new() { MaxRetries = 1, BaseDelay = baseDelay }
+            },
+            TestContext.Current.CancellationToken);
+
+        foreach (var response in responses) response.Dispose();
+
+        timestamps.Count.ShouldBe(2);
+        return timestamps;
+    }
+
+    [Theory, InlineData(HttpStatusCode.InternalServerError, 3), InlineData(HttpStatusCode.NotFound, 1)]
+    public async Task GetParallelAsync_WithFailedResponse_ShouldInvokeErrorCallbackOncePerAttempt(HttpStatusCode status, int attempts)
+    {
+        var requests = 0;
+        var callbacks = new List<HttpStatusCode?>();
+        using var httpClient = CreateTestClient((_, _) =>
+        {
+            requests++;
+            return Task.FromResult(new HttpResponseMessage(status));
+        });
+
+        await Should.ThrowAsync<HttpRequestException>(() => new[] { new Uri("http://test.local/") }.GetParallelAsync(
+            httpClient,
+            new()
+            {
+                OnHttpErrorAsync = (_, code, _) =>
+                {
+                    callbacks.Add(code);
+                    return ValueTask.CompletedTask;
+                },
+                ParallelOptions = new() { MaxRetries = 2, BaseDelay = TimeSpan.FromMilliseconds(1) }
+            }));
+
+        requests.ShouldBe(attempts);
+        callbacks.ShouldBe(Enumerable.Repeat<HttpStatusCode?>(status, attempts));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task DownloadParallelAsync_WhenConnectionDrops_ShouldResumeByDefault(bool reset)
+    {
+        const int partialLength = 40_000;
+        var content = Enumerable.Range(0, 100_000).Select(static i => (byte)i).ToArray();
+        var ct = TestContext.Current.CancellationToken;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var server = Task.Run(ServeAsync, ct);
+        var uri = new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/file");
+        var filePath = Path.GetTempFileName();
+        File.Delete(filePath);
+        try
+        {
+            long? resumedFrom = null;
+            using var httpClient = new HttpClient();
+
+            var results = await new[] { (uri, filePath) }.DownloadParallelAsync(
+                httpClient,
+                new()
+                {
+                    OnResumeAsync = (_, offset) =>
+                    {
+                        resumedFrom = offset;
+                        return ValueTask.CompletedTask;
+                    }
+                },
+                ct);
+
+            results.ShouldHaveSingleItem().bytesDownloaded.ShouldBe(content.Length);
+            resumedFrom.ShouldNotBeNull();
+            (await File.ReadAllBytesAsync(filePath, ct)).ShouldBe(content);
+            await server;
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
+
+        return;
+
+        // Drops the first GET part-way, then answers the HEAD and the range GET.
+        async Task ServeAsync()
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                using var client = await listener.AcceptTcpClientAsync(ct);
+                await using var stream = client.GetStream();
+                var buffer = new byte[8192];
+                var request = Encoding.ASCII.GetString(buffer, 0, await stream.ReadAsync(buffer, ct));
+
+                if (request.StartsWith("HEAD", StringComparison.Ordinal))
+                    await SendAsync(stream, "200 OK\r\nAccept-Ranges: bytes", content.Length, default);
+                else if (i == 0)
+                {
+                    await SendAsync(stream, "200 OK", content.Length, content.AsMemory(0, partialLength));
+                    await Task.Delay(300, ct); // Let the client store the partial body first.
+                    if (reset) client.LingerState = new(true, 0);
+                }
+                else
+                {
+                    var offset = int.Parse(Regex.Match(request, @"bytes=(\d+)-").Groups[1].Value);
+                    await SendAsync(stream,
+                        $"206 Partial Content\r\nContent-Range: bytes {offset}-{content.Length - 1}/{content.Length}",
+                        content.Length - offset,
+                        content.AsMemory(offset));
+                }
+            }
+        }
+
+        async Task SendAsync(Stream stream, string head, int length, ReadOnlyMemory<byte> body)
+        {
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {head}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"), ct);
+            await stream.WriteAsync(body, ct);
+        }
+    }
+
+    [Fact]
+    public async Task DownloadParallelAsync_WithFileError_ShouldNotRetry()
+    {
+        var requests = 0;
+        using var httpClient = CreateTestClient((_, _) =>
+        {
+            requests++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("content") });
+        });
+        var filePath = Path.GetTempFileName();
+        try
+        {
+            await using var locked = new FileStream(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+            await Should.ThrowAsync<IOException>(() => new[] { (new Uri("http://test.local/file"), filePath) }.DownloadParallelAsync(httpClient));
+
+            requests.ShouldBe(1);
+        }
+        finally
+        {
+            File.Delete(filePath);
         }
     }
 }

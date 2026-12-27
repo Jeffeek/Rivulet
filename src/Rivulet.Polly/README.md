@@ -79,7 +79,7 @@ var result = await pollyPipeline.ExecuteAsync(async ct => await CallApiAsync(ct)
 // Send hedged requests if first is slow
 var results = await urls.SelectParallelWithHedgingAsync(
     async (url, ct) => await httpClient.GetAsync(url, ct),
-    maxHedgedAttempts: 2,
+    maxHedgedAttempts: 2, // Extra attempts: up to 3 calls in total
     hedgingDelay: TimeSpan.FromMilliseconds(100));
 ```
 

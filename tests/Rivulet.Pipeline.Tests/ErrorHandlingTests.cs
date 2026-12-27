@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Rivulet.Core;
 using Rivulet.Core.Resilience;
+using Rivulet.Pipeline.Results;
 
 namespace Rivulet.Pipeline.Tests;
 
@@ -244,5 +245,74 @@ public sealed class ErrorHandlingTests
 
         // Should have at least 2 timestamps (original attempt + retry)
         timestamps.Count.ShouldBeGreaterThanOrEqualTo(2);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithFailuresAndRetries_ReportsThemInResult()
+    {
+        PipelineResult? result = null;
+        var userErrors = 0;
+        var userRetries = 0;
+
+        var pipeline = PipelineBuilder.Create<int>(new PipelineOptions
+            {
+                DefaultStageOptions = new()
+                {
+                    ErrorMode = ErrorMode.BestEffort,
+                    MaxRetries = 2,
+                    BaseDelay = TimeSpan.FromMilliseconds(1),
+                    IsTransient = static ex => ex is TimeoutException,
+                    OnErrorAsync = (_, _) =>
+                    {
+                        Interlocked.Increment(ref userErrors);
+                        return ValueTask.FromResult(true);
+                    },
+                    OnRetryAsync = (_, _, _) =>
+                    {
+                        Interlocked.Increment(ref userRetries);
+                        return ValueTask.CompletedTask;
+                    }
+                },
+                OnPipelineCompleteAsync = (_, r) =>
+                {
+                    result = r;
+                    return ValueTask.CompletedTask;
+                }
+            })
+            .SelectParallel(static x => x == 5 ? throw new TimeoutException() : x)
+            .WhereParallel(static x => x is 6 or 7 ? throw new InvalidOperationException() : true)
+            .Build();
+
+        await pipeline.ExecuteAsync(Enumerable.Range(1, 10), TestContext.Current.CancellationToken);
+
+        result.ShouldNotBeNull();
+        result.IsSuccess.ShouldBeFalse();
+        result.ItemsFailed.ShouldBe(3);
+        result.ItemsCompleted.ShouldBe(7);
+        result.StageResults.Select(static s => s.ItemsFailed).ShouldBe([1, 2]);
+        result.StageResults.Select(static s => s.TotalRetries).ShouldBe([2, 0]);
+        userErrors.ShouldBe(3);
+        userRetries.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WhenFailFastStageThrows_ResultIsNotSuccess()
+    {
+        PipelineResult? result = null;
+        var pipeline = PipelineBuilder.Create<int>(new PipelineOptions
+            {
+                OnPipelineCompleteAsync = (_, r) =>
+                {
+                    result = r;
+                    return ValueTask.CompletedTask;
+                }
+            })
+            .SelectParallel(static x => x == 5 ? throw new InvalidOperationException() : x)
+            .Build();
+
+        await Should.ThrowAsync<InvalidOperationException>(() => pipeline.ExecuteAsync(Enumerable.Range(1, 10)));
+
+        result.ShouldNotBeNull();
+        result.IsSuccess.ShouldBeFalse();
     }
 }

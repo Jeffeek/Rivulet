@@ -28,7 +28,8 @@ public sealed class StageResult
     public long ItemsOut { get; init; }
 
     /// <summary>
-    /// Gets the number of items that failed in this stage.
+    /// Gets the number of items that failed in this stage, including items cancelled while the stage was stopping.
+    /// A <c>BatchSelectParallel</c> stage counts failed batches. Failures inside a custom stage are not counted.
     /// </summary>
     public long ItemsFailed { get; init; }
 

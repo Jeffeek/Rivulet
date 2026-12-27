@@ -5,8 +5,8 @@ using Rivulet.Sql.Internal;
 namespace Rivulet.Sql.MySql;
 
 /// <summary>
-///     Extension methods for MySQL-specific bulk operations using MySqlBulkCopy and MySqlBulkLoader.
-///     Provides 10-100x performance improvement over standard batched inserts.
+///     Extension methods for MySQL-specific bulk operations using MySqlBulkLoader (LOAD DATA LOCAL INFILE).
+///     Avoids the per-statement overhead of standard batched inserts.
 /// </summary>
 public static class MySqlBulkExtensions
 {
@@ -26,6 +26,8 @@ public static class MySqlBulkExtensions
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>Task representing the async operation</returns>
         /// <remarks>
+        ///     Each element must hold one complete CSV record. Fields may be enclosed in double quotes.
+        ///     Header rows are loaded as data: use the overload with <c>hasHeader</c> to skip them.
         ///     SECURITY WARNING: This method writes data to temporary files in the system temp directory.
         ///     These files may contain sensitive data and could be accessible to other processes or users
         ///     with access to the temp directory. Files are deleted after use, but data may persist on disk
@@ -35,6 +37,48 @@ public static class MySqlBulkExtensions
             Func<MySqlConnection> connectionFactory,
             string tableName,
             string[] columnNames,
+            ParallelOptionsRivulet? options = null,
+            int batchSize = 5000,
+            string fieldSeparator = ",",
+            string lineTerminator = "\n",
+            CancellationToken cancellationToken = default
+        ) =>
+            source.BulkInsertUsingMySqlBulkLoaderAsync(
+                connectionFactory,
+                tableName,
+                columnNames,
+                false,
+                options,
+                batchSize,
+                fieldSeparator,
+                lineTerminator,
+                cancellationToken);
+
+        /// <summary>
+        ///     Performs parallel bulk insert operations using MySqlBulkLoader (LOAD DATA LOCAL INFILE) from CSV data.
+        /// </summary>
+        /// <param name="connectionFactory">Factory to create MySQL connections</param>
+        /// <param name="tableName">Target table name</param>
+        /// <param name="columnNames">Column names to insert</param>
+        /// <param name="hasHeader">Whether the first element is a header row, which is skipped</param>
+        /// <param name="options">Parallel execution options</param>
+        /// <param name="batchSize">Number of rows per batch (defaults to 5000)</param>
+        /// <param name="fieldSeparator">Field separator (defaults to comma)</param>
+        /// <param name="lineTerminator">Line terminator (defaults to \n)</param>
+        /// <param name="cancellationToken">Cancellation token</param>
+        /// <returns>Task representing the async operation</returns>
+        /// <remarks>
+        ///     Each element must hold one complete CSV record. Fields may be enclosed in double quotes.
+        ///     SECURITY WARNING: This method writes data to temporary files in the system temp directory.
+        ///     These files may contain sensitive data and could be accessible to other processes or users
+        ///     with access to the temp directory. Files are deleted after use, but data may persist on disk
+        ///     until overwritten. Consider encryption or memory-based alternatives for sensitive data.
+        /// </remarks>
+        public Task BulkInsertUsingMySqlBulkLoaderAsync(
+            Func<MySqlConnection> connectionFactory,
+            string tableName,
+            string[] columnNames,
+            bool hasHeader,
             ParallelOptionsRivulet? options = null,
             int batchSize = 5000,
             string fieldSeparator = ",",
@@ -51,7 +95,7 @@ public static class MySqlBulkExtensions
 
             options ??= new();
 
-            return source
+            return (hasHeader ? source.Skip(1) : source)
                 .Chunk(batchSize)
                 .ForEachParallelAsync(async (batch, ct) =>
                     {
@@ -59,7 +103,7 @@ public static class MySqlBulkExtensions
                         var tempFile = Path.GetTempFileName();
                         try
                         {
-                            await File.WriteAllLinesAsync(tempFile, batch, ct).ConfigureAwait(false);
+                            await WriteBatchAsync(tempFile, batch, lineTerminator, ct).ConfigureAwait(false);
 
                             var connection = SqlConnectionHelper.CreateAndValidate(connectionFactory);
 
@@ -111,9 +155,12 @@ public static class MySqlBulkExtensions
         /// <param name="columnNames">Column names to insert</param>
         /// <param name="options">Parallel execution options</param>
         /// <param name="fieldSeparator">Field separator (defaults to comma)</param>
-        /// <param name="lineTerminator">Line terminator (defaults to \n)</param>
+        /// <param name="lineTerminator">Line terminator used in the files (defaults to \n; pass \r\n for Windows files)</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>Task representing the async operation</returns>
+        /// <remarks>
+        ///     Fields may be enclosed in double quotes. Header rows are not skipped: they are loaded as data.
+        /// </remarks>
         public Task BulkInsertFromFilesUsingMySqlBulkLoaderAsync(
             Func<MySqlConnection> connectionFactory,
             string tableName,
@@ -175,6 +222,24 @@ public static class MySqlBulkExtensions
     }
 
     /// <summary>
+    ///     Writes the batch to a file, ending each record with the terminator that MySQL is told to expect.
+    /// </summary>
+    private static async Task WriteBatchAsync(
+        string path,
+        IEnumerable<string> batch,
+        string lineTerminator,
+        CancellationToken cancellationToken
+    )
+    {
+#pragma warning disable CA2007 // ConfigureAwait not applicable to await using declarations
+        await using var writer = new StreamWriter(path);
+#pragma warning restore CA2007
+        writer.NewLine = lineTerminator;
+        foreach (var line in batch)
+            await writer.WriteLineAsync(line.AsMemory(), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     ///     Creates and configures a MySqlBulkLoader instance.
     /// </summary>
     private static MySqlBulkLoader CreateAndConfigureBulkLoader(
@@ -192,6 +257,8 @@ public static class MySqlBulkExtensions
             SourceStream = file, // Not FileName: MySqlConnector leaves that file open when the load fails.
             FieldTerminator = fieldSeparator,
             LineTerminator = lineTerminator,
+            FieldQuotationCharacter = '"',
+            FieldQuotationOptional = true,
             Local = true
         };
 

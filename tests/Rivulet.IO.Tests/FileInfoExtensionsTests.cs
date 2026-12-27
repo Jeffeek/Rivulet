@@ -269,4 +269,19 @@ public sealed class FileInfoExtensionsTests : TempDirectoryFixture
         options.ReadFileShare.ShouldBe(FileShare.ReadWrite);
         options.WriteFileShare.ShouldBe(FileShare.Read);
     }
+
+    [Fact]
+    public async Task WriteMethods_ShouldReturnFileLength()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var textFile = new FileInfo(Path.Join(TestDirectory, "length.txt"));
+        var bytesFile = new FileInfo(Path.Join(TestDirectory, "length.bin"));
+
+        var textLength = await textFile.WriteAllTextAsync("h\u00e9llo \u4e16\u754c", cancellationToken: ct);
+        var bytesLength = await bytesFile.WriteAllBytesAsync([1, 2, 3], cancellationToken: ct);
+
+        textFile.Refresh();
+        textLength.ShouldBe((int)textFile.Length);
+        bytesLength.ShouldBe(3);
+    }
 }

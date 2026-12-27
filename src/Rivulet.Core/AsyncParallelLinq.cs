@@ -25,7 +25,7 @@ public static class AsyncParallelLinq
     /// <returns>
     /// A list of results produced by applying <paramref name="taskSelector"/> to each item. If <see cref="ParallelOptionsRivulet.OrderedOutput"/> is true, results are returned in the original source order; otherwise the order is unspecified.
     /// </returns>
-    /// <exception cref="AggregateException">Thrown when <c>ErrorMode.CollectAndContinue</c> is used and one or more item processors failed; the aggregate contains all collected exceptions.</exception>
+    /// <exception cref="AggregateException">Thrown when <c>ErrorMode.CollectAndContinue</c> is used and one or more item processors failed or were cancelled while running; the aggregate contains all collected exceptions.</exception>
     /// <exception cref="Exception">When <c>ErrorMode.FailFast</c> is used, the first non-<see cref="OperationCanceledException"/> error encountered is propagated after worker cleanup.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the operation is cancelled via the cancellation token.</exception>
     public static async Task<List<TResult>> SelectParallelAsync<TSource, TResult>(
@@ -135,6 +135,11 @@ public static class AsyncParallelLinq
             try
             {
                 await Task.WhenAll(workers.Prepend(writerTask)).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (options.ErrorMode == ErrorMode.CollectAndContinue && errors.IsEmpty)
+            {
+                // Cancelled while no item was running: report it instead of returning partial results.
+                throw;
             }
 #pragma warning disable CA1031 // Do not catch general exception types - errors collected via error mode policy
             catch when (options.ErrorMode != ErrorMode.FailFast)
@@ -428,8 +433,7 @@ public static class AsyncParallelLinq
 
     /// <summary>
     ///     Executes an async action on each element in a stream in parallel with bounded concurrency.
-    ///     No results are returned; this is suitable for side effect operations like logging, updates, or fire-and-forget
-    ///     processing.
+    ///     No results are returned; this is suitable for side effect operations like logging or updates.
     /// </summary>
     /// <typeparam name="TSource">The type of elements in the source collection.</typeparam>
     /// <param name="source">The async source enumerable to process.</param>
@@ -460,8 +464,7 @@ public static class AsyncParallelLinq
 
     /// <summary>
     ///     Executes an async action on each element in an enumerable in parallel with bounded concurrency.
-    ///     No results are returned; this is suitable for side effect operations like logging, updates, or fire-and-forget
-    ///     processing.
+    ///     No results are returned; this is suitable for side effect operations like logging or updates.
     /// </summary>
     /// <typeparam name="TSource">The type of elements in the source collection.</typeparam>
     /// <param name="source">The source enumerable to process.</param>
@@ -742,6 +745,7 @@ public static class AsyncParallelLinq
         var startTime = 0L;
         var success = false;
         var acquiredAdaptive = false;
+        var started = false;
 
         try
         {
@@ -752,6 +756,13 @@ public static class AsyncParallelLinq
                 // Start timing after the slot is granted: queue wait is not latency and would pin concurrency at the minimum.
                 startTime = Stopwatch.GetTimestamp();
             }
+
+            // Acquire token bucket for the first attempt (retries acquire their own tokens in RetryPolicy)
+            if (infrastructure.TokenBucket is not null)
+                await infrastructure.TokenBucket.AcquireAsync(token).ConfigureAwait(false);
+
+            token.ThrowIfCancellationRequested();
+            started = true;
 
             var result = await ProcessItemCoreAsync(
                     item,
@@ -764,6 +775,11 @@ public static class AsyncParallelLinq
 
             await resultHandler(result, token).ConfigureAwait(false);
             success = true;
+        }
+        catch (OperationCanceledException) when (!started && token.IsCancellationRequested)
+        {
+            // The item never ran, so it is neither started nor failed. Rethrowing stops this worker.
+            throw;
         }
 #pragma warning disable CA1031 // Do not catch general exception types - user selector can throw any exception type
         catch (Exception ex)
@@ -918,10 +934,6 @@ public static class AsyncParallelLinq
         CancellationToken token
     )
     {
-        // Acquire token bucket for the first attempt (retries acquire their own tokens in RetryPolicy)
-        if (infrastructure.TokenBucket is not null)
-            await infrastructure.TokenBucket.AcquireAsync(token).ConfigureAwait(false);
-
         // Track start
         infrastructure.ProgressTracker?.IncrementStarted();
         infrastructure.MetricsTracker.IncrementItemsStarted();

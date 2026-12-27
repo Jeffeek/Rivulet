@@ -12,7 +12,7 @@
   	<SymbolPackageFormat>snupkg</SymbolPackageFormat>
   	<PackageId>Rivulet.Sql.MySql</PackageId>
   	<Title>Rivulet.Sql.MySql</Title>
-  	<Description>MySQL-specific optimizations for Rivulet.Sql including LOAD DATA INFILE integration for 10-100x faster bulk inserts</Description>
+  	<Description>MySQL-specific optimizations for Rivulet.Sql including LOAD DATA INFILE integration for fast bulk inserts</Description>
   	<PackageTags>parallel;async;sql;mysql;bulk;load-data;performance;database;mysqlconnector</PackageTags>
   	<PackageIcon>nuget_logo.png</PackageIcon>
   	<PackageReadmeFile>README.md</PackageReadmeFile>

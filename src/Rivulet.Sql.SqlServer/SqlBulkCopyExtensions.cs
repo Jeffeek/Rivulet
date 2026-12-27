@@ -7,7 +7,7 @@ namespace Rivulet.Sql.SqlServer;
 
 /// <summary>
 ///     Extension methods for SQL Server-specific bulk operations using SqlBulkCopy.
-///     Provides 10-100x performance improvement over standard batched inserts.
+///     Avoids the per-statement overhead of standard batched inserts.
 /// </summary>
 public static class SqlBulkCopyExtensions
 {

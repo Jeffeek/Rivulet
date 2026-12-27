@@ -20,8 +20,8 @@ internal abstract class PipelineStageBase<TIn, TOut>(string name, StageOptions o
         CancellationToken cancellationToken
     )
     {
-        var parallelOptions = Options.GetMergedOptions(context.DefaultStageOptions);
         var metrics = context.GetStageMetrics(Name);
+        var parallelOptions = CountFailuresAndRetries(Options.GetMergedOptions(context.DefaultStageOptions), metrics);
 
         metrics.Start();
 
@@ -48,6 +48,24 @@ internal abstract class PipelineStageBase<TIn, TOut>(string name, StageOptions o
             metrics.IncrementItemsIn();
             return item;
         });
+
+    /// <summary>
+    /// Wraps the error and retry callbacks of <paramref name="options"/> to count them, keeping the original callbacks.
+    /// </summary>
+    private static ParallelOptionsRivulet CountFailuresAndRetries(ParallelOptionsRivulet options, StageMetrics metrics) =>
+        new(options)
+        {
+            OnErrorAsync = (index, exception) =>
+            {
+                metrics.IncrementItemsFailed();
+                return options.OnErrorAsync?.Invoke(index, exception) ?? ValueTask.FromResult(true);
+            },
+            OnRetryAsync = (index, attempt, exception) =>
+            {
+                metrics.IncrementRetries();
+                return options.OnRetryAsync?.Invoke(index, attempt, exception) ?? ValueTask.CompletedTask;
+            }
+        };
 
     /// <summary>
     /// Core transformation logic for stages that use <see cref="ExecuteAsync"/> as-is.

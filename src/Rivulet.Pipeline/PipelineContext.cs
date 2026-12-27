@@ -111,6 +111,8 @@ internal sealed class StageMetrics(string stageName, int stageIndex)
     private readonly Stopwatch _stopwatch = new();
     private long _itemsIn;
     private long _itemsOut;
+    private long _itemsFailed;
+    private long _totalRetries;
 
     private string StageName { get; } = stageName;
     public int StageIndex { get; } = stageIndex;
@@ -120,6 +122,8 @@ internal sealed class StageMetrics(string stageName, int stageIndex)
 
     public void IncrementItemsIn() => Interlocked.Increment(ref _itemsIn);
     public void IncrementItemsOut() => Interlocked.Increment(ref _itemsOut);
+    public void IncrementItemsFailed() => Interlocked.Increment(ref _itemsFailed);
+    public void IncrementRetries() => Interlocked.Increment(ref _totalRetries);
 
     public StageResult ToStageResult() => new()
     {
@@ -127,8 +131,8 @@ internal sealed class StageMetrics(string stageName, int stageIndex)
         StageIndex = StageIndex,
         ItemsIn = Interlocked.Read(ref _itemsIn),
         ItemsOut = Interlocked.Read(ref _itemsOut),
-        ItemsFailed = 0,
-        TotalRetries = 0,
+        ItemsFailed = Interlocked.Read(ref _itemsFailed),
+        TotalRetries = Interlocked.Read(ref _totalRetries),
         Elapsed = _stopwatch.Elapsed
     };
 }

@@ -226,32 +226,12 @@ public static class HttpParallelExtensions
         CancellationToken cancellationToken
     )
     {
+        HttpResponseMessage? response = null;
         try
         {
-            var response = await requestFunc().ConfigureAwait(false);
+            response = await requestFunc().ConfigureAwait(false);
 
             if (response.IsSuccessStatusCode) return response;
-
-            // Handle Retry-After header for 429/503
-            if (options.RespectRetryAfterHeader &&
-                response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable &&
-                response.Headers.RetryAfter?.Delta.HasValue == true)
-            {
-                var retryDelay = response.Headers.RetryAfter.Delta.Value;
-                await Task.Delay(retryDelay, cancellationToken).ConfigureAwait(false);
-            }
-
-            // Invoke error callback if provided
-            if (options.OnHttpErrorAsync is not null)
-            {
-                await options.OnHttpErrorAsync(uri,
-                        response.StatusCode,
-                        new HttpRequestException(
-                            $"HTTP request failed with status code {(int)response.StatusCode} ({response.StatusCode})",
-                            null,
-                            response.StatusCode))
-                    .ConfigureAwait(false);
-            }
 
             // Throw to trigger retry logic if status code is retriable
             if (options.RetriableStatusCodes.Contains(response.StatusCode))
@@ -270,6 +250,9 @@ public static class HttpParallelExtensions
         }
         catch (HttpRequestException ex)
         {
+            if (response is not null)
+                HttpHelper.AttachRetryAfter(ex, response, options);
+
             if (options.OnHttpErrorAsync is not null)
                 await options.OnHttpErrorAsync(uri, ex.StatusCode, ex).ConfigureAwait(false);
 

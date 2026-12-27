@@ -19,8 +19,8 @@ namespace Rivulet.Diagnostics.OpenTelemetry;
 ///     .AddPrometheusExporter()
 ///     .Build();
 /// 
-/// // Create the exporter (automatically starts exporting)
-/// using var metricsExporter = new RivuletMetricsExporter(TimeSpan.FromSeconds(5));
+/// // Create the exporter once per process (automatically starts exporting)
+/// using var metricsExporter = new RivuletMetricsExporter();
 /// 
 /// // Use Rivulet normally - metrics are automatically exported
 /// var results = await urls.SelectParallelAsync(processAsync, options);
@@ -28,7 +28,13 @@ namespace Rivulet.Diagnostics.OpenTelemetry;
 /// </example>
 public sealed class RivuletMetricsExporter : IDisposable
 {
-    private static readonly Meter Meter = new(RivuletSharedConstants.RivuletCore,
+    /// <summary>
+    ///     The name of the meter, to pass to <c>MeterProviderBuilder.AddMeter</c>.
+    /// </summary>
+    // ReSharper disable once MemberCanBeInternal
+    public const string MeterName = RivuletSharedConstants.RivuletCore;
+
+    private static readonly Meter Meter = new(MeterName,
         RivuletOpenTelemetryConstants.InstrumentationVersion);
 
     /// <summary>
@@ -87,7 +93,7 @@ public sealed class RivuletMetricsExporter : IDisposable
     }
 
     /// <summary>
-    ///     Disposes the metrics exporter.
+    ///     Does not stop the export: the gauges stay registered until the process exits.
     /// </summary>
     public void Dispose()
     {

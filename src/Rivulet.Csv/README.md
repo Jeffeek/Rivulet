@@ -4,7 +4,7 @@
 **Parallel CSV parsing and writing with CsvHelper integration, bounded concurrency, and batching support for high-throughput data processing.**
 <!-- DESCRIPTION_END -->
 
-Built on top of Rivulet.Core and CsvHelper, this package provides CSV-aware parallel operators that enable safe and efficient parallel processing of multiple CSV files with automatic error handling, progress tracking, and configurable CSV operations.
+Built on top of Rivulet.Core, Rivulet.IO and CsvHelper, this package provides CSV-aware parallel operators that enable safe and efficient parallel processing of multiple CSV files with automatic error handling, progress tracking, and configurable CSV operations.
 
 ## Installation
 
@@ -12,14 +12,13 @@ Built on top of Rivulet.Core and CsvHelper, this package provides CSV-aware para
 dotnet add package Rivulet.Csv
 ```
 
-Requires `Rivulet.Core` (automatically included) and `CsvHelper` (automatically included).
+Requires `Rivulet.Core`, `Rivulet.IO` and `CsvHelper` (all automatically included).
 
 <!-- KEY_FEATURES_START -->
 ## Features
 
 - CsvHelper v34 source-generated mappings with `[CsvRecord]`
 - Multi-type operations (2-5 generic type parameters)
-- Memory-efficient streaming with IAsyncEnumerable
 - Per-file CSV reader and writer options
 - Progress tracking and lifecycle callbacks
 - Error handling modes (FailFast, CollectAndContinue, BestEffort)
@@ -310,6 +309,7 @@ var options = new CsvOperationOptions
     ParallelOptions = new ParallelOptionsRivulet
     {
         MaxRetries = 3,
+        IsTransient = ex => ex is IOException, // Required: nothing is retried without it
         BackoffStrategy = BackoffStrategy.ExponentialJitter,
         ErrorMode = ErrorMode.CollectAndContinue, // Continue on errors
 
@@ -317,6 +317,7 @@ var options = new CsvOperationOptions
         {
             Console.WriteLine($"Error processing file {index}: {ex.Message}");
             await LogErrorAsync(ex);
+            return true; // false stops the remaining files
         }
     },
 
@@ -443,7 +444,6 @@ var allRecords = await sourceFiles.ParseCsvParallelAsync<RawRecord>();
 
 // Transform: Process and enrich data
 var enrichedRecords = allRecords
-    .SelectMany(records => records)
     .Select(record => EnrichRecord(record))
     .ToList();
 
@@ -543,8 +543,8 @@ await writes.WriteCsvParallelAsync();
 
 ### Memory Management
 
-- Large CSV files are read entirely into memory by default
-- For very large files, consider processing in batches or use streaming approaches
+- Every file is read entirely into memory, including in `TransformCsvParallelAsync`
+- For very large files, lower `MaxDegreeOfParallelism` or split the files first
 
 ### Benchmarking
 
