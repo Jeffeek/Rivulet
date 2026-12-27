@@ -67,20 +67,23 @@ public static class MySqlBulkExtensions
                             {
                                 await SqlConnectionHelper.OpenConnectionAsync(connection, ct).ConfigureAwait(false);
 
-                                var bulkLoader = CreateAndConfigureBulkLoader(
-                                    connection,
-                                    tableName,
-                                    tempFile,
-                                    columnNames,
-                                    fieldSeparator,
-                                    lineTerminator);
-
                                 try
                                 {
+#pragma warning disable CA2007 // ConfigureAwait not applicable to await using declarations
+                                    await using var file = File.OpenRead(tempFile);
+#pragma warning restore CA2007
+                                    var bulkLoader = CreateAndConfigureBulkLoader(
+                                        connection,
+                                        tableName,
+                                        file,
+                                        columnNames,
+                                        fieldSeparator,
+                                        lineTerminator);
+
                                     await bulkLoader.LoadAsync(ct).ConfigureAwait(false);
                                 }
 #pragma warning disable CA1031 // Do not catch general exception types - wrapping all MySQL exceptions with operation context
-                                catch (Exception ex)
+                                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
 #pragma warning restore CA1031
                                 {
                                     throw SqlErrorHelper.WrapBulkOperationException(
@@ -141,25 +144,23 @@ public static class MySqlBulkExtensions
                         {
                             await SqlConnectionHelper.OpenConnectionAsync(connection, ct).ConfigureAwait(false);
 
-                            var bulkLoader = CreateAndConfigureBulkLoader(
-                                connection,
-                                tableName,
-                                filePath,
-                                columnNames,
-                                fieldSeparator,
-                                lineTerminator);
-
                             try
                             {
+#pragma warning disable CA2007 // ConfigureAwait not applicable to await using declarations
+                                await using var file = File.OpenRead(filePath);
+#pragma warning restore CA2007
+                                var bulkLoader = CreateAndConfigureBulkLoader(
+                                    connection,
+                                    tableName,
+                                    file,
+                                    columnNames,
+                                    fieldSeparator,
+                                    lineTerminator);
+
                                 await bulkLoader.LoadAsync(ct).ConfigureAwait(false);
                             }
-                            catch (FileNotFoundException)
-                            {
-                                // Re-throw FileNotFoundException with original detail
-                                throw;
-                            }
 #pragma warning disable CA1031 // Do not catch general exception types - wrapping all MySQL exceptions with operation context
-                            catch (Exception ex)
+                            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
 #pragma warning restore CA1031
                             {
                                 throw new InvalidOperationException(
@@ -179,7 +180,7 @@ public static class MySqlBulkExtensions
     private static MySqlBulkLoader CreateAndConfigureBulkLoader(
         MySqlConnection connection,
         string tableName,
-        string fileName,
+        Stream file,
         IEnumerable<string> columnNames,
         string fieldSeparator,
         string lineTerminator
@@ -188,7 +189,7 @@ public static class MySqlBulkExtensions
         var bulkLoader = new MySqlBulkLoader(connection)
         {
             TableName = tableName,
-            FileName = fileName,
+            SourceStream = file, // Not FileName: MySqlConnector leaves that file open when the load fails.
             FieldTerminator = fieldSeparator,
             LineTerminator = lineTerminator,
             Local = true

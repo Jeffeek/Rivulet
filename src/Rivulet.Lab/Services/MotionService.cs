@@ -79,11 +79,8 @@ public static class MotionService
 
         Dispatcher.UIThread.Post(() =>
             {
-                foreach (var animation in running)
+                foreach (var animation in running.Where(static a => a.Owner is null || TopLevel.GetTopLevel(a.Owner) is not null))
                 {
-                    if (animation.Owner is Visual visual && TopLevel.GetTopLevel(visual) is null)
-                        continue;
-
                     try
                     {
                         animation.Restore?.Invoke();
@@ -414,15 +411,13 @@ public static class MotionService
             return;
 
         var key = (target, property);
-        var cancellation = new CancellationTokenSource();
+        CancellationTokenSource cancellation;
         lock (Gate)
         {
             if (Active.ContainsKey(key))
-            {
-                cancellation.Dispose();
                 return;
-            }
 
+            cancellation = new CancellationTokenSource();
             Active[key] = new ActiveAnimation(cancellation, owner, restore);
         }
 
@@ -462,7 +457,7 @@ public static class MotionService
                                     return;
                             }
 
-                            if (owner is Visual visual && TopLevel.GetTopLevel(visual) is null)
+                            if (owner is not null && TopLevel.GetTopLevel(owner) is null)
                                 return;
 
                             try

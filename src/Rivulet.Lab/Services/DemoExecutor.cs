@@ -414,7 +414,7 @@ internal static class DemoExecutor
             var files = new List<string>();
             for (var i = 0; i < DemoSpec.CsvFileCount; i++)
             {
-                var path = Path.Combine(temp, DemoSpec.CsvInputFileName(i + 1));
+                var path = Path.Join(temp, DemoSpec.CsvInputFileName(i + 1));
                 var sb = new StringBuilder();
                 if (o.Header) sb.Append("Id,Name,Amount\n");
                 for (var r = 1; r <= DemoSpec.CsvRowsPerFile; r++)
@@ -513,7 +513,7 @@ internal static class DemoExecutor
                     AddCsvPreview(monitor, records, static (_, r) => (r.Id, r.Name, r.Amount, "—"), culture, amountFormat);
                     var chunk = Math.Max(1, records.Count / Math.Max(1, files.Count));
                     var writes = files.Select((_, i) => new RivuletCsvWriteFile<LabCsvOrder>(
-                            Path.Combine(temp, DemoSpec.CsvOutputFileName("copy", i + 1)),
+                            Path.Join(temp, DemoSpec.CsvOutputFileName("copy", i + 1)),
                             records.Skip(i * chunk).Take(chunk).ToList(),
                             null))
                         .ToList();
@@ -524,7 +524,7 @@ internal static class DemoExecutor
                 {
                     var pairs = files.Select((f, i) => (
                             Input: new RivuletCsvReadFile<LabCsvOrder>(f, null),
-                            Output: new RivuletCsvWriteFile<LabCsvEnriched>(Path.Combine(temp, DemoSpec.CsvOutputFileName("enriched", i + 1)), [], null)))
+                            Output: new RivuletCsvWriteFile<LabCsvEnriched>(Path.Join(temp, DemoSpec.CsvOutputFileName("enriched", i + 1)), [], null)))
                         .ToList();
                     var previewIndex = 0;
                     await pairs.TransformCsvParallelAsync(
@@ -692,13 +692,13 @@ internal static class DemoExecutor
             try
             {
                 var folder = SanitizeFolder(o.DestinationFolder);
-                var targetDir = Path.Combine(root, folder);
+                var targetDir = Path.Join(root, folder);
                 Directory.CreateDirectory(targetDir);
                 var downloads = new List<(Uri uri, string destinationPath)>();
                 for (var i = 1; i <= DemoSpec.HttpFileCount; i++)
                 {
                     var uri = new Uri($"{baseUrl}{DemoSpec.HttpDownloadPath(i)}");
-                    var dest = Path.Combine(targetDir, DemoSpec.HttpDownloadFileName(i));
+                    var dest = Path.Join(targetDir, DemoSpec.HttpDownloadFileName(i));
                     if (o.EnableResume && i <= 2 && downloadPayloads.TryGetValue(DemoSpec.HttpDownloadPath(i), out var payload))
                     {
                         // Seed a partial file so the Range/resume path is genuinely exercised.
@@ -903,11 +903,9 @@ internal static class DemoExecutor
 
     private static int GetFreePort()
     {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     // ── IO ───────────────────────────────────────────────────────────────────
@@ -916,8 +914,8 @@ internal static class DemoExecutor
     {
         monitor ??= new DemoRunMonitor();
         var root = TempRoot("io");
-        var source = Path.Combine(root, "data");
-        var destination = Path.Combine(root, "processed");
+        var source = Path.Join(root, "data");
+        var destination = Path.Join(root, "processed");
         Directory.CreateDirectory(source);
         try
         {
@@ -927,7 +925,7 @@ internal static class DemoExecutor
             var files = new List<string>();
             for (var i = 1; i <= DemoSpec.IoFileCount; i++)
             {
-                var path = Path.Combine(source, DemoSpec.IoFileName(i, ext));
+                var path = Path.Join(source, DemoSpec.IoFileName(i, ext));
                 await File.WriteAllTextAsync(path, $"{{\"id\":{i},\"name\":\"event-{i:000}\"}}", ct).ConfigureAwait(false);
                 files.Add(path);
             }
@@ -996,7 +994,7 @@ internal static class DemoExecutor
                     _ = await files.ReadAllTextParallelAsync(options, ct).ConfigureAwait(false);
                 break;
                 case "Write":
-                    var writes = files.Select((f, _) => (Path.Combine(destination, Path.GetFileName(f)), File.ReadAllText(f) + "\n")).ToList();
+                    var writes = files.Select((f, _) => (Path.Join(destination, Path.GetFileName(f)), File.ReadAllText(f) + "\n")).ToList();
                     _ = await writes.WriteAllTextParallelAsync(options, ct).ConfigureAwait(false);
                 break;
                 case "Copy":
@@ -1023,7 +1021,7 @@ internal static class DemoExecutor
                                 if (path.EndsWith(DemoSpec.IoFileName(DemoSpec.IoSharingFaultFile, ext), StringComparison.OrdinalIgnoreCase) && failedOnce.TryAdd(path, 0))
                                     throw new IOException("Simulated sharing violation (transient)");
 
-                                var destPath = Path.Combine(destination, Path.GetFileName(path));
+                                var destPath = Path.Join(destination, Path.GetFileName(path));
                                 if (!o.OverwriteExisting && File.Exists(destPath))
                                     throw new IOException($"File already exists: {destPath}");
 
@@ -1535,7 +1533,7 @@ internal static class DemoExecutor
     public static async Task RunDiagnosticsAsync(CancellationToken ct, DiagnosticsRunOptions o, DemoRunMonitor? monitor = null)
     {
         monitor ??= new DemoRunMonitor();
-        var baseDir = Path.Combine(AppContext.BaseDirectory, "lab-temp", "diagnostics");
+        var baseDir = Path.Join(AppContext.BaseDirectory, "lab-temp", "diagnostics");
         Directory.CreateDirectory(baseDir);
         var filePath = ResolvePath(baseDir, o.FilePath, DemoSpec.DefaultMetricsLogPath);
         var jsonPath = ResolvePath(baseDir, o.JsonPath, DemoSpec.DefaultMetricsJsonPath);
@@ -1992,7 +1990,7 @@ internal static class DemoExecutor
 
     private static string TempRoot(string prefix)
     {
-        var root = Path.Combine(AppContext.BaseDirectory, "lab-temp", $"{prefix}-{Guid.NewGuid():N}");
+        var root = Path.Join(AppContext.BaseDirectory, "lab-temp", $"{prefix}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(root);
         return root;
     }
@@ -2024,7 +2022,7 @@ internal static class DemoExecutor
     private static string ResolvePath(string baseDir, string? value, string fallback)
     {
         var raw = string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
-        return Path.IsPathRooted(raw) ? raw : Path.Combine(baseDir, raw);
+        return Path.IsPathRooted(raw) ? raw : Path.Join(baseDir, raw);
     }
 
     private static void EnsureParent(string path)

@@ -23,7 +23,7 @@ public sealed class DemoExecutorHttpTests
 
     private static IEnumerable<string> HttpTempDirs()
     {
-        var root = Path.Combine(AppContext.BaseDirectory, "lab-temp");
+        var root = Path.Join(AppContext.BaseDirectory, "lab-temp");
         return Directory.Exists(root) ? Directory.GetDirectories(root, "http-*") : [];
     }
 
@@ -106,7 +106,7 @@ public sealed class DemoExecutorHttpTests
 
         monitor.Downloads.Count.ShouldBe(6);
         // Unsanitized, "../.." from lab-temp/http-x lands in the base directory and survives cleanup.
-        Directory.Exists(Path.Combine(AppContext.BaseDirectory, name)).ShouldBeFalse();
+        Directory.Exists(Path.Join(AppContext.BaseDirectory, name)).ShouldBeFalse();
     }
 
     [

@@ -289,21 +289,10 @@ public sealed partial class PollyViewModel : DemoViewModelBase
         FinishRun();
     }
 
-    private static int CountHedgedWins(IEnumerable<DemoPollyAttemptSnapshot> attempts)
-    {
-        var wins = 0;
-        foreach (var firstResult in from @group in attempts.GroupBy(static a => a.Item)
-                                    select @group.OrderBy(static a => a.Attempt).ToArray()
-                                    into ordered
-                                    where ordered.Length >= 2
-                                    select ordered.FirstOrDefault(static a => a.Outcome == "Result"))
-        {
-            if (firstResult is { Attempt: > 1 })
-                wins++;
-        }
-
-        return wins;
-    }
+    private static int CountHedgedWins(IEnumerable<DemoPollyAttemptSnapshot> attempts) =>
+        attempts.GroupBy(static a => a.Item)
+            .Select(static g => g.OrderBy(static a => a.Attempt).ToArray())
+            .Count(static ordered => ordered.Length >= 2 && ordered.FirstOrDefault(static a => a.Outcome == "Result") is { Attempt: > 1 });
 
     private void RebuildRaceRows(IReadOnlyCollection<DemoPollyAttemptSnapshot> attempts, DemoRunMonitor monitor)
     {

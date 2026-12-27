@@ -335,5 +335,59 @@ public sealed class SqlBulkCopyExtensionsIntegrationTests(SqlServerFixture fixtu
                 cancellationToken: TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task BulkInsertUsingSqlBulkCopyAsync_CancelledAfterOpen_ShouldThrowOperationCanceledException()
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new[] { new TestRecord(1, "A", "a@test.com") }.BulkInsertUsingSqlBulkCopyAsync(
+            CreateConnectionThatCancelsOnOpen,
+            "TestTable",
+            MapToDataTable,
+            cancellationToken: cts.Token));
+        return;
+
+        SqlConnection CreateConnectionThatCancelsOnOpen()
+        {
+            var connection = CreateConnection();
+            connection.StateChange += (_, e) =>
+            {
+                // ReSharper disable once AccessToDisposedClosure
+                if (e.CurrentState == ConnectionState.Open) cts.Cancel();
+            };
+            return connection;
+        }
+    }
+
+    [Fact]
+    public async Task BulkInsertUsingSqlBulkCopyAsync_DataReader_CancelledMidInsert_ShouldThrowOperationCanceledException()
+    {
+        // The source query is effectively endless, so the cancellation always arrives while rows are streaming.
+        await using var sourceConnection = CreateConnection();
+        await sourceConnection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = sourceConnection.CreateCommand();
+        command.CommandText = """
+                              SELECT 1 AS Id, N'A' AS Name, N'a@test.com' AS Email
+                              FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.all_columns c
+                              """;
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(1));
+
+        try
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new IDataReader[] { reader }.BulkInsertUsingSqlBulkCopyAsync(
+                CreateConnection,
+                "TestTable",
+                cancellationToken: cts.Token));
+        }
+        finally
+        {
+            // Otherwise disposing the reader would read the rest of the endless result.
+            command.Cancel();
+        }
+    }
+
     private sealed record TestRecord(int Id, string Name, string Email);
 }

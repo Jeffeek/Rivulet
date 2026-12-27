@@ -137,7 +137,7 @@ public sealed partial class HttpViewModel : DemoViewModelBase
                         : "HttpStatusCode.ServiceUnavailable"));
             var mode = IsDownloads
                 ? CodeText.Lines(
-                    "var downloads = uris.Select((u, i) => (u, Path.Combine(root, $\"file-{i + 1}.bin\")));",
+                    "var downloads = uris.Select((u, i) => (u, Path.Join(root, $\"file-{i + 1}.bin\")));",
                     "await downloads.DownloadParallelAsync(client, new StreamingDownloadOptions",
                     "{",
                     "    HttpOptions = options,",

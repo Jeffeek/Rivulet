@@ -284,7 +284,7 @@ public sealed class DiagnosticsBuilderTests : IDisposable
     [Fact]
     public void DiagnosticsBuilder_WithDoubleDispose_ShouldNotThrow()
     {
-        var diagnostics = new DiagnosticsBuilder()
+        using var diagnostics = new DiagnosticsBuilder()
             .AddConsoleListener()
             .Build();
 
@@ -296,6 +296,7 @@ public sealed class DiagnosticsBuilderTests : IDisposable
 #pragma warning restore xUnit1031
 
         // First dispose
+        // ReSharper disable once DisposeOnUsingVariable
         diagnostics.Dispose();
 
         // Second dispose should not throw

@@ -174,7 +174,7 @@ public sealed class IoViewModelTests
         vm.HasNoErrors.ShouldBeFalse();
         vm.ErrorsDetail.ShouldBe("IO");
         var error = vm.ErrorRows.ShouldHaveSingleItem();
-        error.File.ShouldBe(Path.Combine("data/", "event-009.json"));
+        error.File.ShouldBe(Path.Join("data/", "event-009.json"));
         error.Exception.ShouldBe("IOException");
         error.Detail.ShouldContain("sharing violation");
         vm.GlobRows[8].StateText.ShouldBe("Failed");

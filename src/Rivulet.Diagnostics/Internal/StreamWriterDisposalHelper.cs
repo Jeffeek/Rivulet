@@ -56,14 +56,7 @@ internal static class StreamWriterDisposalHelper
 
         if (writer is null) return;
 
-        try
-        {
+        using (writer)
             writer.Flush();
-            writer.Close();
-        }
-        finally
-        {
-            writer.Dispose();
-        }
     }
 }
