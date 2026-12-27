@@ -16,6 +16,8 @@ public sealed class SqlServerFixture : IAsyncLifetime
 {
     private readonly MsSqlContainer _container =
         new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest")
+            // Target frameworks run in parallel processes; the label gives each its own container so they do not share TestTable.
+            .WithLabel("rivulet-tests-runtime", $"net{Environment.Version.Major}")
             .WithReuse(true)
             .Build();
 
