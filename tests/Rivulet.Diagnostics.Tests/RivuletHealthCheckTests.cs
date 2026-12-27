@@ -1,5 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Rivulet.Core;
 
 namespace Rivulet.Diagnostics.Tests;
@@ -306,5 +309,29 @@ public sealed class RivuletHealthCheckTests
         // When metrics have accumulated from other tests, status depends on error rate
         // Either way, it should not throw and should be a valid status
         result.Status.ShouldBeOneOf(HealthStatus.Healthy, HealthStatus.Degraded, HealthStatus.Unhealthy);
+    }
+
+    [Fact]
+    public async Task HealthCheck_WithOptionsRegisteredAsSingleton_ShouldUseThem()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddSingleton<PrometheusExporter>();
+        services.AddSingleton(new RivuletHealthCheckOptions { FailureCountThreshold = 0 }); // Reached with no failures at all
+        services.AddHealthChecks().AddCheck<RivuletHealthCheck>("rivulet");
+        await using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<PrometheusExporter>();
+        var healthChecks = provider.GetRequiredService<HealthCheckService>();
+
+        // Healthy until the exporter has received its first counters.
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        HealthReport report;
+        do
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+            report = await healthChecks.CheckHealthAsync(TestContext.Current.CancellationToken);
+        } while (report.Status == HealthStatus.Healthy && DateTime.UtcNow < deadline);
+
+        report.Status.ShouldBe(HealthStatus.Unhealthy);
     }
 }

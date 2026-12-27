@@ -109,17 +109,49 @@ internal static class FileOperationHelper
             FileOptions.Asynchronous | FileOptions.SequentialScan);
 
     /// <summary>
-    ///     Creates dual FileStreams for copy operations (source read + destination write).
+    ///     Runs <paramref name="write" /> on a stream for the target file, or, when
+    ///     <see cref="FileOperationOptions.AtomicWrites" /> is set, on a temporary file that then replaces the target.
     /// </summary>
-    /// <param name="sourcePath">The path to the source file to read.</param>
-    /// <param name="destinationPath">The path to the destination file to write.</param>
-    /// <param name="options">Configuration options for both streams.</param>
-    /// <returns>A tuple containing the source read stream and destination write stream.</returns>
-    private static (FileStream sourceStream, FileStream destStream) CreateCopyStreams(
-        string sourcePath,
-        string destinationPath,
-        FileOperationOptions options
-    ) => (CreateReadStream(sourcePath, options), CreateWriteStream(destinationPath, options));
+    /// <returns>The number of bytes returned by <paramref name="write" />.</returns>
+    private static async ValueTask<long> WriteToFileAsync(
+        string filePath,
+        FileOperationOptions options,
+        Func<FileStream, ValueTask<long>> write
+    )
+    {
+        // Same directory as the target, because a move is only atomic within one volume.
+        var writePath = options.AtomicWrites ? $"{filePath}.{Guid.NewGuid():N}.tmp" : filePath;
+        try
+        {
+            long bytesWritten;
+#pragma warning disable CA2007
+            await using (var stream = CreateWriteStream(writePath, options))
+#pragma warning restore CA2007
+                bytesWritten = await write(stream).ConfigureAwait(false);
+
+            if (options.AtomicWrites)
+                File.Move(writePath, filePath, options.OverwriteExisting);
+
+            return bytesWritten;
+        }
+        catch when (options.AtomicWrites)
+        {
+            TryDelete(writePath);
+            throw;
+        }
+    }
+
+    private static void TryDelete(string filePath)
+    {
+        try
+        {
+            File.Delete(filePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Keep the exception that made the write fail.
+        }
+    }
 
     /// <summary>
     ///     Reads a file as text with lifecycle callbacks.
@@ -128,8 +160,10 @@ internal static class FileOperationHelper
         string filePath,
         FileOperationOptions options,
         CancellationToken cancellationToken
-    ) =>
-        ExecuteFileOperationAsync(
+    )
+    {
+        long bytesRead = 0;
+        return ExecuteFileOperationAsync(
             filePath,
             async () =>
             {
@@ -138,10 +172,13 @@ internal static class FileOperationHelper
 #pragma warning restore CA2007
 
                 using var reader = new StreamReader(stream, options.Encoding);
-                return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+                var content = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+                bytesRead = stream.Position;
+                return content;
             },
             options,
-            static content => new FileOperationResult { BytesProcessed = content.Length });
+            _ => new FileOperationResult { BytesProcessed = bytesRead });
+    }
 
     /// <summary>
     ///     Reads a file as bytes with lifecycle callbacks.
@@ -169,30 +206,35 @@ internal static class FileOperationHelper
     /// <summary>
     ///     Writes text to a file with lifecycle callbacks.
     /// </summary>
-    internal static async ValueTask WriteFileTextAsync(
+    /// <returns>The size of the written file in bytes.</returns>
+    internal static ValueTask<long> WriteFileTextAsync(
         string filePath,
         string content,
         FileOperationOptions options,
         CancellationToken cancellationToken
     ) =>
-        await ExecuteFileOperationAsync(
+        ExecuteFileOperationAsync(
             filePath,
-            async () =>
+            () =>
             {
                 EnsureDirectoryExists(filePath, options);
                 ValidateOverwrite(filePath, options);
 
+                return WriteToFileAsync(filePath,
+                    options,
+                    async stream =>
+                    {
 #pragma warning disable CA2007
-                await using var stream = CreateWriteStream(filePath, options);
-                await using var writer = new StreamWriter(stream, options.Encoding);
+                        await using var writer = new StreamWriter(stream, options.Encoding);
 #pragma warning restore CA2007
-                await writer.WriteAsync(content.AsMemory(), cancellationToken).ConfigureAwait(false);
-                await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+                        await writer.WriteAsync(content.AsMemory(), cancellationToken).ConfigureAwait(false);
+                        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
 
-                return content.Length;
+                        return stream.Position;
+                    });
             },
             options,
-            static length => new FileOperationResult { BytesProcessed = length }).ConfigureAwait(false);
+            static length => new FileOperationResult { BytesProcessed = length });
 
     /// <summary>
     ///     Writes bytes to a file with lifecycle callbacks.
@@ -205,19 +247,20 @@ internal static class FileOperationHelper
     ) =>
         await ExecuteFileOperationAsync(
             filePath,
-            async () =>
+            () =>
             {
                 EnsureDirectoryExists(filePath, options);
                 ValidateOverwrite(filePath, options);
 
-#pragma warning disable CA2007
-                await using var stream = CreateWriteStream(filePath, options);
-#pragma warning restore CA2007
+                return WriteToFileAsync(filePath,
+                    options,
+                    async stream =>
+                    {
+                        await stream.WriteAsync(content, cancellationToken).ConfigureAwait(false);
+                        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
 
-                await stream.WriteAsync(content, cancellationToken).ConfigureAwait(false);
-                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-
-                return content.Length;
+                        return content.Length;
+                    });
             },
             options,
             static length => new FileOperationResult { BytesProcessed = length }).ConfigureAwait(false);
@@ -239,17 +282,20 @@ internal static class FileOperationHelper
                 ValidateOverwrite(destinationPath, options);
 
 #pragma warning disable CA2007
-                var (sourceStream, destStream) = CreateCopyStreams(sourcePath, destinationPath, options);
-                await using (sourceStream)
-                await using (destStream)
-                {
+                await using var sourceStream = CreateReadStream(sourcePath, options);
 #pragma warning restore CA2007
-                    await sourceStream.CopyToAsync(destStream, options.BufferSize, cancellationToken)
-                        .ConfigureAwait(false);
-                    await destStream.FlushAsync(cancellationToken).ConfigureAwait(false);
 
-                    return sourceStream.Length;
-                }
+                return await WriteToFileAsync(destinationPath,
+                    options,
+                    async destStream =>
+                    {
+                        // ReSharper disable AccessToDisposedClosure
+                        await sourceStream.CopyToAsync(destStream, options.BufferSize, cancellationToken).ConfigureAwait(false);
+                        await destStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+                        return sourceStream.Length;
+                        // ReSharper restore AccessToDisposedClosure
+                    }).ConfigureAwait(false);
             },
             options,
             static length => new FileOperationResult { BytesProcessed = length }).ConfigureAwait(false);

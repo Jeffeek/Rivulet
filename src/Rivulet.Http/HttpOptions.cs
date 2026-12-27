@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using Rivulet.Core;
+using Rivulet.Http.Internal;
 
 namespace Rivulet.Http;
 
@@ -42,41 +43,18 @@ public sealed class HttpOptions
 
     /// <summary>
     ///     Gets a value indicating whether to automatically respect Retry-After headers from HTTP 429 and 503 responses.
-    ///     When true, the retry delay will use the server-specified Retry-After value instead of the configured backoff
-    ///     strategy.
+    ///     When true, the retry delay will use the server-specified Retry-After value (seconds or HTTP date) instead of
+    ///     the configured backoff strategy.
     ///     Defaults to true.
     /// </summary>
     public bool RespectRetryAfterHeader { get; init; } = true;
 
     /// <summary>
-    ///     Gets the maximum buffer size for HTTP content reads.
-    ///     Defaults to 81920 bytes (80 KB).
-    /// </summary>
-    public int BufferSize { get; init; } = 81920;
-
-    /// <summary>
-    ///     Gets a value indicating whether to follow HTTP redirects automatically.
-    ///     Defaults to true.
-    /// </summary>
-    public bool FollowRedirects { get; init; } = true;
-
-    /// <summary>
-    ///     Gets the maximum number of HTTP redirects to follow.
-    ///     Defaults to 50 (same as HttpClientHandler default).
-    /// </summary>
-    public int MaxRedirects { get; init; } = 50;
-
-    /// <summary>
-    ///     Gets a callback invoked when an HTTP-specific error occurs.
+    ///     Gets a callback invoked once for every failed attempt, including attempts that will be retried.
+    ///     Downloads do not invoke it.
     ///     Receives the request URI, the HTTP status code (if available), and the exception.
     /// </summary>
     public Func<Uri, HttpStatusCode?, Exception, ValueTask>? OnHttpErrorAsync { get; init; }
-
-    /// <summary>
-    ///     Gets a callback invoked when an HTTP redirect is encountered.
-    ///     Receives the original URI and the redirect target URI.
-    /// </summary>
-    public Func<Uri, Uri, ValueTask>? OnRedirectAsync { get; init; }
 
     /// <summary>
     ///     Creates a merged <see cref="ParallelOptionsRivulet" /> that combines the specified parallel options
@@ -99,6 +77,7 @@ public sealed class HttpOptions
             OnThrottleAsync = baseOptions.OnThrottleAsync,
             OnDrainAsync = baseOptions.OnDrainAsync,
             IsTransient = HttpIsTransient,
+            RetryDelayProvider = HttpHelper.GetRetryAfter,
             MaxRetries = baseOptions.IsMaxRetriesSpecified ? baseOptions.MaxRetries : DefaultRetryCount,
             BaseDelay = baseOptions.BaseDelay,
             BackoffStrategy = baseOptions.BackoffStrategy,

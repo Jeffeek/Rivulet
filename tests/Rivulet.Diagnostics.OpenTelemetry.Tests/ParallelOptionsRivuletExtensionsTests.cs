@@ -148,6 +148,49 @@ public sealed class ParallelOptionsRivuletExtensionsTests
     }
 
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Tracing_WhenTransientRetriesAreExhausted_ShouldStopEverySpan(bool withRetries)
+    {
+        // Unique per run: the listener also sees spans from tests running in parallel.
+        var operation = $"Exhausted{withRetries}{Guid.NewGuid():N}";
+        var started = 0;
+        var stopped = new ConcurrentBag<Activity>();
+        using var listener = new ActivityListener();
+        listener.ShouldListenTo = static source => source.Name == RivuletSharedConstants.RivuletCore;
+        listener.Sample = static (ref _) => ActivitySamplingResult.AllData;
+        listener.ActivityStarted = activity =>
+        {
+            if (activity.OperationName.Contains(operation)) Interlocked.Increment(ref started);
+        };
+        listener.ActivityStopped = activity =>
+        {
+            if (activity.OperationName.Contains(operation)) stopped.Add(activity);
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var source = new ParallelOptionsRivulet
+        {
+            MaxRetries = 2,
+            BaseDelay = TimeSpan.FromMilliseconds(1),
+            IsTransient = static _ => true,
+            ErrorMode = ErrorMode.BestEffort
+        };
+        var options = withRetries
+            ? source.WithOpenTelemetryTracingAndRetries(operation)
+            : source.WithOpenTelemetryTracing(operation);
+
+        await Enumerable.Range(1, 5).SelectParallelAsync(
+            static (x, _) => x == 3 ? throw new InvalidOperationException("transient") : ValueTask.FromResult(x),
+            options,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        started.ShouldBe(5);
+        stopped.Count.ShouldBe(5);
+        var failed = stopped.Where(static a => a.Status == ActivityStatusCode.Error).ShouldHaveSingleItem();
+        failed.GetTagItem("rivulet.error.transient").ShouldBe(true);
+        failed.Events.Count(static e => e.Name == "retry").ShouldBe(withRetries ? 2 : 0);
+    }
+
     [Fact]
     public async Task WithOpenTelemetryTracingAndRetries_ShouldRecordRetryAttempts()
     {

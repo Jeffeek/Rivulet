@@ -262,6 +262,7 @@ public static class FileParallelExtensions
         CancellationToken cancellationToken
     )
     {
+        long bytesRead = 0;
 #pragma warning disable CA2007 // ConfigureAwait not applicable with 'await using' statements
 #pragma warning disable CA2024 // Use ReadLineAsync instead of EndOfStream in async methods
         return FileOperationHelper.ExecuteFileOperationAsync(
@@ -282,10 +283,11 @@ public static class FileParallelExtensions
                     lines.Add(line);
                 }
 
+                bytesRead = stream.Position;
                 return lines.ToArray();
             },
             options,
-            static lines => new FileOperationResult { BytesProcessed = lines.Length });
+            _ => new FileOperationResult { BytesProcessed = bytesRead });
 #pragma warning restore CA2024
 #pragma warning restore CA2007
     }

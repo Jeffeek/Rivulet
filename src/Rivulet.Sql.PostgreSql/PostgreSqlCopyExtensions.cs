@@ -6,7 +6,7 @@ namespace Rivulet.Sql.PostgreSql;
 
 /// <summary>
 ///     Extension methods for PostgreSQL-specific bulk operations using COPY command.
-///     Provides 10-100x performance improvement over standard batched inserts.
+///     Avoids the per-statement overhead of standard batched inserts.
 /// </summary>
 public static class PostgreSqlCopyExtensions
 {
@@ -16,7 +16,7 @@ public static class PostgreSqlCopyExtensions
     /// <typeparam name="T">The type of items to insert</typeparam>
     /// <param name="source">Source collection of items</param>
     /// <param name="connectionFactory">Factory to create PostgreSQL connections</param>
-    /// <param name="tableName">Target table name</param>
+    /// <param name="tableName">Target table name, optionally schema-qualified (e.g. <c>public.users</c>)</param>
     /// <param name="columns">Column names to insert</param>
     /// <param name="mapToRow">Function to map item to row data</param>
     /// <param name="options">Parallel execution options</param>
@@ -99,18 +99,23 @@ public static class PostgreSqlCopyExtensions
                 cancellationToken);
     }
 
-    /// <param name="source">Source collection of CSV lines</param>
+    /// <param name="source">Source collection of CSV or text records, one complete record per element</param>
     extension(IEnumerable<string> source)
     {
         /// <summary>
         ///     Performs parallel bulk insert operations using PostgreSQL COPY command with CSV format.
         /// </summary>
+        /// <remarks>
+        ///     Batches are split between elements, so each element must hold one complete CSV record. A quoted field may
+        ///     contain newlines only if the whole record is a single element: reading such a file line by line
+        ///     (e.g. <c>File.ReadLines</c>) can split the record across batches.
+        /// </remarks>
         /// <param name="connectionFactory">Factory to create PostgreSQL connections</param>
-        /// <param name="tableName">Target table name</param>
+        /// <param name="tableName">Target table name, optionally schema-qualified (e.g. <c>public.users</c>)</param>
         /// <param name="columns">Column names to insert</param>
         /// <param name="options">Parallel execution options</param>
         /// <param name="batchSize">Number of rows per COPY batch (defaults to 5000)</param>
-        /// <param name="hasHeader">Whether the CSV has a header row (defaults to false)</param>
+        /// <param name="hasHeader">Whether the first element is a header row, which is skipped (defaults to false)</param>
         /// <param name="delimiter">CSV delimiter (defaults to comma)</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>Task representing the async operation</returns>
@@ -135,12 +140,12 @@ public static class PostgreSqlCopyExtensions
 
             // Escape delimiter (handle single quotes)
             var escapedDelimiter = delimiter.ToString().Replace("'", "''");
-            var headerOption = hasHeader ? ", HEADER" : "";
             var copyCommand =
-                $"COPY {escapedTableName} ({columnList}) FROM STDIN (FORMAT CSV, DELIMITER '{escapedDelimiter}'{headerOption})";
+                $"COPY {escapedTableName} ({columnList}) FROM STDIN (FORMAT CSV, DELIMITER '{escapedDelimiter}')";
 
             return ExecuteTextCopyAsync(
-                source,
+                // Not COPY's HEADER option: every batch is its own COPY, so it would drop the first row of each batch.
+                hasHeader ? source.Skip(1) : source,
                 connectionFactory,
                 tableName,
                 batchSize,
@@ -154,7 +159,7 @@ public static class PostgreSqlCopyExtensions
         ///     Performs parallel bulk insert operations using PostgreSQL COPY command with raw text format.
         /// </summary>
         /// <param name="connectionFactory">Factory to create PostgreSQL connections</param>
-        /// <param name="tableName">Target table name</param>
+        /// <param name="tableName">Target table name, optionally schema-qualified (e.g. <c>public.users</c>)</param>
         /// <param name="columns">Column names to insert</param>
         /// <param name="options">Parallel execution options</param>
         /// <param name="batchSize">Number of rows per COPY batch (defaults to 5000)</param>
@@ -254,7 +259,8 @@ public static class PostgreSqlCopyExtensions
         IEnumerable<string> columns
     )
     {
-        var escapedTableName = EscapeIdentifier(tableName);
+        // Escape each part on its own, so "schema.table" stays schema-qualified.
+        var escapedTableName = string.Join('.', tableName.Split('.').Select(EscapeIdentifier));
         var columnList = BuildColumnList(columns);
         return (escapedTableName, columnList);
     }

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
+using System.Net.Sockets;
 using Rivulet.Core;
 using Rivulet.Http.Internal;
 
@@ -14,6 +15,11 @@ public static class HttpStreamingExtensions
     /// <summary>
     ///     Downloads files from multiple URIs in parallel with resume support and progress tracking.
     /// </summary>
+    /// <remarks>
+    ///     A connection dropped during the download is retried like a transient HTTP error, unless both
+    ///     <see cref="StreamingDownloadOptions.EnableResume" /> and <see cref="StreamingDownloadOptions.OverwriteExisting" />
+    ///     are false. With resume enabled, the retry continues from the bytes already on disk if the server supports it.
+    /// </remarks>
     /// <param name="downloads">The collection of download requests containing source URI and destination file path.</param>
     /// <param name="httpClient">The HttpClient instance to use for downloads.</param>
     /// <param name="options">Configuration options for streaming downloads. If null, defaults are used.</param>
@@ -37,7 +43,14 @@ public static class HttpStreamingExtensions
 
         options ??= new();
         var httpOptions = options.HttpOptions ?? new HttpOptions();
-        var parallelOptions = httpOptions.GetMergedParallelOptions();
+        var mergedOptions = httpOptions.GetMergedParallelOptions();
+
+        // Without either option, a retry would only fail on the partial file left by the first attempt.
+        var canRetryDroppedConnection = options.EnableResume || options.OverwriteExisting;
+        var parallelOptions = new ParallelOptionsRivulet(mergedOptions)
+        {
+            IsTransient = ex => (canRetryDroppedConnection && IsDroppedConnection(ex)) || mergedOptions.IsTransient!(ex)
+        };
 
         return await downloads.SelectParallelAsync(
                 async (download, ct) =>
@@ -195,7 +208,15 @@ public static class HttpStreamingExtensions
             return existingFileSize;
         }
 
-        response.EnsureSuccessStatusCode();
+        try
+        {
+            response.EnsureSuccessStatusCode();
+        }
+        catch (HttpRequestException ex)
+        {
+            HttpHelper.AttachRetryAfter(ex, response, options.HttpOptions ?? new());
+            throw;
+        }
 
         // If we requested a Range but the server returned 200 OK (not 206 Partial Content),
         // it ignored the Range header and is sending the full content.
@@ -264,6 +285,12 @@ public static class HttpStreamingExtensions
 
         return bytesDownloaded;
     }
+
+    /// <summary>
+    ///     Checks if the connection was lost while reading the body, as opposed to a local file error.
+    /// </summary>
+    private static bool IsDroppedConnection(Exception exception) =>
+        exception is HttpIOException or IOException { InnerException: SocketException };
 
     /// <summary>
     ///     Checks if the server supports HTTP Range requests (resume capability).

@@ -1,7 +1,7 @@
 # Rivulet.Sql.PostgreSql
 
 <!-- DESCRIPTION_START -->
-PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integration for **10-100x faster bulk inserts**.
+PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integration for fast bulk inserts.
 <!-- DESCRIPTION_END -->
 
 <!-- KEY_FEATURES_START -->
@@ -59,10 +59,16 @@ await csvLines.BulkInsertUsingCopyCsvAsync(
     "users",
     columns: new[] { "id", "name", "email" },
     options: new ParallelOptionsRivulet { MaxDegreeOfParallelism = 2 },
-    hasHeader: true,
+    hasHeader: true, // Skips the first line
     delimiter: ','
 );
 ```
+
+Batches are split between lines, so every element must hold one complete CSV record. If quoted fields contain newlines, `File.ReadLines` breaks the record apart. Pass each such record as a single string instead.
+
+### Schema-Qualified Tables
+
+Use `schema.table` to target another schema, e.g. `"sales.orders"`. Each part is quoted separately, so names are case-sensitive. A dot is always a separator: table names that contain a dot are not supported.
 
 ### Text COPY (Tab-Delimited)
 
@@ -106,13 +112,7 @@ await products.BulkInsertUsingCopyAsync(
 
 ## Performance
 
-### Comparison: Standard Insert vs COPY
-
-| Method | Rows/sec | Time for 100k rows |
-|--------|----------|-------------------|
-| Standard Batched Insert | ~1,000 | ~100 seconds |
-| COPY Binary | ~50,000+ | ~2 seconds |
-| **Performance Gain** | **50x faster** | **50x faster** |
+There are no published benchmark numbers for this package yet. The gain over batched `INSERT` statements depends on row size, indexes, network latency and server settings, so measure with your own data.
 
 ### Format Performance
 

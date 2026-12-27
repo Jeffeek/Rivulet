@@ -21,16 +21,16 @@
 ### ✅ 1.2.0 - Released
 
 - **Rivulet.Hosting** - Integration package for using Rivulet with Microsoft.Extensions.Hosting, ASP.NET Core, and the .NET Generic Host.
-- **Rivulet.Testing** - Testing utilities for Rivulet parallel operations including deterministic schedulers, virtual time, fake channels, and chaos injection.
+- **Rivulet.Testing** - Testing utilities for Rivulet parallel operations including virtual time, fake channels, and chaos injection.
 
 ### ✅ 1.3.0 - Released
 
 - **Rivulet.Http** - Parallel HTTP operations with automatic retries, resilient downloads, and HttpClientFactory integration.
 - **Rivulet.IO** - Parallel file and directory operations with bounded concurrency, resilience, and streaming support for efficient I/O processing.
 - **Rivulet.Sql** - Safe parallel SQL operations with connection pooling awareness and bulk operations.
-- **Rivulet.Sql.SqlServer** - SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integration for 10-100x faster bulk inserts.
-- **Rivulet.Sql.PostgreSql** - PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integration for 10-100x faster bulk inserts.
-- **Rivulet.Sql.MySql** - MySQL-specific optimizations for Rivulet.Sql using MySqlBulkLoader (LOAD DATA LOCAL INFILE) for 10-100x faster bulk inserts.
+- **Rivulet.Sql.SqlServer** - SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integration for fast bulk inserts.
+- **Rivulet.Sql.PostgreSql** - PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integration for fast bulk inserts.
+- **Rivulet.Sql.MySql** - MySQL-specific optimizations for Rivulet.Sql using MySqlBulkLoader (LOAD DATA LOCAL INFILE) for fast bulk inserts.
 - **Rivulet.Polly** - Integration between Rivulet parallel processing and [Polly](https://github.com/App-vNext/Polly) resilience policies.
 
 ### ✅ 2.0.0 - Released
@@ -137,9 +137,9 @@ var records = await csvFiles
 - **🌐 Call HTTP APIs in parallel** → `Rivulet.Http`
 - **📁 Process files in parallel** → `Rivulet.IO`
 - **🗃️ Run parallel database operations** → Start with `Rivulet.Sql` (works with any database)
-  - **High-performance SQL Server bulk operations** → `Rivulet.Sql.SqlServer` (10-100x faster)
-  - **High-performance PostgreSQL bulk operations** → `Rivulet.Sql.PostgreSql` (10-100x faster)
-  - **High-performance MySQL bulk operations** → `Rivulet.Sql.MySql` (10-100x faster)
+  - **High-performance SQL Server bulk operations** → `Rivulet.Sql.SqlServer`
+  - **High-performance PostgreSQL bulk operations** → `Rivulet.Sql.PostgreSql`
+  - **High-performance MySQL bulk operations** → `Rivulet.Sql.MySql`
 - **📊 Process CSV files** → `Rivulet.Csv` (v2.0.0)
 - **🏢 Deploy as hosted service** → `Rivulet.Hosting`
 - **🧪 Test my pipeline code** → `Rivulet.Testing`
@@ -163,7 +163,7 @@ Rivulet.Core + Rivulet.Sql.SqlServer (or .PostgreSql/.MySql) + Rivulet.IO
 + Rivulet.Diagnostics + Rivulet.Hosting
 ```
 
-*Use provider-specific SQL packages for 10-100x bulk operation performance*
+*Use provider-specific SQL packages for high-throughput bulk operations*
 
 ### Data Import/Export Pipeline
 
@@ -224,7 +224,7 @@ Rivulet.Core + Rivulet.Pipeline + Rivulet.Diagnostics
 
 ### Provider-Specific Enhancement Packages
 - **Rivulet.Sql.SqlServer**, **Rivulet.Sql.PostgreSql**, **Rivulet.Sql.MySql**
-- Pros: 10-100x performance gains for bulk operations, provider-specific features
+- Pros: Native bulk-load APIs for higher bulk insert throughput, provider-specific features
 - When to use: High-throughput scenarios, single database provider, maximum performance needed
 - Note: Optional - references base Rivulet.Sql package
 
@@ -235,13 +235,13 @@ await users.BulkInsertAsync(
     () => new SqlConnection(connectionString),
     BuildBatchedInserts,
     options);
-// Performance: ~1,000 rows/sec
+// Sends batched INSERT statements
 
 // Option 2: Provider-specific (SQL Server only)
 await users.BulkInsertUsingSqlBulkCopyAsync(
     () => new SqlConnection(connectionString),
     options);
-// Performance: ~50,000+ rows/sec (10-100x faster!)
+// Streams rows through SqlBulkCopy
 ```
 
 ---
@@ -250,7 +250,7 @@ await users.BulkInsertUsingSqlBulkCopyAsync(
 
 ### What We Got Right ✅
 1. **JSON, IO, CSV are critical** - These are more important than niche integrations
-2. **Provider-specific SQL packages have proven value** - SqlBulkCopy is 10-100x faster
+2. **Provider-specific SQL packages have proven value** - They use the native bulk-load APIs
 3. **Focus on fundamentals first** - HTTP, JSON, files before message queues
 4. **Prometheus export in Diagnostics** - No need for separate package
 

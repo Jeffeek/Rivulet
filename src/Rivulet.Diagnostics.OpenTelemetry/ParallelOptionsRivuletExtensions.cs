@@ -110,8 +110,8 @@ public static class ParallelOptionsRivuletExtensions
                     var isTransient = options.IsTransient?.Invoke(exception) ?? false;
                     RivuletActivitySource.RecordError(activity, exception, isTransient);
 
-                    var willRetry = isTransient && options.MaxRetries > 0;
-                    if (willRetry || !itemActivities.TryRemove(index, out _))
+                    // Core calls OnErrorAsync only after the last attempt, so the span always ends here.
+                    if (!itemActivities.TryRemove(index, out _))
                         return options.OnErrorAsync is null || await options.OnErrorAsync(index, exception).ConfigureAwait(false);
 
                     try

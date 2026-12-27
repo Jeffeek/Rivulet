@@ -12,7 +12,7 @@
   	<SymbolPackageFormat>snupkg</SymbolPackageFormat>
   	<PackageId>Rivulet.Sql.PostgreSql</PackageId>
   	<Title>Rivulet.Sql.PostgreSql</Title>
-  	<Description>PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integration for 10-100x faster bulk inserts</Description>
+  	<Description>PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integration for fast bulk inserts</Description>
   	<PackageTags>parallel;async;sql;postgresql;npgsql;bulk;copy;performance;database</PackageTags>
   	<PackageIcon>nuget_logo.png</PackageIcon>
   	<PackageReadmeFile>README.md</PackageReadmeFile>

@@ -11,7 +11,7 @@ const string connectionString = "Host=localhost;Database=testdb;Username=postgre
 try
 {
     // Sample 1: COPY with binary format - ultra-fast inserts
-    Console.WriteLine("1. BulkInsertUsingCopyAsync - Ultra-fast bulk inserts (10-100x faster)");
+    Console.WriteLine("1. BulkInsertUsingCopyAsync - Fast bulk inserts");
 
     // Create sample data
     var users = Enumerable.Range(1, 10000)
@@ -190,7 +190,7 @@ try
 
     Console.WriteLine("=== Sample Complete ===");
     Console.WriteLine("\nPerformance Summary:");
-    Console.WriteLine("  - PostgreSQL COPY is 10-100x faster than standard INSERT statements");
+    Console.WriteLine("  - PostgreSQL COPY avoids the per-statement overhead of standard INSERT statements");
     Console.WriteLine("  - Binary format (BulkInsertUsingCopyAsync) provides optimal performance");
     Console.WriteLine("  - CSV format (BulkInsertUsingCopyCsvAsync) for text-based imports");
     Console.WriteLine("  - Text format (BulkInsertUsingCopyTextAsync) for tab-delimited data");

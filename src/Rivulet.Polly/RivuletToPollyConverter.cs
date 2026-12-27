@@ -72,7 +72,8 @@ public static class RivuletToPollyConverter
     ///     Converts ParallelOptionsRivulet to a complete Polly pipeline with all configured resilience strategies.
     /// </summary>
     /// <remarks>
-    ///     Creates a pipeline combining Timeout, Circuit Breaker, and Retry (in that order, innermost to outermost).
+    ///     Creates a pipeline combining Timeout, Circuit Breaker, and Retry (in that order, outermost to innermost).
+    ///     The timeout therefore covers all attempts together, including the delays between them.
     ///     Uses ThreadLocal storage for DecorrelatedJitter state, making it thread-safe.
     ///     Note: ThreadLocal is not disposed as its lifetime is bound to the pipeline's closure.
     /// </remarks>

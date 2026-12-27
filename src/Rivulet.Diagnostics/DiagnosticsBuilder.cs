@@ -22,8 +22,7 @@ namespace Rivulet.Diagnostics;
 ///     .Build();
 /// 
 /// await Enumerable.Range(1, 100)
-///     .ToAsyncEnumerable()
-///     .SelectParallelAsync(async x => await ProcessAsync(x), new ParallelOptionsRivulet
+///     .SelectParallelAsync(async (x, ct) => await ProcessAsync(x, ct), new ParallelOptionsRivulet
 ///     {
 ///         MaxDegreeOfParallelism = 10
 ///     });

@@ -148,7 +148,7 @@ var results = await urls.GetStringParallelAsync(
 
 ## Resilient Downloads with Resume Support
 
-Download files in parallel with automatic resume on failure:
+Download files in parallel with automatic resume after a dropped connection:
 
 ```csharp
 var downloads = new[]
@@ -185,6 +185,8 @@ foreach (var (uri, filePath, bytesDownloaded) in results)
     Console.WriteLine($"Downloaded {uri} to {filePath}: {bytesDownloaded:N0} bytes");
 }
 ```
+
+A connection dropped mid-download is retried by default (3 times unless `MaxRetries` is set). The retry continues from the bytes already on disk if the server supports range requests, and starts over otherwise. Local file errors, such as a full disk, are not retried. If both `EnableResume` and `OverwriteExisting` are `false`, dropped connections are not retried.
 
 ### Stream Download to Custom Destination
 
@@ -240,13 +242,13 @@ var options = new HttpOptions
 var responses = await urls.GetParallelAsync(httpClient, options);
 ```
 
-When a server returns `429 Too Many Requests` or `503 Service Unavailable` with a `Retry-After` header, Rivulet.Http will wait the specified duration before retrying instead of using the configured backoff strategy.
+When a server returns `429 Too Many Requests` or `503 Service Unavailable` with a `Retry-After` header (seconds or HTTP date), Rivulet.Http will wait the specified duration before retrying instead of using the configured backoff strategy. This applies to downloads too. The wait does not count towards `RequestTimeout`.
 
 ## Error Handling
 
 ### HTTP-Specific Error Callbacks
 
-Get notified of HTTP errors with status codes:
+Get notified of HTTP errors with status codes. The callback runs once for every failed attempt, including attempts that are retried. Downloads do not invoke it.
 
 ```csharp
 var options = new HttpOptions
@@ -379,11 +381,7 @@ var options = new HttpOptions
     RequestTimeout = TimeSpan.FromSeconds(30),
     RespectRetryAfterHeader = true,
     RetriableStatusCodes = new HashSet<HttpStatusCode> { /* ... */ },
-    BufferSize = 81920,
-    FollowRedirects = true,       // Follow HTTP redirects (default: true)
-    MaxRedirects = 50,            // Maximum redirects to follow (default: 50)
     OnHttpErrorAsync = async (uri, status, ex) => { /* ... */ },
-    OnRedirectAsync = (original, redirected) => { /* ... */ return ValueTask.CompletedTask; },
     ParallelOptions = new ParallelOptionsRivulet
     {
         MaxDegreeOfParallelism = 10,
@@ -393,6 +391,16 @@ var options = new HttpOptions
         ErrorMode = ErrorMode.CollectAndContinue
     }
 };
+```
+
+Redirects are handled by `HttpClient`, so configure them on its handler:
+
+```csharp
+var httpClient = new HttpClient(new SocketsHttpHandler
+{
+    AllowAutoRedirect = true,       // Set to false to turn redirects off
+    MaxAutomaticRedirections = 10
+});
 ```
 
 ### StreamingDownloadOptions

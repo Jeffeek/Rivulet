@@ -24,8 +24,24 @@ public static class ServiceCollectionExtensions
         }
 
         /// <summary>
-        ///     Registers default ParallelOptionsRivulet configuration with a custom setup action.
+        ///     Registers default ParallelOptionsRivulet configuration from an instance.
+        ///     Only properties set explicitly on <paramref name="options" /> are applied, so this can be combined with
+        ///     <c>AddRivulet(IConfiguration)</c>. The last registration wins.
         /// </summary>
+        /// <param name="options">The options to apply.</param>
+        public IServiceCollection AddRivulet(ParallelOptionsRivulet options)
+        {
+            ArgumentNullException.ThrowIfNull(options);
+
+            services.Configure<ParallelOptionsRivulet>(target => target.Apply(options));
+            return services;
+        }
+
+        /// <summary>
+        ///     Registers default ParallelOptionsRivulet configuration with a custom setup action.
+        ///     The action cannot change any option, because all properties of ParallelOptionsRivulet are init-only.
+        /// </summary>
+        [Obsolete("ParallelOptionsRivulet is init-only, so the action cannot change it. Use AddRivulet(new ParallelOptionsRivulet { ... }) instead.")]
         public IServiceCollection AddRivulet(
             Action<ParallelOptionsRivulet> configure
         )

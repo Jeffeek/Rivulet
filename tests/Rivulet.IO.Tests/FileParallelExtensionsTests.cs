@@ -310,4 +310,95 @@ public sealed class FileParallelExtensionsTests : TempDirectoryFixture
         // Assert
         results[0].ShouldBe(content);
     }
+
+    [Fact]
+    public async Task TextOperations_WithMultiByteContent_ShouldReportFileSizeAsBytesProcessed()
+    {
+        const string content = "h\u00e9llo\n\u4e16\u754c";
+        var ct = TestContext.Current.CancellationToken;
+        var path = Path.Join(TestDirectory, "multibyte.txt");
+        var reported = new List<long>();
+        var options = new FileOperationOptions
+        {
+            OnFileCompleteAsync = (_, result) =>
+            {
+                reported.Add(result.BytesProcessed);
+                return ValueTask.CompletedTask;
+            }
+        };
+
+        await new[] { (path, content) }.WriteAllTextParallelAsync(options, ct);
+        await new[] { path }.ReadAllTextParallelAsync(options, ct);
+        await new[] { path }.ReadAllLinesParallelAsync(options, ct);
+
+        var size = new FileInfo(path).Length;
+        size.ShouldBeGreaterThan(content.Length);
+        reported.ShouldBe([size, size, size]);
+    }
+
+    [Fact]
+    public async Task AtomicWrites_ShouldReplaceTargetsAndLeaveNoTemporaryFiles()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var options = new FileOperationOptions { AtomicWrites = true, OverwriteExisting = true };
+        string[] names = ["text", "bytes", "copied", "transformed"];
+        var paths = names.Select(n => Path.Join(TestDirectory, n)).ToArray();
+        foreach (var path in paths) await File.WriteAllTextAsync(path, "previous, longer content", ct);
+
+        await new[] { (paths[0], "new") }.WriteAllTextParallelAsync(options, ct);
+        await new[] { (paths[1], "new"u8.ToArray()) }.WriteAllBytesParallelAsync(options, ct);
+        await new[] { (paths[0], paths[2]) }.CopyFilesParallelAsync(options, ct);
+        await new[] { (paths[0], paths[3]) }.TransformFilesParallelAsync(static (_, text) => ValueTask.FromResult(text + "!"), options, ct);
+
+        (await File.ReadAllTextAsync(paths[0], ct)).ShouldBe("new");
+        (await File.ReadAllTextAsync(paths[1], ct)).ShouldBe("new");
+        (await File.ReadAllTextAsync(paths[2], ct)).ShouldBe("new");
+        (await File.ReadAllTextAsync(paths[3], ct)).ShouldBe("new!");
+        Directory.GetFiles(TestDirectory).Order().ShouldBe(paths.Order());
+    }
+
+    [Fact]
+    public async Task AtomicWrites_WhenWriteFails_ShouldKeepExistingTarget()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var path = Path.Join(TestDirectory, "target.txt");
+        await File.WriteAllTextAsync(path, "original", ct);
+        var options = new FileOperationOptions
+        {
+            AtomicWrites = true,
+            OverwriteExisting = true,
+            // Fails after the target stream was opened, which already truncates the target in the default mode.
+            Encoding = Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)
+        };
+
+        await Should.ThrowAsync<EncoderFallbackException>(() => new[] { (path, "caf\u00e9") }.WriteAllTextParallelAsync(options, ct));
+
+        (await File.ReadAllTextAsync(path, ct)).ShouldBe("original");
+        Directory.GetFiles(TestDirectory).ShouldBe([path]);
+    }
+
+    [Fact]
+    public async Task AtomicWrites_WithoutOverwrite_ShouldNotReplaceFileCreatedMeanwhile()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var source = Path.Join(TestDirectory, "source.txt");
+        var target = Path.Join(TestDirectory, "target.txt");
+        await File.WriteAllTextAsync(source, "source", ct);
+        var options = new FileOperationOptions { AtomicWrites = true, Encoding = new CallbackEncoding(() => File.WriteAllText(target, "other")) };
+
+        await Should.ThrowAsync<IOException>(() => new[] { (target, "mine") }.WriteAllTextParallelAsync(options, ct));
+
+        (await File.ReadAllTextAsync(target, ct)).ShouldBe("other");
+        Directory.GetFiles(TestDirectory).Length.ShouldBe(2);
+    }
+
+    // StreamWriter asks for the encoder after the overwrite check, which lets the test create the target in between.
+    private sealed class CallbackEncoding(Action onEncode) : UTF8Encoding
+    {
+        public override Encoder GetEncoder()
+        {
+            onEncode();
+            return base.GetEncoder();
+        }
+    }
 }

@@ -179,4 +179,8 @@ public sealed class RivuletActivitySourceTests
 
         act.ShouldNotThrow();
     }
+
+    [Fact]
+    public void SourceName_ShouldMatchTheActivitySource() =>
+        RivuletActivitySource.SourceName.ShouldBe(RivuletActivitySource.Source.Name);
 }

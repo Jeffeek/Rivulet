@@ -12,7 +12,7 @@ const string connectionString = "Server=localhost;Database=TestDB;Integrated Sec
 try
 {
     // Sample 1: SqlBulkCopy for ultra-fast inserts
-    Console.WriteLine("1. BulkInsertUsingSqlBulkCopyAsync - Ultra-fast bulk inserts (10-100x faster)");
+    Console.WriteLine("1. BulkInsertUsingSqlBulkCopyAsync - Fast bulk inserts");
 
     // Create sample data - 10,000 user records
     var users = Enumerable.Range(1, 10000)
@@ -174,7 +174,7 @@ try
 
     Console.WriteLine("=== Sample Complete ===");
     Console.WriteLine("\nPerformance Summary:");
-    Console.WriteLine("  - SqlBulkCopy is 10-100x faster than standard INSERT statements");
+    Console.WriteLine("  - SqlBulkCopy avoids the per-statement overhead of standard INSERT statements");
     Console.WriteLine("  - Ideal for bulk data imports, ETL pipelines, and data migrations");
     Console.WriteLine("  - Supports parallel processing for maximum throughput");
     Console.WriteLine("  - Custom column mappings for flexible schema mapping");
