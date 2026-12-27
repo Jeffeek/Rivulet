@@ -46,9 +46,6 @@ public sealed partial class StageItem(string name,
     public bool IsNotLast => !IsLast;
     public string ThroughputText => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.#}/s", Throughput);
     public string InOutText => $"In {InCount} · Out {OutCount}";
-    public string UtilizationText => string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0}% util", Utilization);
-    public string AvgLatencyText => string.Format(System.Globalization.CultureInfo.InvariantCulture, "Avg latency: {0:0.0} ms ·", AvgLatencyMs);
-    public string P95Text => string.Format(System.Globalization.CultureInfo.InvariantCulture, "p95: {0:0} ms", P95Ms);
     public string BufferAfterText => $"{BufferedAfter}/{BufferCapacityAfter}";
     public string BatchFormingText => $"#{(InCount / Math.Max(1, Concurrency)) + 1} ({InCount % Math.Max(1, Concurrency)}/{Concurrency})";
     public bool ShowBatchForming => IsBatch && IsActive;
@@ -67,9 +64,6 @@ public sealed partial class StageItem(string name,
 
     partial void OnOutCountChanged(int value) => OnPropertyChanged(nameof(InOutText));
     partial void OnThroughputChanged(double value) => OnPropertyChanged(nameof(ThroughputText));
-    partial void OnUtilizationChanged(double value) => OnPropertyChanged(nameof(UtilizationText));
-    partial void OnAvgLatencyMsChanged(double value) => OnPropertyChanged(nameof(AvgLatencyText));
-    partial void OnP95MsChanged(double value) => OnPropertyChanged(nameof(P95Text));
     partial void OnBufferedAfterChanged(int value) => OnPropertyChanged(nameof(BufferAfterText));
     partial void OnBufferCapacityAfterChanged(int value) => OnPropertyChanged(nameof(BufferAfterText));
     partial void OnIsActiveChanged(bool value) => OnPropertyChanged(nameof(ShowBatchForming));

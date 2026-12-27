@@ -27,26 +27,30 @@ public sealed class CoreViewModelTests
         vm.QueueText.ShouldBe("0 / 1024");
         vm.QueueMoreText.ShouldBe("+0 queued");
         vm.ProducerRemaining.ShouldBe("120 remaining");
-        vm.ErrorTabHeader.ShouldBe("Errors 0");
+        vm.Errors.ShouldBe(0);
         vm.CircuitText.ShouldBe("Closed");
         vm.IsCircuitClosed.ShouldBeTrue();
         vm.IsCircuitOpen.ShouldBeFalse();
         vm.IsCircuitHalfOpen.ShouldBeFalse();
         vm.WorkersList.Count.ShouldBe(8);
-        vm.WorkersList.ShouldAllBe(static w => w.IsIdle && !w.HasItem && !w.IsRunning && !w.IsWarn);
-        vm.Operators.Count.ShouldBe(5);
-        vm.Scenarios.ShouldContain(vm.SelectedScenario);
-        vm.BackoffStrategies.ShouldBe(Enum.GetValues<BackoffStrategy>());
-        vm.ErrorModeOptions.ShouldBe(Enum.GetValues<ErrorMode>());
-        vm.FaultDescription.ShouldBe("Injects transient 503s on every 6th item (16.7%) and non-transient faults on every 41st item (2.4%).");
+        vm.WorkersList.ShouldAllBe(static w => w.IsIdle && w.Item == "—" && !w.IsRunning && !w.IsWarnState);
+        CoreViewModel.Operators.Count.ShouldBe(5);
+        CoreViewModel.Scenarios.ShouldContain(vm.SelectedScenario);
+        CoreViewModel.BackoffStrategies.ShouldBe(Enum.GetValues<BackoffStrategy>());
+        CoreViewModel.ErrorModeOptions.ShouldBe(Enum.GetValues<ErrorMode>());
+        CoreViewModel.FaultDescription.ShouldBe("Injects transient 503s on every 6th item (16.7%) and non-transient faults on every 41st item (2.4%).");
     });
 
-    [Theory, InlineData("run", true, false, false, false), InlineData("warn", false, true, false, false),
-     InlineData("fail", false, true, false, true), InlineData("idle", false, false, true, false)]
+    [
+        Theory,
+        InlineData("run", true, false, false),
+        InlineData("warn", false, false, false),
+        InlineData("fail", false, false, true),
+        InlineData("idle", false, true, false)
+    ]
     public void Worker_KindDrivesFlags(
         string kind,
         bool running,
-        bool warn,
         bool idle,
         bool fail
     )
@@ -54,14 +58,17 @@ public sealed class CoreViewModelTests
         var worker = new CoreWorker("W1", "#1", "x", kind);
 
         worker.IsRunning.ShouldBe(running);
-        worker.IsWarn.ShouldBe(warn);
         worker.IsWarnState.ShouldBe(kind == "warn");
         worker.IsIdle.ShouldBe(idle);
         worker.IsFail.ShouldBe(fail);
-        worker.HasItem.ShouldBeTrue();
     }
 
-    [Theory, InlineData(1, 1, 1), InlineData(12, 12, 12), InlineData(20, 13, 12)]
+    [
+        Theory,
+        InlineData(1, 1, 1),
+        InlineData(12, 12, 12),
+        InlineData(20, 13, 12)
+    ]
     public Task Workers_WhenStopped_RebuildsLanes(int workers, int lanes, int numbered) => Ui.Run(() =>
     {
         var vm = new CoreViewModel { Workers = workers };
@@ -69,7 +76,6 @@ public sealed class CoreViewModelTests
         vm.WorkersList.Count.ShouldBe(lanes);
         vm.WorkersList[numbered - 1].Name.ShouldBe($"W{numbered}");
         if (lanes > numbered) vm.WorkersList[^1].Name.ShouldBe($"+{workers - numbered}");
-        vm.WorkersLabel.ShouldBe($"MaxDegreeOfParallelism = {workers}");
     });
 
     [Fact]
@@ -82,7 +88,6 @@ public sealed class CoreViewModelTests
         vm.CircuitSummary.ShouldBe("5 err · 30 s");
         vm.AdvancedSummary.ShouldBe("Cap 1024");
         vm.OrderedText.ShouldBe("false");
-        vm.BaseDelayText.ShouldBe("200 ms");
         vm.AdaptiveHint.ShouldBe("1–8 · 100 ms · ≥ 95%");
 
         vm.IsRateLimitOn = false;
@@ -140,11 +145,14 @@ public sealed class CoreViewModelTests
         snippet.ShouldContain("MaxRetries = 1, BaseDelay = TimeSpan.FromMilliseconds(5),");
     });
 
-    [Theory, InlineData("SelectParallelAsync", 8, "await items.SelectParallelAsync(ProcessAsync"),
-     InlineData("ForEachParallelAsync", 8, "await items.ForEachParallelAsync(ProcessAsync"),
-     InlineData("SelectParallelStreamAsync", 8, "await foreach (var r in items.SelectParallelStreamAsync("),
-     InlineData("BatchParallelAsync", 1, "await items.BatchParallelAsync(batchSize: 2,"),
-     InlineData("BatchParallelStreamAsync", 64, "await foreach (var r in items.BatchParallelStreamAsync(10,")]
+    [
+        Theory,
+        InlineData("SelectParallelAsync", 8, "await items.SelectParallelAsync(ProcessAsync"),
+        InlineData("ForEachParallelAsync", 8, "await items.ForEachParallelAsync(ProcessAsync"),
+        InlineData("SelectParallelStreamAsync", 8, "await foreach (var r in items.SelectParallelStreamAsync("),
+        InlineData("BatchParallelAsync", 1, "await items.BatchParallelAsync(batchSize: 2,"),
+        InlineData("BatchParallelStreamAsync", 64, "await foreach (var r in items.BatchParallelStreamAsync(10,")
+    ]
     public Task CodeSnippet_UsesSelectedOperator(string op, int workers, string call) => Ui.Run(() =>
     {
         var vm = new CoreViewModel { Workers = workers, SelectedOperator = op };
@@ -152,21 +160,13 @@ public sealed class CoreViewModelTests
         vm.CodeSnippet.ShouldContain(call);
     });
 
-    [Theory, InlineData(ErrorMode.FailFast), InlineData(ErrorMode.CollectAndContinue), InlineData(ErrorMode.BestEffort)]
-    public Task SetErrorMode_SelectsExactlyOneFlag(ErrorMode mode) => Ui.Run(() =>
-    {
-        var vm = new CoreViewModel();
-
-        vm.SetErrorModeCommand.Execute(mode);
-
-        vm.SelectedErrorMode.ShouldBe(mode);
-        vm.IsFailFast.ShouldBe(mode == ErrorMode.FailFast);
-        vm.IsCollect.ShouldBe(mode == ErrorMode.CollectAndContinue);
-        vm.IsBestEffort.ShouldBe(mode == ErrorMode.BestEffort);
-    });
-
-    [Theory, InlineData("rate", true, false, false), InlineData("circuit", false, true, false), InlineData("advanced", false, false, true),
-     InlineData("unknown", false, false, false)]
+    [
+        Theory,
+        InlineData("rate", true, false, false),
+        InlineData("circuit", false, true, false),
+        InlineData("advanced", false, false, true),
+        InlineData("unknown", false, false, false)
+    ]
     public Task ToggleSection_FlipsOnlyThatSection(
         string section,
         bool rate,
@@ -183,56 +183,65 @@ public sealed class CoreViewModelTests
         (vm.RateLimitExpanded, vm.CircuitExpanded, vm.AdvancedExpanded).ShouldBe((false, false, false));
     });
 
-    [Theory, InlineData("Basic parallel map",
-         0,
-         ErrorMode.FailFast,
-         false,
-         false,
-         false,
-         false,
-         1024), InlineData("Rate limit (token bucket)",
-         3,
-         ErrorMode.CollectAndContinue,
-         true,
-         true,
-         false,
-         false,
-         1024), InlineData("Circuit breaker",
-         3,
-         ErrorMode.CollectAndContinue,
-         true,
-         true,
-         false,
-         false,
-         1024), InlineData("Adaptive concurrency (AIMD)",
-         3,
-         ErrorMode.CollectAndContinue,
-         true,
-         true,
-         true,
-         false,
-         1024), InlineData("Streaming backpressure",
-         3,
-         ErrorMode.CollectAndContinue,
-         true,
-         true,
-         false,
-         false,
-         16), InlineData("Ordered output",
-         3,
-         ErrorMode.CollectAndContinue,
-         true,
-         true,
-         false,
-         true,
-         1024), InlineData("Error modes & fallback",
-         3,
-         ErrorMode.BestEffort,
-         true,
-         true,
-         false,
-         false,
-         1024)]
+    [
+        Theory,
+        InlineData("Basic parallel map",
+            0,
+            ErrorMode.FailFast,
+            false,
+            false,
+            false,
+            false,
+            1024),
+        InlineData("Rate limit (token bucket)",
+            3,
+            ErrorMode.CollectAndContinue,
+            true,
+            true,
+            false,
+            false,
+            1024),
+        InlineData("Circuit breaker",
+            3,
+            ErrorMode.CollectAndContinue,
+            true,
+            true,
+            false,
+            false,
+            1024),
+        InlineData("Adaptive concurrency (AIMD)",
+            3,
+            ErrorMode.CollectAndContinue,
+            true,
+            true,
+            true,
+            false,
+            1024),
+        InlineData("Streaming backpressure",
+            3,
+            ErrorMode.CollectAndContinue,
+            true,
+            true,
+            false,
+            false,
+            16),
+        InlineData("Ordered output",
+            3,
+            ErrorMode.CollectAndContinue,
+            true,
+            true,
+            false,
+            true,
+            1024),
+        InlineData("Error modes & fallback",
+            3,
+            ErrorMode.BestEffort,
+            true,
+            true,
+            false,
+            false,
+            1024)
+    ]
     public Task Scenario_AppliesPreset(
         string scenario,
         int retries,
@@ -289,8 +298,13 @@ public sealed class CoreViewModelTests
         vm.ResetCommand.Execute(null);
     });
 
-    [Theory, InlineData("SelectParallelAsync", false), InlineData("SelectParallelStreamAsync", false), InlineData("ForEachParallelAsync", false),
-     InlineData("SelectParallelAsync", true)]
+    [
+        Theory,
+        InlineData("SelectParallelAsync", false),
+        InlineData("SelectParallelStreamAsync", false),
+        InlineData("ForEachParallelAsync", false),
+        InlineData("SelectParallelAsync", true)
+    ]
     public Task Run_ProcessesAllItemsAndReportsPermanentFailures(string op, bool fallback) => Ui.Run(async () =>
     {
         var vm = FastViewModel();
@@ -302,7 +316,7 @@ public sealed class CoreViewModelTests
         vm.Completed.ShouldBe(DemoSpec.CoreItems);
         vm.ProgressText.ShouldBe("120 / 120 · 100.0%");
         vm.Errors.ShouldBe(PermanentFailures);
-        vm.ErrorTabHeader.ShouldBe($"Errors {PermanentFailures}");
+        vm.Errors.ShouldBe(PermanentFailures);
         vm.ErrorPercentText.ShouldBe("1.7% fail");
         vm.Retries.ShouldBeGreaterThan(0);
         vm.ActiveWorkers.ShouldBe(0);
@@ -325,7 +339,11 @@ public sealed class CoreViewModelTests
         vm.WorkersList.ShouldAllBe(static w => !w.IsRunning);
     });
 
-    [Theory, InlineData("BatchParallelAsync"), InlineData("BatchParallelStreamAsync")]
+    [
+        Theory,
+        InlineData("BatchParallelAsync"),
+        InlineData("BatchParallelStreamAsync")
+    ]
     public Task Run_BatchOperator_FinishesAndGoesIdle(string op) => Ui.Run(async () =>
     {
         var vm = FastViewModel();

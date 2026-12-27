@@ -62,8 +62,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
     public override string ScreenTitle => "Parallel file reads, writes & atomic transforms";
     public override string ScreenSubtitle => "Bounded-concurrency directory globbing with temp-file atomic replace and transient sharing-violation retries.";
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
-    public int TotalFiles => DemoSpec.IoFileCount;
+    public static int TotalFiles => DemoSpec.IoFileCount;
     public bool IsRead => Operation == "Read";
     public bool IsWrite => Operation == "Write";
     public bool IsTransform => Operation == "Transform";
@@ -93,8 +92,6 @@ public sealed partial class IoViewModel : DemoViewModelBase
     public string WorkersCaption => $"Workers ({Concurrency} max · read → transform → write)";
     public string DestinationCaption => $"Destination: {TargetDir}";
     public string AtomicBadge => AtomicWrite ? "Atomic ON" : "Atomic OFF";
-    public bool AtomicOn => AtomicWrite;
-    public bool AtomicOff => !AtomicWrite;
     public string DestinationCommitTitle => AtomicWrite ? "tmp → replace commit" : "direct overwrite";
 
     public string DestinationCommitText => Transformed == 0
@@ -203,8 +200,6 @@ public sealed partial class IoViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(WriteModeDetail));
         OnPropertyChanged(nameof(FlowCaption));
         OnPropertyChanged(nameof(AtomicBadge));
-        OnPropertyChanged(nameof(AtomicOn));
-        OnPropertyChanged(nameof(AtomicOff));
         OnPropertyChanged(nameof(DestinationCommitTitle));
         OnPropertyChanged(nameof(DestinationCommitText));
         OnPropertyChanged(nameof(CodeSnippet));
@@ -392,7 +387,6 @@ public sealed partial class IoViewModel : DemoViewModelBase
             {
                 worker.File = "—";
                 worker.Progress = 0;
-                worker.IsActive = false;
                 worker.IsWarn = false;
                 continue;
             }
@@ -400,7 +394,6 @@ public sealed partial class IoViewModel : DemoViewModelBase
             var file = activeFiles[j % activeFiles.Count];
             worker.File = file;
             worker.Progress = 0;
-            worker.IsActive = true;
             worker.IsWarn = false;
         }
 

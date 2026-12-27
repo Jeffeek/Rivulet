@@ -64,7 +64,7 @@
             <StackPanel Spacing="5">
               <TextBlock Text="Export target" Classes="medium" FontSize="12" />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                <ComboBox ItemsSource="{Binding ExportTargets}" SelectedItem="{Binding ExportTarget, Mode=TwoWay}" />
+                <ComboBox ItemsSource="{x:Static vm:OpenTelemetryViewModel.ExportTargets}" SelectedItem="{Binding ExportTarget, Mode=TwoWay}" />
                 <Ellipse Grid.Column="1" Classes="dot" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
               </Grid>
             </StackPanel>

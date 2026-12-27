@@ -51,14 +51,12 @@ public sealed partial class HostingViewModel : DemoViewModelBase
     private HostingProfile ActiveProfile => HostingProfiles.For(NamedProfile);
     public string UptimeText => TimeSpan.FromSeconds(ElapsedSeconds).ToString(TimeFormats.DurationHms, CultureInfo.InvariantCulture);
     public string ProcessedText => Processed.ToString("N0", CultureInfo.InvariantCulture);
-    public string HostStateText => IsHostRunning ? "Running" : "Stopped";
     public bool IsHostStopped => !IsHostRunning;
     public string DrainText => IsHostRunning ? "Draining on stop enabled" : "Host stopped";
     public string ActiveWorkersText => $"{ActiveWorkers} / {MaxDop}";
     public string QueueText => $"Queue {QueueDepth}";
     public string HostButtonText => IsHostRunning ? "Stop host" : "Host stopped";
     public string MaxDopText => MaxDop.ToString(CultureInfo.InvariantCulture);
-    public string MaxDopOptionText => MaxDop.ToString(CultureInfo.InvariantCulture);
     public string RateLimitText => $"{ActiveProfile.TokensPerSecond}/s · burst {ActiveProfile.BurstCapacity}";
     public string ErrorModeText => ActiveProfile.ErrorMode;
     public string ProfileChip => NamedProfile;
@@ -67,11 +65,7 @@ public sealed partial class HostingViewModel : DemoViewModelBase
     public string HostedServiceLine => $"AddHostedService · {WorkerService}";
     public string ConfigBindingCaption => $"{ConfigurationSource} → ParallelOptionsRivulet · ReloadOnChange={(ReloadOnChange ? "on" : "off")}";
 
-    // ReSharper disable MemberCanBeMadeStatic.Global
-    public string HeaderLifecycleCaption => $"IHostApplicationLifetime · GracefulShutdownTimeout {ShutdownTimeoutSeconds} s";
-    public string ShutdownTimeoutText => $"GracefulShutdownTimeout {ShutdownTimeoutSeconds} s";
-
-    // ReSharper restore MemberCanBeMadeStatic.Global
+    public static string HeaderLifecycleCaption => $"IHostApplicationLifetime · GracefulShutdownTimeout {ShutdownTimeoutSeconds} s";
 
     public bool IsUnhealthy => _hostStatus is not null
         ? string.Equals(_hostStatus, "Unhealthy", StringComparison.OrdinalIgnoreCase)
@@ -81,7 +75,6 @@ public sealed partial class HostingViewModel : DemoViewModelBase
         ? string.Equals(_hostStatus, "Degraded", StringComparison.OrdinalIgnoreCase)
         : HealthErrorRate >= ErrorRateThresholdPercent && Processed > 0);
 
-    public bool IsHealthy => !IsUnhealthy && !IsDegraded;
     public string HealthText => _hostStatus ?? (IsUnhealthy ? "Unhealthy" : IsDegraded ? "Degraded" : "Healthy");
     public double HealthErrorRate => Processed > 0 ? Errors * 100.0 / Processed : 0;
     public string HealthErrorRateValue => string.Format(CultureInfo.InvariantCulture, "{0:0.0}%", HealthErrorRate);
@@ -129,8 +122,8 @@ public sealed partial class HostingViewModel : DemoViewModelBase
         }
     }
 
-    public IReadOnlyList<string> WorkerServices { get; } = ["ParallelWorkerService<DataItem, ProcessedItem>", "ParallelBackgroundService<DataItem>"];
-    public IReadOnlyList<string> ConfigSources { get; } = ["appsettings.json", "appsettings.Production.json", "environment variables"];
+    public static IReadOnlyList<string> WorkerServices { get; } = ["ParallelWorkerService<DataItem, ProcessedItem>", "ParallelBackgroundService<DataItem>"];
+    public static IReadOnlyList<string> ConfigSources { get; } = ["appsettings.json", "appsettings.Production.json", "environment variables"];
     public ObservableCollection<string> HostLog { get; } = [];
 
     public string CodeSnippet => CodeText.Lines(
@@ -217,7 +210,6 @@ public sealed partial class HostingViewModel : DemoViewModelBase
 
     private void NotifyHealth()
     {
-        OnPropertyChanged(nameof(IsHealthy));
         OnPropertyChanged(nameof(IsDegraded));
         OnPropertyChanged(nameof(IsUnhealthy));
         OnPropertyChanged(nameof(HealthText));
@@ -233,13 +225,11 @@ public sealed partial class HostingViewModel : DemoViewModelBase
     {
         OnPropertyChanged(nameof(IsHighThroughput));
         OnPropertyChanged(nameof(IsLowLatency));
-        OnPropertyChanged(nameof(HostStateText));
         OnPropertyChanged(nameof(IsHostStopped));
         OnPropertyChanged(nameof(DrainText));
         OnPropertyChanged(nameof(ActiveWorkersText));
         OnPropertyChanged(nameof(HostButtonText));
         OnPropertyChanged(nameof(MaxDopText));
-        OnPropertyChanged(nameof(MaxDopOptionText));
         OnPropertyChanged(nameof(RateLimitText));
         OnPropertyChanged(nameof(ErrorModeText));
         OnPropertyChanged(nameof(ProfileChip));
@@ -326,7 +316,6 @@ public sealed partial class HostingViewModel : DemoViewModelBase
             _hostDescription = monitor.HostingHealthDescription;
             HostLog.Insert(0, $"{DateTime.Now.ToString(TimeFormats.ClockHms, CultureInfo.InvariantCulture)} [INF] RivuletHealthCheck: status {status}{(string.IsNullOrWhiteSpace(_hostDescription) ? string.Empty : $" · {_hostDescription}")}");
             TrimLog();
-            OnPropertyChanged(nameof(IsHealthy));
             OnPropertyChanged(nameof(IsDegraded));
             OnPropertyChanged(nameof(IsUnhealthy));
             OnPropertyChanged(nameof(HealthText));

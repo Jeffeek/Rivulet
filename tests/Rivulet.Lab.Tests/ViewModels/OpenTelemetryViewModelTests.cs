@@ -18,21 +18,26 @@ public sealed class OpenTelemetryViewModelTests
         vm.ErrorSpanPercent.ShouldBe("0.0%");
         vm.ErrorSpanHint.ShouldBe("none");
         vm.HasNoTraces.ShouldBeTrue();
-        vm.HasTraces.ShouldBeFalse();
+        vm.HasNoTraces.ShouldBeTrue();
         vm.SelectedSpanTitle.ShouldBe("TAGS · RIVULET.FETCHURLS.ITEM");
-        vm.SelectedItemIndex.ShouldBe(0);
         new[] { vm.AxisLabel1, vm.AxisLabel2, vm.AxisLabel3, vm.AxisLabelEnd }.ShouldBe(["500 ms", "1000 ms", "1500 ms", "2000 ms"]);
     });
 
-    [Theory, InlineData(0, "OTLP :4317"), InlineData(1, "Jaeger :14268"), InlineData(2, "Prometheus :9090")]
+    [
+        Theory,
+        InlineData(0, "OTLP :4317"),
+        InlineData(1, "Jaeger :14268"),
+        InlineData(2, "Prometheus :9090")
+    ]
     public Task ExportTarget_HasShortLabel(int index, string expected) => Ui.Run(() =>
     {
-        var vm = new OpenTelemetryViewModel();
-
-        vm.ExportTarget = vm.ExportTargets[index];
+        var vm = new OpenTelemetryViewModel
+        {
+            ExportTarget = OpenTelemetryViewModel.ExportTargets[index]
+        };
 
         vm.ExportTargetShort.ShouldBe(expected);
-        vm.CodeSnippet.ShouldContain($"// Export target: {vm.ExportTargets[index]}");
+        vm.CodeSnippet.ShouldContain($"// Export target: {OpenTelemetryViewModel.ExportTargets[index]}");
     });
 
     [Fact]
@@ -76,10 +81,10 @@ public sealed class OpenTelemetryViewModelTests
         vm.ActiveTraceMeta.ShouldBe("Rivulet.Load  1.3 s · 9 spans");
         vm.TraceName.ShouldBe("Rivulet.Load");
         vm.ItemsTracedText.ShouldBe("8");
-        vm.ErrorSpansText.ShouldBe("2");
+        vm.ErrorSpans.ShouldBe(2);
         vm.ErrorSpanPercent.ShouldBe("25.0%");
         vm.ErrorSpanHint.ShouldBe("non-transient");
-        vm.EventCountText.ShouldBe("3");
+        vm.SpanEvents.ShouldBe(3);
         vm.MetricsStartedText.ShouldBe("8");
         vm.MetricsCompletedText.ShouldBe("6");
         vm.MetricsRetriesText.ShouldBe("2");
@@ -102,12 +107,10 @@ public sealed class OpenTelemetryViewModelTests
         vm.SpanRows.Count.ShouldBe(9);
         var root = vm.SpanRows[0];
         root.IsRootRow.ShouldBeTrue();
-        root.IsChild.ShouldBeFalse();
         root.Top.ShouldBe(8);
-        vm.SpanRows.Skip(1).ShouldAllBe(static r => r.IsChild && Math.Abs(r.Top - 7) < 0.001 && r.Left >= 0 && r.Width >= 3);
+        vm.SpanRows.Skip(1).ShouldAllBe(static r => !r.IsRoot && Math.Abs(r.Top - 7) < 0.001 && r.Left >= 0 && r.Width >= 3);
         vm.SpanRows.ShouldAllBe(static r => Math.Abs(r.StatusLeft - (r.Left + r.Width + 6)) < 0.001 && Math.Abs(r.MarkerTextLeft - (r.MarkerLeft + 12)) < 0.001);
         vm.MoreSpansText.ShouldBe("  +4 more child spans");
-        vm.SelectedItemIndex.ShouldBe(0);
         vm.SpanTags.ShouldContain(static t => t.Key == "rivulet.error.transient" && t.IsError);
         vm.SpanTags.ShouldContain(new OtelTagRow("export.target", vm.ExportTarget, false));
         // Retry events are not state events: only the exception of the item that fails for good counts.
@@ -118,7 +121,7 @@ public sealed class OpenTelemetryViewModelTests
         trace.IsSelected.ShouldBeTrue();
         trace.Meta.ShouldBe(vm.RecentTraceMeta);
         trace.Name.ShouldContain("FetchUrls");
-        vm.HasTraces.ShouldBeTrue();
+        vm.HasNoTraces.ShouldBeFalse();
 
         vm.Tracing = false;
 

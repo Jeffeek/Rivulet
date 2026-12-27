@@ -23,7 +23,7 @@
         <Border Grid.Column="2" Classes="vsep" Margin="0,12" />
         <StackPanel Grid.Column="2" Margin="14,10" Spacing="3">
           <TextBlock Text="Throughput" Classes="muted" />
-          <TextBlock Text="{Binding ThroughputText}" Classes="value cyan" FontSize="20" VerticalAlignment="Bottom" />
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom"><TextBlock Text="{Binding ThroughputText}" Classes="value cyan" FontSize="20" /><TextBlock Text="{Binding BatchesText, StringFormat='{}{0} batches'}" Classes="muted" VerticalAlignment="Bottom" Margin="0,0,0,3" /></StackPanel>
         </StackPanel>
         <Border Grid.Column="3" Classes="vsep" Margin="0,12" />
         <StackPanel Grid.Column="3" Margin="14,10" Spacing="3">
@@ -97,7 +97,7 @@
                   <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding TargetTable}" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="{Binding PercentText}" Classes="mono-xs cyan" /></Grid>
                   <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="4">
                     <TextBlock Text="{Binding CommittedRows}" Classes="value" FontSize="26" />
-                    <TextBlock Text="{Binding TotalRowsText, StringFormat='of {0} rows loaded'}" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Source={x:Static vm:MySqlViewModel.TotalRowsText}, StringFormat='of {0} rows loaded'}" Classes="muted" TextWrapping="Wrap" />
                   </StackPanel>
                   <ProgressBar Grid.Row="2" Value="{Binding Percent}" Maximum="100" />
                 </Grid>
@@ -155,6 +155,20 @@
                           <TextBlock Grid.Column="2" Text="{Binding Size}" Classes="mono-sm" />
                           <TextBlock Grid.Column="3" Text="{Binding State}" Classes="mono-sm" Classes.success="{Binding IsOk}" Classes.cyan="{Binding IsRun}" Classes.error="{Binding IsFail}" Classes.neutral="{Binding IsQueued}" />
                         </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
+            </TabItem>
+            <TabItem Header="Column mapping">
+              <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="220,Auto,220" Margin="14,8,14,4"><TextBlock Text="Source column" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Destination column" Classes="muted" FontSize="11" /></Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding MappingRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:MappingRow">
+                        <Grid ColumnDefinitions="220,Auto,220" Margin="14,3"><TextBlock Text="{Binding Source}" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="→" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0" /><TextBlock Grid.Column="2" Text="{Binding Destination}" Classes="mono-sm cyan" /></Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>

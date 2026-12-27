@@ -22,8 +22,11 @@ public sealed class DemoExecutorHostingTests
         return monitor;
     }
 
-    [Theory, InlineData(DemoSpec.DefaultHostingWorkerService, DemoSpec.DefaultHostingProfile, DemoSpec.DefaultHostingConfigurationSource, true),
-     InlineData(BackgroundWorker, "unknown profile", "environment variables", false)]
+    [
+        Theory,
+        InlineData(DemoSpec.DefaultHostingWorkerService, DemoSpec.DefaultHostingProfile, DemoSpec.DefaultHostingConfigurationSource, true),
+        InlineData(BackgroundWorker, "unknown profile", "environment variables", false)
+    ]
     public async Task Run_UntilCanceled_ProcessesReportsHealthAndDrains(
         string worker,
         string profile,
@@ -76,7 +79,11 @@ public sealed class DemoExecutorHostingTests
         ((double)monitor.HostingProcessed).ShouldBeLessThanOrEqualTo(ceiling);
     }
 
-    [Theory, InlineData(DemoSpec.DefaultHostingWorkerService), InlineData(BackgroundWorker)]
+    [
+        Theory,
+        InlineData(DemoSpec.DefaultHostingWorkerService),
+        InlineData(BackgroundWorker)
+    ]
     public async Task Run_CanceledToken_ReturnsWithoutProducingItems(string worker)
     {
         var monitor = new DemoRunMonitor();

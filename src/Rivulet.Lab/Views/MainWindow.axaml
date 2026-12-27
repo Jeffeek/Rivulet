@@ -55,7 +55,7 @@
           <TextBlock Grid.Column="1" Text="Rivulet" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
           <TextBlock Grid.Column="2" Text="Lab" Classes="muted" FontSize="13" VerticalAlignment="Center" Margin="-4,0,0,0"/>
           <Border Grid.Column="3" Classes="badge" Background="{DynamicResource SurfaceVariantBrush}" VerticalAlignment="Center">
-            <TextBlock Text="{Binding VersionPill}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{x:Static vm:ShellViewModel.VersionPill}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
           </Border>
         </Grid>
 

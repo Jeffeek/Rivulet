@@ -43,7 +43,7 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _bufferCapacity = PipelinePresets.Resilient.BufferCapacity;
 
-    public IReadOnlyList<string> Pipelines { get; } = [.. PipelinePresets.All.Select(static p => p.Name)];
+    public static IReadOnlyList<string> Pipelines { get; } = [.. PipelinePresets.All.Select(static p => p.Name)];
     public ObservableCollection<StageItem> Stages { get; } = [];
     public ObservableCollection<PipelineErrorRow> ErrorRows { get; } = [];
     public ObservableCollection<PipelineStageMetric> StageMetrics { get; } = [];
@@ -84,14 +84,12 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
     public string SelectedStageBufferCapacityText => $"ChannelBoundedCapacity: {BufferCapacity} ·";
     public string SelectedStageBackpressureText => BufferRows.Any(static b => b.Buffered > 0) ? "Backpressure active" : "Backpressure idle";
     public string ResilienceSummary => $"{PipelineRetries} retries · CB {CircuitBreakerThreshold} · {RateLimitPerSecond}/s";
-    public string BufferSummary => $"Buffer {BufferCount} / {BufferCapacity}";
     public string EtaLine => $"ETA {EtaText} · {Stages.Count} stages";
     public string ThroughputText => string.Format(CultureInfo.InvariantCulture, "{0:0} items/s", Throughput);
     public string BatchesText => (BatchSize > 0 ? Completed / BatchSize : 0).ToString(CultureInfo.InvariantCulture);
     public string BatchDetailText => $"row batches · size {BatchSize}";
     public string BufferText => $"Buffer {BufferCount} / {BufferCapacity}";
     public string ErrorPercentText => string.Format(CultureInfo.InvariantCulture, "{0:0.0}% fail", Errors * 100.0 / Total);
-    public string ErrorTabHeader => $"Errors {Errors}";
     public string BottleneckCaption => $"{Stages.FirstOrDefault(static s => s.IsBottleneck)?.Name ?? Stages.FirstOrDefault()?.Name ?? "—"} cap";
 
     public string ErrorStagesText
@@ -176,7 +174,6 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
         OnPropertyChanged(nameof(BottleneckCaption));
         OnPropertyChanged(nameof(BufferText));
-        OnPropertyChanged(nameof(BufferSummary));
         OnPropertyChanged(nameof(ErrorStagesText));
     }
 
@@ -259,7 +256,6 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
 
     partial void OnBufferCapacityChanged(int value)
     {
-        OnPropertyChanged(nameof(BufferSummary));
         EnsureLastFlags();
         NotifyComputed();
     }
@@ -500,9 +496,7 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(BatchesText));
         OnPropertyChanged(nameof(BatchDetailText));
         OnPropertyChanged(nameof(BufferText));
-        OnPropertyChanged(nameof(ErrorTabHeader));
         OnPropertyChanged(nameof(ErrorPercentText));
-        OnPropertyChanged(nameof(BufferSummary));
         OnPropertyChanged(nameof(BottleneckCaption));
         OnPropertyChanged(nameof(ErrorStagesText));
         OnPropertyChanged(nameof(StageFlowCaption));

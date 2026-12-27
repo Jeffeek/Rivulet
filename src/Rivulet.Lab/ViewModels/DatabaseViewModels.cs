@@ -65,10 +65,7 @@ public sealed record FormatOptionRow(
     string Api,
     string Detail,
     bool IsCurrent
-)
-{
-    public bool IsNotCurrent => !IsCurrent;
-}
+);
 
 public sealed partial class SqlViewModel : DemoViewModelBase
 {
@@ -106,18 +103,15 @@ public sealed partial class SqlViewModel : DemoViewModelBase
     public override string ScreenTitle => "Parallel ADO.NET queries, commands & bulk inserts";
     public override string ScreenSubtitle => "Connection-pool-aware parallel DbConnection execution against a real in-memory SQLite database with per-item retries.";
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
     public int TotalStatements => Mode == "Bulk" ? Math.Max(1, DemoSpec.SqlBulkRowCount / DemoSpec.SqlBulkBatchSize) : DemoSpec.SqlStatementCount;
     public string StatementsText => $"{Statements} / {TotalStatements}";
     public bool IsQueries => Mode == "Queries";
     public bool IsCommands => Mode == "Commands";
     public bool IsBulk => Mode == "Bulk";
-    public bool HasErrors => Errors > 0;
     public bool HasNoErrors => Errors == 0;
     public string ThroughputText => string.Format(CultureInfo.InvariantCulture, "{0:0} rows/s", RowsPerSecond);
     public int PoolMax => Math.Clamp(Concurrency, 1, 32);
     public int Waiting => Math.Max(0, TotalStatements - (Monitor?.Started ?? 0));
-    public string PoolSummary => $"{PoolConnections}  {PoolMax} max · {Waiting} waiting";
     public string PoolLarge => $"Active {PoolConnections} /\nPool {PoolMax}";
     public string PoolCaption => $"{PoolMax} max · {Waiting} waiting";
     public string TimeoutCaption => $"{CommandTimeout} s timeout";
@@ -147,9 +141,9 @@ public sealed partial class SqlViewModel : DemoViewModelBase
     public ObservableCollection<SqlPoolSlot> PoolSlots { get; } = [];
     public ObservableCollection<SqlStatementRow> StatementsList { get; } = [];
     public ObservableCollection<SqlStatementRow> LaneRows { get; } = [];
-    public IReadOnlyList<string> Providers { get; } = ["SQLite", "SQL Server", "PostgreSQL", "MySQL"];
-    public IReadOnlyList<string> IsolationLevels { get; } = ["ReadCommitted", "ReadUncommitted", "RepeatableRead", "Serializable"];
-    public IReadOnlyList<ErrorMode> ErrorModes { get; } = [.. Enum.GetValues<ErrorMode>()];
+    public static IReadOnlyList<string> Providers { get; } = ["SQLite", "SQL Server", "PostgreSQL", "MySQL"];
+    public static IReadOnlyList<string> IsolationLevels { get; } = ["ReadCommitted", "ReadUncommitted", "RepeatableRead", "Serializable"];
+    public static IReadOnlyList<ErrorMode> ErrorModes { get; } = [.. Enum.GetValues<ErrorMode>()];
 
     public string CodeSnippet
     {
@@ -205,7 +199,6 @@ public sealed partial class SqlViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(Waiting));
         OnPropertyChanged(nameof(WaitingText));
         OnPropertyChanged(nameof(PoolCaption));
-        OnPropertyChanged(nameof(PoolSummary));
         OnPropertyChanged(nameof(PoolTabSummary));
         OnPropertyChanged(nameof(FlowQueryText));
         OnPropertyChanged(nameof(CodeSnippet));
@@ -233,19 +226,16 @@ public sealed partial class SqlViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(Waiting));
         OnPropertyChanged(nameof(WaitingText));
         OnPropertyChanged(nameof(PoolCaption));
-        OnPropertyChanged(nameof(PoolSummary));
         OnPropertyChanged(nameof(PoolTabSummary));
     }
 
     partial void OnErrorsChanged(int value)
     {
-        OnPropertyChanged(nameof(HasErrors));
         OnPropertyChanged(nameof(HasNoErrors));
     }
 
     partial void OnPoolConnectionsChanged(int value)
     {
-        OnPropertyChanged(nameof(PoolSummary));
         OnPropertyChanged(nameof(PoolLarge));
         OnPropertyChanged(nameof(PoolTabSummary));
         OnPropertyChanged(nameof(PoolCaption));
@@ -265,7 +255,6 @@ public sealed partial class SqlViewModel : DemoViewModelBase
     {
         OnPropertyChanged(nameof(PoolMax));
         OnPropertyChanged(nameof(PoolCaption));
-        OnPropertyChanged(nameof(PoolSummary));
         OnPropertyChanged(nameof(PoolLarge));
         OnPropertyChanged(nameof(PoolTabSummary));
         OnPropertyChanged(nameof(CodeSnippet));
@@ -403,7 +392,6 @@ public sealed partial class SqlViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(LatencyText));
         OnPropertyChanged(nameof(ThroughputText));
         OnPropertyChanged(nameof(PoolCaption));
-        OnPropertyChanged(nameof(PoolSummary));
         OnPropertyChanged(nameof(PoolLarge));
         OnPropertyChanged(nameof(PoolTabSummary));
         OnPropertyChanged(nameof(Waiting));
@@ -455,10 +443,9 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
     public override string ScreenTitle => "High-speed parallel SqlBulkCopy";
     public override string ScreenSubtitle => "Simulated partitioned SqlBulkCopy streams with explicit column mappings, KeepIdentity, and CheckConstraints.";
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
-    public int TotalRows => DemoSpec.SqlServerTotalRows;
+    public static int TotalRows => DemoSpec.SqlServerTotalRows;
     public string RowsText => string.Format(CultureInfo.InvariantCulture, "{0:N0} / {1:N0}", RowsLoaded, TotalRows);
-    public string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
+    public static string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
     public string PercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", RowsLoaded * 100.0 / TotalRows);
     public double Percent => RowsLoaded * 100.0 / TotalRows;
     public string CommittedRows => RowsLoaded.ToString("N0", CultureInfo.InvariantCulture);
@@ -480,12 +467,12 @@ public sealed partial class SqlServerViewModel : DemoViewModelBase
     public string ErrorsCaption => Errors > 0 ? $"{Errors} failed batch{(Errors == 1 ? "" : "es")}" : RowsLoaded > 0 ? "clean run" : "no errors";
     public string StreamsCaption => $"{Concurrency} streams";
     public string SourceBatchesCaption => $"Source {(IsDataTable ? "DataTable" : "IDataReader")} batches ({BatchSize:N0} rows)";
-    public string MappingSummary => string.Join(" · ", Mappings.Select(static m => $"{m.Source} → {m.Destination}"));
+    public static string MappingSummary => string.Join(" · ", Mappings.Select(static m => $"{m.Source} → {m.Destination}"));
     public bool HasErrors => Errors > 0;
     public bool HasNoErrors => Errors == 0;
-    public IReadOnlyList<ErrorMode> ErrorModes { get; } = [.. Enum.GetValues<ErrorMode>()];
+    public static IReadOnlyList<ErrorMode> ErrorModes { get; } = [.. Enum.GetValues<ErrorMode>()];
 
-    public IReadOnlyList<MappingRow> Mappings { get; } =
+    public static IReadOnlyList<MappingRow> Mappings { get; } =
     [
         new("UserId", "Id"),
         new("FullName", "Name"),
@@ -734,9 +721,8 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
     public override string ScreenTitle => "Parallel Npgsql binary COPY streams";
     public override string ScreenSubtitle => "Simulated high-throughput NpgsqlBeginBinaryImport workers streaming typed rows into PostgreSQL tables.";
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
-    public int TotalRows => DemoSpec.PostgreSqlTotalRows;
-    public string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
+    public static int TotalRows => DemoSpec.PostgreSqlTotalRows;
+    public static string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
     public bool IsBinary => Format == "Binary";
     public bool IsCsv => Format == "CSV";
     public bool IsText => Format == "Text";
@@ -747,8 +733,7 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
     public string CommittedRows => RowsLoaded.ToString("N0", CultureInfo.InvariantCulture);
     public string FormatSpeedHint => Format switch { "Binary" => "Fastest · lowest memory", "CSV" => "CSV text with delimiter, quote and header", _ => "Delimited text stream" };
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
-    public string FormatBadge => "Binary > CSV > Text";
+    public static string FormatBadge => "Binary > CSV > Text";
 
     public string CopyCommandText
     {
@@ -766,8 +751,6 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
     }
 
     public string TargetTable => ParseTable().Name;
-    public string ColumnsText => string.Join(", ", ParseTable().Columns);
-    public bool HasErrors => Errors > 0;
     public bool HasNoErrors => Errors == 0;
     public int Batches => Monitor is null ? 0 : Monitor.Completed + Monitor.ErrorCount;
     public string BatchesText => Batches.ToString(CultureInfo.InvariantCulture);
@@ -780,7 +763,6 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
         : string.Format(CultureInfo.InvariantCulture, "{0:N0} rows/s", RowsLoaded / Math.Max(0.1, Monitor.Elapsed.TotalSeconds));
 
     public string ImportersCaption => $"{Concurrency} parallel importers";
-    public string FormatTabHint => Format;
     public string ImporterName => Format switch { "Binary" => "NpgsqlBeginBinaryImport", "CSV" => "NpgsqlBeginTextImport", _ => "COPY FROM STDIN" };
     public ObservableCollection<FormatOptionRow> FormatRows { get; } = [];
     public ObservableCollection<DbErrorRow> ErrorRows { get; } = [];
@@ -837,7 +819,6 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(FormatSpeedHint));
         OnPropertyChanged(nameof(CopyCommandText));
         OnPropertyChanged(nameof(CodeSnippet));
-        OnPropertyChanged(nameof(FormatTabHint));
         OnPropertyChanged(nameof(ImporterName));
         RefreshFormats();
         RebuildBatches();
@@ -856,7 +837,6 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
     {
         OnPropertyChanged(nameof(CopyCommandText));
         OnPropertyChanged(nameof(TargetTable));
-        OnPropertyChanged(nameof(ColumnsText));
         OnPropertyChanged(nameof(CodeSnippet));
         RebuildMappings();
     }
@@ -892,7 +872,6 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
 
     partial void OnErrorsChanged(int value)
     {
-        OnPropertyChanged(nameof(HasErrors));
         OnPropertyChanged(nameof(HasNoErrors));
         RebuildBatches();
     }
@@ -1053,13 +1032,11 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _activeWorkers;
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
     // ReSharper disable once MemberCanBePrivate.Global
-    public int TotalRows => DemoSpec.MySqlTotalRows;
-    public string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
+    public static int TotalRows => DemoSpec.MySqlTotalRows;
+    public static string TotalRowsText => TotalRows.ToString("N0", CultureInfo.InvariantCulture);
     public bool IsCsvFiles => Source == "CSV files";
     public bool IsCsvStrings => Source == "CSV strings";
-    public string SourceCaption => Source;
     public string RowsText => string.Format(CultureInfo.InvariantCulture, "{0:N0} / {1:N0}", RowsLoaded, TotalRows);
     public string PercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", RowsLoaded * 100.0 / TotalRows);
     public double Percent => RowsLoaded * 100.0 / TotalRows;
@@ -1079,7 +1056,6 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
     public string FilesCaption => IsCsvFiles ? $"{DemoSpec.MySqlFileCount} CSV files" : "in-memory CSV strings";
     public string FilesValueText => IsCsvFiles ? DemoSpec.MySqlFileCount.ToString(CultureInfo.InvariantCulture) : "0";
     public string FilesHeader => Source;
-    public bool HasErrors => Errors > 0;
     public bool HasNoErrors => Errors == 0;
     public ObservableCollection<DbErrorRow> ErrorRows { get; } = [];
     public ObservableCollection<ProviderBatchRow> BatchRows { get; } = [];
@@ -1118,7 +1094,6 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
     {
         OnPropertyChanged(nameof(IsCsvFiles));
         OnPropertyChanged(nameof(IsCsvStrings));
-        OnPropertyChanged(nameof(SourceCaption));
         OnPropertyChanged(nameof(FilesCaption));
         OnPropertyChanged(nameof(FilesValueText));
         OnPropertyChanged(nameof(FilesHeader));
@@ -1178,7 +1153,6 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
 
     partial void OnErrorsChanged(int value)
     {
-        OnPropertyChanged(nameof(HasErrors));
         OnPropertyChanged(nameof(HasNoErrors));
         RebuildBatches();
         RebuildFiles();

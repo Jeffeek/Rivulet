@@ -21,12 +21,8 @@ public sealed class WorkerRowTests
     {
         var lane = new LaneRow("W1");
         lane.Label.ShouldBe("W1 · —");
-        lane.StateText.ShouldBe("Idle");
         var changed = new List<string?>();
         lane.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
-
-        lane.StateText = "Waiting";
-        changed.ShouldContain(nameof(WorkerLaneRow.StateText));
 
         lane.File = "a.json";
         lane.Progress = 41.6;

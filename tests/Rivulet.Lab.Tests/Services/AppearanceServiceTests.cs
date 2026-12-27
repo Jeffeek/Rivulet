@@ -62,7 +62,12 @@ public sealed class AppearanceServiceTests
         Service.Settings.Density.ShouldBe(Density.Compact);
     });
 
-    [Theory, InlineData("{ not json"), InlineData("null"), InlineData("""{"Mode":"Sepia","Density":"Compact"}""")]
+    [
+        Theory,
+        InlineData("{ not json"),
+        InlineData("null"),
+        InlineData("""{"Mode":"Sepia","Density":"Compact"}""")
+    ]
     public Task Load_UnusableFile_FallsBackToDefaults(string json) => Ui.Run(() =>
     {
         Service.Update(static s => s.Mode = ThemeMode.Light);
@@ -75,9 +80,14 @@ public sealed class AppearanceServiceTests
         Service.Settings.CustomAccentHex.ShouldBe(AppearanceSettings.DefaultAccentHex);
     });
 
-    [Theory, InlineData("null", AppearanceSettings.DefaultAccentHex), InlineData("\"\"", AppearanceSettings.DefaultAccentHex),
-     InlineData("\"   \"", AppearanceSettings.DefaultAccentHex), InlineData("\"nonsense\"", AppearanceSettings.DefaultAccentHex),
-     InlineData("\"#ABCDEF\"", "#ABCDEF")]
+    [
+        Theory,
+        InlineData("null", AppearanceSettings.DefaultAccentHex),
+        InlineData("\"\"", AppearanceSettings.DefaultAccentHex),
+        InlineData("\"   \"", AppearanceSettings.DefaultAccentHex),
+        InlineData("\"nonsense\"", AppearanceSettings.DefaultAccentHex),
+        InlineData("\"#ABCDEF\"", "#ABCDEF")
+    ]
     public Task Load_CustomAccent_ReplacesOnlyInvalidValues(string jsonValue, string expected) => Ui.Run(() =>
     {
         WriteSettings($$"""{"Density":"Compact","CustomAccentHex":{{jsonValue}}}""");
@@ -147,7 +157,13 @@ public sealed class AppearanceServiceTests
         void OnChanged() => changes++;
     });
 
-    [Theory, InlineData(true, false, true), InlineData(true, true, false), InlineData(false, false, false), InlineData(false, true, false)]
+    [
+        Theory,
+        InlineData(true, false, true),
+        InlineData(true, true, false),
+        InlineData(false, false, false),
+        InlineData(false, true, false)
+    ]
     public Task AnimationsEnabled_RequiresExtraMotionsWithoutReduceMotion(bool extra, bool reduce, bool expected) => Ui.Run(() =>
     {
         Service.Update(s =>
@@ -159,27 +175,32 @@ public sealed class AppearanceServiceTests
         Service.AnimationsEnabled.ShouldBe(expected);
     });
 
-    [Theory, InlineData(ThemeMode.Dark,
-         ThemePreset.RivuletDark,
-         true,
-         "#0A0F16",
-         "#E8EEF7",
-         180), InlineData(ThemeMode.Light,
-         ThemePreset.RivuletLight,
-         false,
-         "#F4F7FB",
-         "#162033",
-         160), InlineData(ThemeMode.Dark,
-         ThemePreset.HighContrast,
-         true,
-         "#000000",
-         "#FFFFFF",
-         180), InlineData(ThemeMode.Light,
-         ThemePreset.HighContrast,
-         false,
-         "#000000",
-         "#FFFFFF",
-         160)]
+    [
+        Theory,
+        InlineData(ThemeMode.Dark,
+            ThemePreset.RivuletDark,
+            true,
+            "#0A0F16",
+            "#E8EEF7",
+            180),
+        InlineData(ThemeMode.Light,
+            ThemePreset.RivuletLight,
+            false,
+            "#F4F7FB",
+            "#162033",
+            160),
+        InlineData(ThemeMode.Dark,
+            ThemePreset.HighContrast,
+            true,
+            "#000000",
+            "#FFFFFF",
+            180),
+        InlineData(ThemeMode.Light,
+            ThemePreset.HighContrast,
+            false,
+            "#000000",
+            "#FFFFFF",
+            160)]
     public Task Update_AppliesThemeVariantAndPalette(
         ThemeMode mode,
         ThemePreset preset,
@@ -202,12 +223,17 @@ public sealed class AppearanceServiceTests
         Resource("OverlayBrush").A.ShouldBe((byte)overlayAlpha);
     });
 
-    [Theory, InlineData(AccentChoice.Cyan, true, null, "#0FA4CA"), InlineData(AccentChoice.Cobalt, false, null, "#2563EB"),
-     InlineData(AccentChoice.Violet, true, null, "#6D5BD0"), InlineData(AccentChoice.Indigo, true, "#123456", AppearanceSettings.DarkIndigoAccentHex),
-     InlineData(AccentChoice.Indigo, false, "#123456", AppearanceSettings.DefaultAccentHex),
-     InlineData(AccentChoice.Custom, true, "#123456", "#123456"),
-     InlineData(AccentChoice.Custom, true, "bogus", AppearanceSettings.DarkIndigoAccentHex),
-     InlineData(AccentChoice.Custom, false, null, AppearanceSettings.DefaultAccentHex)]
+    [
+        Theory,
+        InlineData(AccentChoice.Cyan, true, null, "#0FA4CA"),
+        InlineData(AccentChoice.Cobalt, false, null, "#2563EB"),
+        InlineData(AccentChoice.Violet, true, null, "#6D5BD0"),
+        InlineData(AccentChoice.Indigo, true, "#123456", AppearanceSettings.DarkIndigoAccentHex),
+        InlineData(AccentChoice.Indigo, false, "#123456", AppearanceSettings.DefaultAccentHex),
+        InlineData(AccentChoice.Custom, true, "#123456", "#123456"),
+        InlineData(AccentChoice.Custom, true, "bogus", AppearanceSettings.DarkIndigoAccentHex),
+        InlineData(AccentChoice.Custom, false, null, AppearanceSettings.DefaultAccentHex)
+    ]
     public Task AccentColor_ResolvesChoice(
         AccentChoice accent,
         bool dark,
@@ -216,7 +242,11 @@ public sealed class AppearanceServiceTests
     ) => Ui.Run(() =>
         AppearanceService.ToHex(AppearanceService.AccentColor(accent, dark, custom)).ShouldBe(expected));
 
-    [Theory, InlineData(ThemeMode.Dark, "#FF1E1E", "#45121A"), InlineData(ThemeMode.Light, "#E00000", "#FFC6C6")]
+    [
+        Theory,
+        InlineData(ThemeMode.Dark, "#FF1E1E", "#45121A"),
+        InlineData(ThemeMode.Light, "#E00000", "#FFC6C6")
+    ]
     public Task Update_CustomAccent_DerivesHoverTintAndSystemShades(ThemeMode mode, string hover, string tint) => Ui.Run(() =>
     {
         Service.Update(s =>
@@ -237,7 +267,13 @@ public sealed class AppearanceServiceTests
         Accent("SystemAccentColorLight3").G.ShouldBeGreaterThan(Accent("SystemAccentColorLight2").G);
     });
 
-    [Theory, InlineData("#FFFFFF", "#0A0F16"), InlineData("#FFFF00", "#0A0F16"), InlineData("#000000", "#FFFFFF"), InlineData("#0000FF", "#FFFFFF")]
+    [
+        Theory,
+        InlineData("#FFFFFF", "#0A0F16"),
+        InlineData("#FFFF00", "#0A0F16"),
+        InlineData("#000000", "#FFFFFF"),
+        InlineData("#0000FF", "#FFFFFF")
+    ]
     public Task Update_PicksReadableTextOnPrimary(string accent, string expected) => Ui.Run(() =>
     {
         Service.Update(s =>

@@ -11,7 +11,7 @@ public sealed class IoViewModelTests
     {
         var vm = new IoViewModel();
 
-        vm.TotalFiles.ShouldBe(24);
+        IoViewModel.TotalFiles.ShouldBe(24);
         vm.GlobRows.Count.ShouldBe(24);
         vm.GlobRows[0].Name.ShouldBe("event-001.json");
         vm.GlobRows[^1].Name.ShouldBe("event-024.json");
@@ -31,10 +31,14 @@ public sealed class IoViewModelTests
         vm.CompletedFilesText.ShouldBe("0");
     });
 
-    [Theory, InlineData("Read", "read", "files.ReadAllTextParallelAsync("), InlineData("Write", "write", "writes.WriteAllTextParallelAsync("),
-     InlineData("Copy", "copy", "CopyDirectoryFilesParallelAsync(\"data/\", \"processed/\", \"*.json\""),
-     InlineData("Delete", "delete", "DeleteDirectoryFilesParallelAsync(\"data/\", \"*.json\""),
-     InlineData("Transform", "transform", "TransformDirectoryFilesParallelAsync(\"data/\", \"processed/\", \"*.json\"")]
+    [
+        Theory,
+        InlineData("Read", "read", "files.ReadAllTextParallelAsync("),
+        InlineData("Write", "write", "writes.WriteAllTextParallelAsync("),
+        InlineData("Copy", "copy", "CopyDirectoryFilesParallelAsync(\"data/\", \"processed/\", \"*.json\""),
+        InlineData("Delete", "delete", "DeleteDirectoryFilesParallelAsync(\"data/\", \"*.json\""),
+        InlineData("Transform", "transform", "TransformDirectoryFilesParallelAsync(\"data/\", \"processed/\", \"*.json\"")
+    ]
     public Task SetOperation_UpdatesFlagsVerbAndSnippet(string operation, string verb, string call) => Ui.Run(() =>
     {
         var vm = new IoViewModel();
@@ -47,17 +51,20 @@ public sealed class IoViewModelTests
         vm.CodeSnippet.ShouldContain(call);
     });
 
-    [Theory, InlineData(true,
-         "Atomic",
-         "tmp → replace",
-         "Atomic ON",
-         "tmp → replace commit",
-         "event-003.json.tmp → event-003.json"), InlineData(false,
-         "Direct",
-         "overwrite in place",
-         "Atomic OFF",
-         "direct overwrite",
-         "event-003.json overwritten in place")]
+    [
+        Theory,
+        InlineData(true,
+            "Atomic",
+            "tmp → replace",
+            "Atomic ON",
+            "tmp → replace commit",
+            "event-003.json.tmp → event-003.json"),
+        InlineData(false,
+            "Direct",
+            "overwrite in place",
+            "Atomic OFF",
+            "direct overwrite",
+            "event-003.json overwritten in place")]
     public Task AtomicWrite_DrivesWriteModeTexts(
         bool atomic,
         string mode,
@@ -72,15 +79,17 @@ public sealed class IoViewModelTests
         vm.WriteModeText.ShouldBe(mode);
         vm.WriteModeDetail.ShouldBe(detail);
         vm.AtomicBadge.ShouldBe(badge);
-        vm.AtomicOn.ShouldBe(atomic);
-        vm.AtomicOff.ShouldBe(!atomic);
         vm.DestinationCommitTitle.ShouldBe(title);
         vm.DestinationCommitText.ShouldBe(commit);
         vm.FlowCaption.ShouldBe($"data/*.json → processed/*.json · {(atomic ? "Atomic tmp → replace" : "Direct overwrite")}");
         vm.CodeSnippet.ShouldContain(atomic ? "// write mode: atomic tmp" : "// write mode: direct overwrite");
     });
 
-    [Theory, InlineData("*.csv", "event-001.csv"), InlineData("*", "event-001.json")]
+    [
+        Theory,
+        InlineData("*.csv", "event-001.csv"),
+        InlineData("*", "event-001.json")
+    ]
     public Task GlobPattern_WhenStopped_RenamesRows(string pattern, string first) => Ui.Run(() =>
     {
         var vm = new IoViewModel { GlobPattern = pattern };
@@ -116,8 +125,15 @@ public sealed class IoViewModelTests
         vm.CodeSnippet.ShouldContain("\"in/\", \"out/\"");
     });
 
-    [Theory, InlineData("Read", true, "data"), InlineData("Write", true, "processed"), InlineData("Copy", false, "processed"),
-     InlineData("Delete", true, "data"), InlineData("Transform", true, "processed"), InlineData("Transform", false, "processed")]
+    [
+        Theory,
+        InlineData("Read", true, "data"),
+        InlineData("Write", true, "processed"),
+        InlineData("Copy", false, "processed"),
+        InlineData("Delete", true, "data"),
+        InlineData("Transform", true, "processed"),
+        InlineData("Transform", false, "processed")
+    ]
     public Task Run_CompletesEveryFileAndLogsIt(string operation, bool atomic, string directory) => Ui.Run(async () =>
     {
         var vm = new IoViewModel { Operation = operation, AtomicWrite = atomic };
@@ -129,7 +145,7 @@ public sealed class IoViewModelTests
         vm.TransformedText.ShouldBe("24 / 24");
         vm.ActiveWorkers.ShouldBe(0);
         vm.GlobRows.ShouldAllBe(static r => r.IsDone && !r.IsActive && !r.IsQueued && r.StateText == "Done");
-        vm.WorkerRows.ShouldAllBe(static w => !w.IsActive && w.File == "—");
+        vm.WorkerRows.ShouldAllBe(static w => w.Progress == 0 && w.File == "—");
         vm.OutputRows.Count.ShouldBe(20);
         vm.OutputRows.ShouldAllBe(l => l.StartsWith(directory, StringComparison.Ordinal));
         vm.OutputRows.ShouldAllBe(l => l.Contains(atomic ? "written atomically" : "overwritten directly"));

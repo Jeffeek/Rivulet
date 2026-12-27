@@ -14,7 +14,7 @@
         <StackPanel Margin="14,10" Spacing="3">
           <TextBlock Text="Files" Classes="muted" />
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-            <TextBlock Text="{Binding FilesCountText}" Classes="value" />
+            <TextBlock Text="{x:Static vm:CsvViewModel.FilesCountText}" Classes="value" />
             <TextBlock Text="{Binding ActiveWorkersText}" Classes="mono-xs cyan" VerticalAlignment="Bottom" Margin="0,0,0,4" />
           </StackPanel>
         </StackPanel>
@@ -62,7 +62,7 @@
             </StackPanel>
             <StackPanel Spacing="5">
               <TextBlock Text="Input files" Classes="medium" FontSize="12" />
-              <ItemsControl ItemsSource="{Binding InputFiles}">
+              <ItemsControl ItemsSource="{x:Static vm:CsvViewModel.InputFiles}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="x:String">
                     <Border Classes="inset" Padding="8,5" Margin="0,0,0,5">
@@ -77,8 +77,8 @@
             <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding StreamLabel}" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding StreamOrdered, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
             <Border Classes="hsep" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8" RowSpacing="6">
-              <StackPanel Spacing="3"><TextBlock Text="Encoding" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding Encodings}" SelectedItem="{Binding Encoding, Mode=TwoWay}" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="Culture" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding Cultures}" SelectedItem="{Binding Culture, Mode=TwoWay}" /></StackPanel>
+              <StackPanel Spacing="3"><TextBlock Text="Encoding" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{x:Static vm:CsvViewModel.Encodings}" SelectedItem="{Binding Encoding, Mode=TwoWay}" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="Culture" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{x:Static vm:CsvViewModel.Cultures}" SelectedItem="{Binding Culture, Mode=TwoWay}" /></StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Header" Classes="medium" FontSize="12" VerticalAlignment="Center" />
@@ -86,7 +86,7 @@
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <StackPanel Spacing="3"><TextBlock Text="Buffer size" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding BufferSize, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.CsvBufferMin}" Maximum="{x:Static models:DemoLimits.CsvBufferMax}" Increment="1024" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="ErrorMode" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding ErrorModes}" SelectedItem="{Binding ErrorMode, Mode=TwoWay}" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="ErrorMode" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{x:Static vm:CsvViewModel.ErrorModes}" SelectedItem="{Binding ErrorMode, Mode=TwoWay}" /></StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <StackPanel Spacing="3"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.ArrayConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>

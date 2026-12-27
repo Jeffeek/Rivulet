@@ -87,8 +87,14 @@ public sealed class SparklineTests
             });
     });
 
-    [Theory, InlineData(null, 200, 100), InlineData(new double[0], 200, 100), InlineData(new double[] { 5 }, 200, 100),
-     InlineData(new double[] { 1, 2 }, 1, 100), InlineData(new double[] { 1, 2 }, 200, 1)]
+    [
+        Theory,
+        InlineData(null, 200, 100),
+        InlineData(new double[0], 200, 100),
+        InlineData(new double[] { 5 }, 200, 100),
+        InlineData(new double[] { 1, 2 }, 1, 100),
+        InlineData(new double[] { 1, 2 }, 200, 1)
+    ]
     public Task Render_NothingToPlot_LeavesFrameBlank(double[]? values, double width, double height) => Ui.Run(() =>
     {
         Ui.DisableMotion();

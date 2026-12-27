@@ -41,17 +41,16 @@ public sealed class OverviewViewModelTests
     [Fact]
     public void Summary_ReflectsCatalogAndLibraryDefaults()
     {
-        var vm = new OverviewViewModel(static _ => { });
         var defaults = new ParallelOptionsRivulet();
 
-        vm.Core.ShouldBe(PackageCatalog.Core);
-        vm.PackageCountText.ShouldBe($"{PackageCatalog.All.Count} packages");
-        vm.CoreScenarioChips.ShouldBe(PackageCatalog.CoreScenarios);
-        vm.ScenarioCountText.ShouldBe($"{vm.CoreScenarioChips.Count} scenarios");
-        vm.FrameworksText.ShouldBe("net10.0 / net11.0");
-        vm.IntroText.ShouldContain(PackageCatalog.VersionLabel);
-        int.Parse(vm.DefaultMaxDegreeText, CultureInfo.InvariantCulture).ShouldBe(defaults.MaxDegreeOfParallelism);
-        int.Parse(vm.DefaultChannelCapacityText, CultureInfo.InvariantCulture).ShouldBe(defaults.ChannelCapacity);
-        vm.DefaultErrorModeText.ShouldBe(nameof(ErrorMode.FailFast));
+        OverviewViewModel.Core.ShouldBe(PackageCatalog.Core);
+        OverviewViewModel.PackageCountText.ShouldBe($"{PackageCatalog.All.Count} packages");
+        OverviewViewModel.CoreScenarioChips.ShouldBe(PackageCatalog.CoreScenarios);
+        OverviewViewModel.ScenarioCountText.ShouldBe($"{OverviewViewModel.CoreScenarioChips.Count} scenarios");
+        OverviewViewModel.FrameworksText.ShouldBe("net10.0 / net11.0");
+        OverviewViewModel.IntroText.ShouldContain(PackageCatalog.VersionLabel);
+        int.Parse(OverviewViewModel.DefaultMaxDegreeText, CultureInfo.InvariantCulture).ShouldBe(defaults.MaxDegreeOfParallelism);
+        int.Parse(OverviewViewModel.DefaultChannelCapacityText, CultureInfo.InvariantCulture).ShouldBe(defaults.ChannelCapacity);
+        OverviewViewModel.DefaultErrorModeText.ShouldBe(nameof(ErrorMode.FailFast));
     }
 }

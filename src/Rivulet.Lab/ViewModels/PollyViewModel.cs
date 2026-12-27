@@ -32,16 +32,14 @@ public sealed class PollyRaceRow
     public double Bar2Width { get; init; }
     public string Bar2Text { get; init; } = string.Empty;
     public string Bar2Kind { get; init; } = "neutral";
-    public double Bar2Top => 24;
+    public static double Bar2Top => 24;
     public double Bar1TextLeft => Bar1Left + 8;
     public double Bar2TextLeft => Bar2Left + 8;
-    public bool Bar1Loser => Bar1Kind == "loser";
     public bool Bar1Hedge => Bar1Kind == "hedge";
     public bool Bar1Primary => Bar1Kind == "primary";
     public bool Bar1Retry => Bar1Kind == "retry";
     public bool Bar1Fail => Bar1Kind == "fail";
     public bool Bar1Policy => Bar1Kind == "policy";
-    public bool Bar2Loser => Bar2Kind == "loser";
     public bool Bar2Hedge => Bar2Kind == "hedge";
     public bool Bar2Primary => Bar2Kind == "primary";
     public bool Bar2Retry => Bar2Kind == "retry";
@@ -97,8 +95,7 @@ public sealed partial class PollyViewModel : DemoViewModelBase
     public bool IsResultRetry => IntegrationMode == "Result retry";
     public bool IsConvert => IntegrationMode == "Convert to Polly";
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
-    public string PollyVersionText
+    public static string PollyVersionText
     {
         get
         {
@@ -113,7 +110,6 @@ public sealed partial class PollyViewModel : DemoViewModelBase
     public string HedgedWinsText => $"Hedged wins: {HedgedWins}";
     public string HedgedWinsDetail => MaxAttempts > 1 ? "Attempt 2 faster" : "hedging disabled (max attempts 1)";
     public string RetriesHint => $"{ResultRetry} backoff";
-    public string ErrorsHint => "fault rate";
 
     public string PipelineChain => IntegrationMode switch
     {
@@ -131,14 +127,11 @@ public sealed partial class PollyViewModel : DemoViewModelBase
         _ => "Policy execution"
     };
 
-    public bool HasAttempts => AttemptRows.Count > 0;
     public bool HasNoAttempts => AttemptRows.Count == 0;
-    public bool HasLogs => EventLines.Count > 0;
     public bool HasNoLogs => EventLines.Count == 0;
-    public bool HasOutput => OutputLines.Count > 0;
     public bool HasNoOutput => OutputLines.Count == 0;
-    public IReadOnlyList<string> ResultRetryOptions { get; } = ["HTTP 429", "HTTP 503", "TimeoutException", "Any transient error"];
-    public IReadOnlyList<string> ConversionMethods { get; } = ["ToPollyRetryPipeline", "ToPollyTimeoutPipeline", "ToPollyCircuitBreakerPipeline", "ToPollyPipeline"];
+    public static IReadOnlyList<string> ResultRetryOptions { get; } = ["HTTP 429", "HTTP 503", "TimeoutException", "Any transient error"];
+    public static IReadOnlyList<string> ConversionMethods { get; } = ["ToPollyRetryPipeline", "ToPollyTimeoutPipeline", "ToPollyCircuitBreakerPipeline", "ToPollyPipeline"];
     public ObservableCollection<PollyRaceRow> RaceRows { get; } = [];
     public ObservableCollection<PollyAttemptRow> AttemptRows { get; } = [];
     public ObservableCollection<string> EventLines { get; } = [];
@@ -190,12 +183,8 @@ public sealed partial class PollyViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(HedgedWinsText));
         OnPropertyChanged(nameof(HedgedWinsDetail));
         OnPropertyChanged(nameof(RetriesHint));
-        OnPropertyChanged(nameof(ErrorsHint));
-        OnPropertyChanged(nameof(HasAttempts));
         OnPropertyChanged(nameof(HasNoAttempts));
-        OnPropertyChanged(nameof(HasLogs));
         OnPropertyChanged(nameof(HasNoLogs));
-        OnPropertyChanged(nameof(HasOutput));
         OnPropertyChanged(nameof(HasNoOutput));
         OnPropertyChanged(nameof(CodeSnippet));
     }

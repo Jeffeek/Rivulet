@@ -39,8 +39,14 @@ public sealed class FlowPulseTests
             });
     });
 
-    [Theory, InlineData(false, 100, 10, false, true), InlineData(true, 100, 10, true, true), InlineData(true, 100, 10, false, false),
-     InlineData(true, 5, 10, false, true), InlineData(true, 100, 1, false, true)]
+    [
+        Theory,
+        InlineData(false, 100, 10, false, true),
+        InlineData(true, 100, 10, true, true),
+        InlineData(true, 100, 10, false, false),
+        InlineData(true, 5, 10, false, true),
+        InlineData(true, 100, 1, false, true)
+    ]
     public Task Render_InactiveMotionOffOrTooSmall_LeavesFrameBlank(
         bool active,
         double width,

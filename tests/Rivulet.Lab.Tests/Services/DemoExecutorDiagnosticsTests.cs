@@ -24,7 +24,12 @@ public sealed class DemoExecutorDiagnosticsTests : IDisposable
         return monitor;
     }
 
-    [Theory, InlineData(0, 0), InlineData(10, 4), InlineData(25, 10)]
+    [
+        Theory,
+        InlineData(0, 0),
+        InlineData(10, 4),
+        InlineData(25, 10)
+    ]
     public async Task Run_FailureRate_InjectsFaultsWhichAreRetriedOnce(double failureRate, int failures)
     {
         var monitor = await Run(Options with { Items = 40, FailureRate = failureRate });
@@ -35,7 +40,11 @@ public sealed class DemoExecutorDiagnosticsTests : IDisposable
         monitor.Errors.ShouldAllBe(static e => e.Message == "injected fault" && e.IsTransient);
     }
 
-    [Theory, InlineData(0, 0, 1, 1), InlineData(200, 1000, 200, 64)]
+    [
+        Theory,
+        InlineData(0, 0, 1, 1),
+        InlineData(200, 1000, 200, 64)
+    ]
     public async Task Run_ItemsAndConcurrency_AreClamped(
         int items,
         int concurrency,

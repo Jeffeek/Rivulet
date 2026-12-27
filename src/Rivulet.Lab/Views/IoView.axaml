@@ -90,7 +90,7 @@
               <!-- Glob list -->
               <Border Classes="inset" Padding="10,8">
                 <Grid RowDefinitions="Auto,*" RowSpacing="5">
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding GlobCaption}" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="{Binding TotalFiles, StringFormat='{}{0} files'}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding GlobCaption}" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="{Binding Source={x:Static vm:IoViewModel.TotalFiles}, StringFormat='{}{0} files'}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
                   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <ItemsControl ItemsSource="{Binding GlobRows}">
                       <ItemsControl.ItemTemplate>
@@ -132,7 +132,7 @@
               <!-- Destination -->
               <Border Grid.Column="2" Classes="inset" Padding="10,8">
                 <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
-                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding DestinationCaption}" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="{Binding AtomicBadge}" Classes="mono-xs success" /></Grid>
+                  <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding DestinationCaption}" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="{Binding AtomicBadge}" Classes="mono-xs" Classes.success="{Binding AtomicWrite}" Classes.neutral="{Binding !AtomicWrite}" /></Grid>
                   <Border Grid.Row="1" BorderBrush="{DynamicResource SuccessBrush}" Background="{DynamicResource SuccessTintBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" VerticalAlignment="Center">
                     <StackPanel Spacing="5">
                       <TextBlock Text="{Binding DestinationCommitTitle}" Classes="mono-xs success semibold" />

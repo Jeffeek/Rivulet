@@ -165,7 +165,7 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:HttpRequestRow">
                         <Grid ColumnDefinitions="80,180,*" Margin="14,2">
-                          <TextBlock Text="{Binding Method}" Classes="mono-sm" />
+                          <TextBlock Text="{x:Static vm:HttpRequestRow.Method}" Classes="mono-sm" />
                           <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="mono-sm" Classes.cyan="{Binding IsRunning}" Classes.warning="{Binding IsWarn}" Classes.error="{Binding IsFail}" Classes.neutral="{Binding IsPending}" />
                           <TextBlock Grid.Column="2" Text="{Binding Path}" Classes="mono-sm" />
                         </Grid>

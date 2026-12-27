@@ -165,7 +165,11 @@ public sealed class DemoRunMonitorExternalTests
             .ShouldBe((true, null, 0d, 30d, false, false));
     }
 
-    [Theory, InlineData("retry", ActivityStatusCode.Unset, false), InlineData("other", ActivityStatusCode.Error, true)]
+    [
+        Theory,
+        InlineData("retry", ActivityStatusCode.Unset, false),
+        InlineData("other", ActivityStatusCode.Error, true)
+    ]
     public void OtelSpan_WarnsOnRetryOrTransientError(string eventName, ActivityStatusCode status, bool isError)
     {
         using var activity = StartActivity("item", DateTime.UtcNow);

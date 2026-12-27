@@ -12,7 +12,11 @@ public sealed class MotionServiceTests
     // Long enough that an animation is still pending while the test interrupts it.
     private const int Pending = 600_000;
 
-    [Theory, InlineData(true, true), InlineData(false, false)]
+    [
+        Theory,
+        InlineData(true, true),
+        InlineData(false, false)
+    ]
     public Task Animations_MotionOff_LeaveControlUntouched(bool reduceMotion, bool extraMotions) => Ui.Run(() =>
     {
         AppearanceService.Instance.Update(s =>
@@ -42,7 +46,12 @@ public sealed class MotionServiceTests
         MotionService.PulseOnce(null);
     }));
 
-    [Theory, InlineData("enter"), InlineData("flash"), InlineData("pulse")]
+    [
+        Theory,
+        InlineData("enter"),
+        InlineData("flash"),
+        InlineData("pulse")
+    ]
     public Task OpacityAnimation_Finished_RestoresFullOpacity(string kind) => Ui.Run(() =>
     {
         var control = new Border { Opacity = 0.3 };
@@ -95,7 +104,12 @@ public sealed class MotionServiceTests
         control.RenderTransform.ShouldBeSameAs(translate);
     });
 
-    [Theory, InlineData("rotate"), InlineData("operations"), InlineData("group")]
+    [
+        Theory,
+        InlineData("rotate"),
+        InlineData("operations"),
+        InlineData("group")
+    ]
     public Task Transforms_ExistingRenderTransform_IsKeptAndExtended(string kind) => Ui.Run(() =>
     {
         ITransform existing = kind switch
@@ -133,7 +147,11 @@ public sealed class MotionServiceTests
         children[1].ShouldBeOfType<ScaleTransform>().ScaleX.ShouldBe(0);
     });
 
-    [Theory, InlineData(false), InlineData(true)]
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
     public Task Transforms_ReplacedByCaller_AreRecreated(bool startWithGroup) => Ui.Run(() =>
     {
         var control = new Border { RenderTransform = startWithGroup ? new RotateTransform(10) : null };
@@ -185,7 +203,11 @@ public sealed class MotionServiceTests
         (scale.ScaleX, scale.ScaleY).ShouldBe((1, 1));
     });
 
-    [Theory, InlineData(false), InlineData(true)]
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
     public Task Reset_WithoutScale_RestoresOpacityAndOffset(bool shaken) => Ui.Run(() =>
     {
         var control = new Border { Opacity = 0.2 };

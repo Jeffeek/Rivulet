@@ -49,7 +49,11 @@ public sealed class DemoExecutorPollyTests
         ShouldHaveTripledResults(monitor, Enumerable.Range(1, DemoSpec.PollyItems));
     }
 
-    [Theory, InlineData(0), InlineData(100)]
+    [
+        Theory,
+        InlineData(0),
+        InlineData(100)
+    ]
     public async Task Hedging_MaxAttemptsOutOfRange_IsClampedInsteadOfRejected(int maxAttempts)
     {
         var monitor = await Run(PollyRunOptions.Default with { MaxAttempts = maxAttempts });
@@ -58,8 +62,13 @@ public sealed class DemoExecutorPollyTests
         monitor.ErrorCount.ShouldBe(0);
     }
 
-    [Theory, InlineData("HTTP 429", "429"), InlineData("HTTP 503", "503"), InlineData("TimeoutException", "408"),
-     InlineData("Any transient error", "429")]
+    [
+        Theory,
+        InlineData("HTTP 429", "429"),
+        InlineData("HTTP 503", "503"),
+        InlineData("TimeoutException", "408"),
+        InlineData("Any transient error", "429")
+    ]
     public async Task ResultRetry_EveryFourthResponse_IsRetriedUntilSuccess(string resultRetry, string code)
     {
         var monitor = await Run(Sequential with { IntegrationMode = "Result retry", ResultRetry = resultRetry });
@@ -71,7 +80,11 @@ public sealed class DemoExecutorPollyTests
         monitor.ErrorCount.ShouldBe(0);
     }
 
-    [Theory, InlineData("HTTP 429", "HttpRequestException: transient HTTP 429"), InlineData("TimeoutException", "TimeoutException: policy timeout")]
+    [
+        Theory,
+        InlineData("HTTP 429", "HttpRequestException: transient HTTP 429"),
+        InlineData("TimeoutException", "TimeoutException: policy timeout")
+    ]
     public async Task ApplyPolicy_FaultingItems_AreRetriedByPolicy(string resultRetry, string detail)
     {
         var monitor = await Run(Sequential with { IntegrationMode = "Apply policy", ResultRetry = resultRetry });
@@ -84,7 +97,11 @@ public sealed class DemoExecutorPollyTests
         ShouldHaveTripledResults(monitor, Enumerable.Range(1, DemoSpec.PollyItems));
     }
 
-    [Theory, InlineData("ToPollyTimeoutPipeline"), InlineData("ToPollyCircuitBreakerPipeline")]
+    [
+        Theory,
+        InlineData("ToPollyTimeoutPipeline"),
+        InlineData("ToPollyCircuitBreakerPipeline")
+    ]
     public async Task Convert_PipelineWithoutRetry_SurfacesTheFault(string method)
     {
         var monitor = new DemoRunMonitor();
@@ -99,7 +116,11 @@ public sealed class DemoExecutorPollyTests
         monitor.PollyAttempts.Count.ShouldBe(DemoSpec.PollyItems);
     }
 
-    [Theory, InlineData("ToPollyRetryPipeline"), InlineData("ToPollyPipeline")]
+    [
+        Theory,
+        InlineData("ToPollyRetryPipeline"),
+        InlineData("ToPollyPipeline")
+    ]
     public async Task Convert_RetryPipelines_RecoverTheInjectedFault(string method)
     {
         var monitor = await Run(Sequential with { IntegrationMode = "Convert to Polly", ConversionMethod = method });
@@ -120,7 +141,11 @@ public sealed class DemoExecutorPollyTests
         monitor.PollyAttempts.ShouldBeEmpty();
     }
 
-    [Theory, InlineData(1), InlineData(3)]
+    [
+        Theory,
+        InlineData(1),
+        InlineData(3)
+    ]
     public async Task Hedging_MaxAttempts_IncludesTheOriginalAttempt(int maxAttempts)
     {
         var monitor = await Run(PollyRunOptions.Default with { HedgingDelayMs = 0, MaxAttempts = maxAttempts });
@@ -130,7 +155,11 @@ public sealed class DemoExecutorPollyTests
         monitor.Completed.ShouldBe(DemoSpec.PollyItems);
     }
 
-    [Theory, InlineData("Result retry", 0), InlineData("Apply policy", 1)]
+    [
+        Theory,
+        InlineData("Result retry", 0),
+        InlineData("Apply policy", 1)
+    ]
     public async Task Run_ZeroRetries_MakesOneAttemptPerItem(string mode, int minimumErrors)
     {
         var monitor = new DemoRunMonitor();

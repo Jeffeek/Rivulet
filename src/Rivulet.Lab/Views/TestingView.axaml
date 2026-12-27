@@ -44,7 +44,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="16,14" Spacing="10">
             <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Scenario config" Classes="section" /><TextBlock Grid.Column="1" Text="Rivulet.Testing" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /></Grid>
-            <StackPanel Spacing="4"><TextBlock Text="Test scenario" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding Scenarios}" SelectedItem="{Binding Scenario, Mode=TwoWay}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="Test scenario" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{x:Static vm:TestingViewModel.Scenarios}" SelectedItem="{Binding Scenario, Mode=TwoWay}" /></StackPanel>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <StackPanel Spacing="4"><TextBlock Text="Items" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Items, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.TestingItemsMin}" Maximum="{x:Static models:DemoLimits.TestingItemsMax}" Increment="10" FormatString="0" /></StackPanel>
               <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Max conc." Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding MaxConcurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.TestingConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>

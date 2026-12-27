@@ -46,9 +46,6 @@ public abstract partial class DemoViewModelBase : ObservableObject
     ]
     private bool _isPaused;
 
-    [ObservableProperty]
-    private string? _tickText;
-
     protected DemoViewModelBase()
     {
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(TickIntervalMs), DispatcherPriority.Background, (_, _) => OnTimerTick());
@@ -70,7 +67,7 @@ public abstract partial class DemoViewModelBase : ObservableObject
 
     public Geometry PrimaryIconGeometry => IsRunning ? StopGeometry : PlayGeometry;
     public Geometry PauseIconGeometry => IsPaused ? PlayGeometry : PauseGeometry;
-    public Geometry ResetIconGeometry => ResetGeometry;
+    public static Geometry ResetIconGeometry => ResetGeometry;
 
     public bool HasStatePill => IsRunning;
     public bool IsStopped => !IsRunning;

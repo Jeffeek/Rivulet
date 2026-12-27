@@ -24,13 +24,9 @@ public abstract partial class WorkerLaneRow(string name) : ObservableObject
     [ObservableProperty]
     private string _file = "—";
     [ObservableProperty]
-    private string _stateText = "Idle";
-    [ObservableProperty]
     private double _progress;
     [ObservableProperty]
     private bool _isWarn;
-    [ObservableProperty]
-    private bool _isActive;
 
     public string Name { get; } = name;
     public string ProgressText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", Progress);
@@ -38,12 +34,6 @@ public abstract partial class WorkerLaneRow(string name) : ObservableObject
 
     // ReSharper disable UnusedParameterInPartialMethod
     partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(ProgressText));
-
-    partial void OnStateTextChanged(string value)
-    {
-        if (File == "—")
-            OnPropertyChanged(nameof(Label));
-    }
 
     partial void OnFileChanged(string value) => OnPropertyChanged(nameof(Label));
     // ReSharper restore UnusedParameterInPartialMethod

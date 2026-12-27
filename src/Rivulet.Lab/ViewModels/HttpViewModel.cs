@@ -23,8 +23,7 @@ public sealed partial class HttpRequestRow(string path) : ObservableObject
     [ObservableProperty]
     private string _kind = "pending";
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
-    public string Method => "GET";
+    public static string Method => "GET";
     public string Path { get; } = path;
     public string UrlText => $"GET {Path}";
     public bool IsOk => Kind == "ok";
@@ -32,7 +31,6 @@ public sealed partial class HttpRequestRow(string path) : ObservableObject
     public bool IsFail => Kind == "fail";
     public bool IsRunning => Kind == "run";
     public bool IsPending => Kind == "pending";
-    public bool HasKind => Kind != "pending";
 
     internal void NotifyDerived()
     {
@@ -41,7 +39,6 @@ public sealed partial class HttpRequestRow(string path) : ObservableObject
         OnPropertyChanged(nameof(IsFail));
         OnPropertyChanged(nameof(IsRunning));
         OnPropertyChanged(nameof(IsPending));
-        OnPropertyChanged(nameof(HasKind));
     }
 }
 
@@ -97,7 +94,6 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     public int TotalRequests => BoardRows.Count;
     public bool IsRequests => Mode == "Requests";
     public bool IsDownloads => Mode == "Downloads";
-    public bool IsNotDownloads => !IsDownloads;
     public string ThroughputText => string.Format(CultureInfo.InvariantCulture, "{0:0.0} req/s", Throughput);
     public string CompletedText => $"{RequestsCompleted} / {TotalRequests}";
     public string ActiveText => $"{ActiveRequests} active";
@@ -111,7 +107,6 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     public string PoolCaption => $"Pool · {Concurrency} connections";
     public string RetriedHint => string.IsNullOrWhiteSpace(RetriableStatuses) ? "none" : RetriableStatuses;
     public string ErrorHint => Errors > 0 ? (ErrorRows.FirstOrDefault()?.Exception.Replace("Exception", "", StringComparison.Ordinal) ?? "error") : "none";
-    public bool HasErrors => Errors > 0;
     public bool HasNoErrors => Errors == 0;
     public string ResumeBadgeText => EnableResume ? "Resume enabled" : "Resume disabled";
     public bool ResumeEnabled => EnableResume;
@@ -125,7 +120,6 @@ public sealed partial class HttpViewModel : DemoViewModelBase
         _downloadTotalBytes / (1024.0 * 1024.0));
 
     public string DownloadPercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", DownloadProgress);
-    public string ClientCaption => string.IsNullOrWhiteSpace(ClientName) ? "default client" : $"\"{ClientName}\"";
 
     public ObservableCollection<HttpErrorRow> ErrorRows { get; } = [];
     public ObservableCollection<HttpRequestRow> BoardRows { get; } = [];
@@ -180,7 +174,6 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     {
         OnPropertyChanged(nameof(IsRequests));
         OnPropertyChanged(nameof(IsDownloads));
-        OnPropertyChanged(nameof(IsNotDownloads));
         OnPropertyChanged(nameof(BoardCaption));
         OnPropertyChanged(nameof(CanvasTitle));
         OnPropertyChanged(nameof(CodeSnippet));
@@ -229,7 +222,6 @@ public sealed partial class HttpViewModel : DemoViewModelBase
 
     partial void OnErrorsChanged(int value)
     {
-        OnPropertyChanged(nameof(HasErrors));
         OnPropertyChanged(nameof(HasNoErrors));
         OnPropertyChanged(nameof(ErrorHint));
     }
@@ -257,7 +249,6 @@ public sealed partial class HttpViewModel : DemoViewModelBase
 
     partial void OnClientNameChanged(string value)
     {
-        OnPropertyChanged(nameof(ClientCaption));
         OnPropertyChanged(nameof(CodeSnippet));
     }
 

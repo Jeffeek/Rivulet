@@ -21,8 +21,13 @@ public sealed class DemoExecutorTestingTests
         return monitor;
     }
 
-    [Theory, InlineData(DemoSpec.DefaultTestingScenario, 10, 2, 20), InlineData("Chaos failure storm", 10, 1, 10),
-     InlineData("Chaos failure storm", 0, 1, 1), InlineData("Chaos failure storm", 999_999, 1, 3600)]
+    [
+        Theory,
+        InlineData(DemoSpec.DefaultTestingScenario, 10, 2, 20),
+        InlineData("Chaos failure storm", 10, 1, 10),
+        InlineData("Chaos failure storm", 0, 1, 1),
+        InlineData("Chaos failure storm", 999_999, 1, 3600)
+    ]
     public async Task Run_Scenario_AdvancesVirtualTime(
         string scenario,
         int delaySeconds,
@@ -38,7 +43,13 @@ public sealed class DemoExecutorTestingTests
         monitor.TestingEvents.ShouldAllBe(e => e.Component == "VirtualTimeProvider" && e.Detail == $"Advanced {totalSeconds / advances}s");
     }
 
-    [Theory, InlineData(0, 0), InlineData(-1, 0), InlineData(1, 20), InlineData(5, 20)]
+    [
+        Theory,
+        InlineData(0, 0),
+        InlineData(-1, 0),
+        InlineData(1, 20),
+        InlineData(5, 20)
+    ]
     public async Task Run_FailureRate_InjectsAndRecoversFaults(double failureRate, int faults)
     {
         // Sequential: concurrent items publish TestingItems out of order.
@@ -49,7 +60,11 @@ public sealed class DemoExecutorTestingTests
         monitor.TestingItems.ShouldBe(20);
     }
 
-    [Theory, InlineData(0, 0, 1, 1), InlineData(200, 1000, 200, 64)]
+    [
+        Theory,
+        InlineData(0, 0, 1, 1),
+        InlineData(200, 1000, 200, 64)
+    ]
     public async Task Run_ItemsAndConcurrency_AreClamped(
         int items,
         int concurrency,
@@ -64,9 +79,14 @@ public sealed class DemoExecutorTestingTests
         monitor.TestingMaxConcurrency.ShouldBeInRange(1, ceiling);
     }
 
-    [Theory, InlineData("Bounded channel backpressure", 5, 3, 9), InlineData("Chaos failure storm", 5, 10, 5),
-     InlineData("Chaos failure storm", 100, 10, 20), InlineData("Chaos failure storm", 100, 0, 2),
-     InlineData("Bounded channel backpressure", 5, 100_000, 3000)]
+    [
+        Theory,
+        InlineData("Bounded channel backpressure", 5, 3, 9),
+        InlineData("Chaos failure storm", 5, 10, 5),
+        InlineData("Chaos failure storm", 100, 10, 20),
+        InlineData("Chaos failure storm", 100, 0, 2),
+        InlineData("Bounded channel backpressure", 5, 100_000, 3000)
+    ]
     public async Task Run_Channel_WritesThePlannedItems(
         string scenario,
         int items,

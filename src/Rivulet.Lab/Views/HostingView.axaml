@@ -41,7 +41,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="16,14" Spacing="10">
             <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Host config" Classes="section" /><TextBlock Grid.Column="1" Text="DI + Host" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /></Grid>
-            <StackPanel Spacing="4" IsEnabled="{Binding IsStopped}"><TextBlock Text="Worker service" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding WorkerServices}" SelectedItem="{Binding WorkerService, Mode=TwoWay}" FontSize="11" /></StackPanel>
+            <StackPanel Spacing="4" IsEnabled="{Binding IsStopped}"><TextBlock Text="Worker service" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{x:Static vm:HostingViewModel.WorkerServices}" SelectedItem="{Binding WorkerService, Mode=TwoWay}" FontSize="11" /></StackPanel>
             <StackPanel Spacing="5" IsEnabled="{Binding IsStopped}">
               <TextBlock Text="Named profile" Classes="medium" FontSize="12" />
               <Border Classes="soft" Padding="3">
@@ -53,7 +53,7 @@
             </StackPanel>
             <StackPanel Spacing="5" IsEnabled="{Binding IsStopped}">
               <TextBlock Text="Configuration source" Classes="muted" FontSize="11" />
-              <ComboBox ItemsSource="{Binding ConfigSources}" SelectedItem="{Binding ConfigurationSource, Mode=TwoWay}" FontSize="11" />
+              <ComboBox ItemsSource="{x:Static vm:HostingViewModel.ConfigSources}" SelectedItem="{Binding ConfigurationSource, Mode=TwoWay}" FontSize="11" />
               <Grid ColumnDefinitions="*,Auto"><TextBlock Text="ReloadOnChange" Classes="muted" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding ReloadOnChange, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
             </StackPanel>
             <Border Classes="hsep" />
@@ -65,7 +65,7 @@
       <Grid Grid.Column="1" RowDefinitions="*,Auto" RowSpacing="14">
         <Border Classes="card" Padding="16,12">
           <Grid RowDefinitions="Auto,*" RowSpacing="10">
-            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Host &amp; configuration" Classes="section" /><TextBlock Grid.Column="1" Text="{Binding HeaderLifecycleCaption}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Host &amp; configuration" Classes="section" /><TextBlock Grid.Column="1" Text="{x:Static vm:HostingViewModel.HeaderLifecycleCaption}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Grid>
             <Grid Grid.Row="1" ColumnDefinitions="1*,1.15*,*" ColumnSpacing="10">
               <!-- Lifecycle -->
               <Border Classes="inset" Padding="10,8">

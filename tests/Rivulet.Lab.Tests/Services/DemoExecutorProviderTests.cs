@@ -38,7 +38,12 @@ public sealed class DemoExecutorProviderTests
         return monitor;
     }
 
-    [Theory, InlineData("SqlServer"), InlineData("PostgreSql"), InlineData("MySql")]
+    [
+        Theory,
+        InlineData("SqlServer"),
+        InlineData("PostgreSql"),
+        InlineData("MySql")
+    ]
     public async Task Run_InsertsAllRowsInBatches(string provider)
     {
         var monitor = await Run(provider, Options);
@@ -48,8 +53,14 @@ public sealed class DemoExecutorProviderTests
         monitor.ErrorCount.ShouldBe(0);
     }
 
-    [Theory, InlineData(1, 250, 3, 250), InlineData(1_000_000, 250, 1, 250), InlineData(300, 1000, 4, 1000), InlineData(1200, 1200, 1, 1200),
-     InlineData(100, 0, 1, 1)]
+    [
+        Theory,
+        InlineData(1, 250, 3, 250),
+        InlineData(1_000_000, 250, 1, 250),
+        InlineData(300, 1000, 4, 1000),
+        InlineData(1200, 1200, 1, 1200),
+        InlineData(100, 0, 1, 1)
+    ]
     public async Task Run_BatchSizeAndTotal_AreClampedAndSplit(
         int batchSize,
         int totalRows,
@@ -64,10 +75,16 @@ public sealed class DemoExecutorProviderTests
     }
 
     // The rows only land if the generated DDL and INSERT text are valid SQL with unique keys.
-    [Theory, InlineData("SqlServer", "public.accounts (user_id, email, full_name, note)", false, false),
-     InlineData("SqlServer", "users (id, name, email)", true, true), InlineData("SqlServer", "users (ID, name)", false, true),
-     InlineData("SqlServer", "ids (id)", false, false), InlineData("MySql", "we\"ird (id, o'brien)", false, false),
-     InlineData("MySql", "users", false, false), InlineData("PostgreSql", "", false, false)]
+    [
+        Theory,
+        InlineData("SqlServer", "public.accounts (user_id, email, full_name, note)", false, false),
+        InlineData("SqlServer", "users (id, name, email)", true, true),
+        InlineData("SqlServer", "users (ID, name)", false, true),
+        InlineData("SqlServer", "ids (id)", false, false),
+        InlineData("MySql", "we\"ird (id, o'brien)", false, false),
+        InlineData("MySql", "users", false, false),
+        InlineData("PostgreSql", "", false, false)
+    ]
     public async Task Run_TableShapesAndIdentityOptions_InsertsAllRows(
         string provider,
         string table,
@@ -81,7 +98,11 @@ public sealed class DemoExecutorProviderTests
         monitor.ErrorCount.ShouldBe(0);
     }
 
-    [Theory, InlineData(0, 1), InlineData(1000, 32)]
+    [
+        Theory,
+        InlineData(0, 1),
+        InlineData(1000, 32)
+    ]
     public async Task Run_Concurrency_IsClamped(int requested, int ceiling)
     {
         var monitor = await Run("MySql", Options with { Concurrency = requested, TotalRows = 5000 });
@@ -119,7 +140,11 @@ public sealed class DemoExecutorProviderTests
     public Task SqlServerDataReader_FailFast_ThrowsIoException() =>
         Should.ThrowAsync<IOException>(static () => Run("SqlServer", Options with { SourceType = "IDataReader", ErrorMode = ErrorMode.FailFast }));
 
-    [Theory, InlineData("PostgreSql"), InlineData("MySql")]
+    [
+        Theory,
+        InlineData("PostgreSql"),
+        InlineData("MySql")
+    ]
     public async Task DataReader_OtherProviders_HaveNoInjectedFault(string provider)
     {
         var monitor = await Run(provider, Options with { SourceType = "IDataReader" });
@@ -128,7 +153,12 @@ public sealed class DemoExecutorProviderTests
         monitor.ErrorCount.ShouldBe(0);
     }
 
-    [Theory, InlineData("SqlServer"), InlineData("PostgreSql"), InlineData("MySql")]
+    [
+        Theory,
+        InlineData("SqlServer"),
+        InlineData("PostgreSql"),
+        InlineData("MySql")
+    ]
     public Task Run_CanceledToken_Throws(string provider) =>
         Should.ThrowAsync<OperationCanceledException>(() => Run(provider, Options, new DemoRunMonitor(), new CancellationToken(true)));
 }

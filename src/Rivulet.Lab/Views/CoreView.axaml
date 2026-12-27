@@ -66,15 +66,15 @@
           <StackPanel Margin="16,14" Spacing="10">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Scenario" Classes="section" />
-              <TextBlock Grid.Column="1" Text="{Binding Total, StringFormat='{}{0} items'}" Classes="muted" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding Source={x:Static vm:CoreViewModel.Total}, StringFormat='{}{0} items'}" Classes="muted" VerticalAlignment="Center" />
             </Grid>
-            <ComboBox ItemsSource="{Binding Scenarios}" SelectedItem="{Binding SelectedScenario, Mode=TwoWay}" />
-            <TextBlock Text="{Binding FaultDescription}" Classes="muted" TextWrapping="Wrap" />
+            <ComboBox ItemsSource="{x:Static vm:CoreViewModel.Scenarios}" SelectedItem="{Binding SelectedScenario, Mode=TwoWay}" />
+            <TextBlock Text="{x:Static vm:CoreViewModel.FaultDescription}" Classes="muted" TextWrapping="Wrap" />
             <Border Classes="hsep" Margin="0,2" />
 
             <StackPanel Spacing="5">
               <TextBlock Text="Operator" Classes="medium" FontSize="12" />
-              <ComboBox ItemsSource="{Binding Operators}" SelectedItem="{Binding SelectedOperator, Mode=TwoWay}" />
+              <ComboBox ItemsSource="{x:Static vm:CoreViewModel.Operators}" SelectedItem="{Binding SelectedOperator, Mode=TwoWay}" />
             </StackPanel>
 
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -95,14 +95,7 @@
 
             <StackPanel Spacing="5">
               <TextBlock Text="ErrorMode" Classes="medium" FontSize="12" />
-              <ComboBox ItemsSource="{Binding ErrorModeOptions}" SelectedItem="{Binding SelectedErrorMode, Mode=TwoWay}" />
-              <!-- <Border Classes="soft" Padding="3"> -->
-              <!--   <Grid ColumnDefinitions="*,*,*" ColumnSpacing="2"> -->
-              <!--     <Button Classes="seg" Classes.selected="{Binding IsFailFast}" Content="FailFast" Command="{Binding SetErrorModeCommand}" CommandParameter="FailFast" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" /> -->
-              <!--     <Button Grid.Column="1" Classes="seg" Classes.selected="{Binding IsCollect}" Content="Collect" Command="{Binding SetErrorModeCommand}" CommandParameter="CollectAndContinue" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" /> -->
-              <!--     <Button Grid.Column="2" Classes="seg" Classes.selected="{Binding IsBestEffort}" Content="BestEffort" Command="{Binding SetErrorModeCommand}" CommandParameter="BestEffort" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" /> -->
-              <!--   </Grid> -->
-              <!-- </Border> -->
+              <ComboBox ItemsSource="{x:Static vm:CoreViewModel.ErrorModeOptions}" SelectedItem="{Binding SelectedErrorMode, Mode=TwoWay}" />
             </StackPanel>
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
@@ -118,7 +111,7 @@
 
             <StackPanel Spacing="5">
               <TextBlock Text="BackoffStrategy" Classes="medium" FontSize="12" />
-              <ComboBox ItemsSource="{Binding BackoffStrategies}" SelectedItem="{Binding SelectedBackoff, Mode=TwoWay}" />
+              <ComboBox ItemsSource="{x:Static vm:CoreViewModel.BackoffStrategies}" SelectedItem="{Binding SelectedBackoff, Mode=TwoWay}" />
             </StackPanel>
 
             <Border Classes="hsep" Margin="0,2" />
@@ -215,7 +208,7 @@
               <Border Classes="inset" Width="118" Padding="12,10" VerticalAlignment="Center">
                 <StackPanel Spacing="3">
                   <TextBlock Text="Producer" Classes="muted" FontSize="11" />
-                  <TextBlock Text="{Binding Total, StringFormat='{}{0} items'}" FontWeight="SemiBold" FontSize="13" />
+                  <TextBlock Text="{Binding Source={x:Static vm:CoreViewModel.Total}, StringFormat='{}{0} items'}" FontWeight="SemiBold" FontSize="13" />
                   <TextBlock Text="{Binding ProducerRemaining}" Classes="mono-xs cyan" />
                 </StackPanel>
               </Border>

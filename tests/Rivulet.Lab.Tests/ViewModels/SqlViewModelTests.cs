@@ -20,17 +20,22 @@ public sealed class SqlViewModelTests
         vm.Waiting.ShouldBe(40);
         vm.WaitingText.ShouldBe("Waiting: 40");
         vm.PoolCaption.ShouldBe("8 max · 40 waiting");
-        vm.PoolSummary.ShouldBe("0  8 max · 40 waiting");
+        vm.PoolCaption.ShouldBe("8 max · 40 waiting");
         vm.PoolTabSummary.ShouldBe("Active 0 · Idle 8 · Waiting 40 · Max pool size 8");
         vm.TimeoutCaption.ShouldBe("30 s timeout");
         vm.LatencyText.ShouldBe("—");
         vm.RowsMaterializedText.ShouldBe("0");
         vm.ThroughputText.ShouldBe("0 rows/s");
         vm.HasNoErrors.ShouldBeTrue();
-        vm.HasErrors.ShouldBeFalse();
+        vm.HasNoErrors.ShouldBeTrue();
     });
 
-    [Theory, InlineData(0, 1), InlineData(12, 12), InlineData(100, 32)]
+    [
+        Theory,
+        InlineData(0, 1),
+        InlineData(12, 12),
+        InlineData(100, 32)
+    ]
     public Task Concurrency_ResizesPoolWithinBounds(int concurrency, int expected) => Ui.Run(() =>
     {
         var vm = new SqlViewModel { Concurrency = concurrency };
@@ -50,9 +55,12 @@ public sealed class SqlViewModelTests
         vm.PoolTabSummary.ShouldStartWith("Active 3 · Idle 5 ·");
     });
 
-    [Theory, InlineData("Queries", 40, "ExecuteQueriesParallelAsync", "SELECT COUNT(*) FROM Orders WHERE CustomerId = @id"),
-     InlineData("Commands", 40, "ExecuteCommandsParallelAsync", "INSERT INTO Orders ... ON CONFLICT DO UPDATE (transactional)"),
-     InlineData("Bulk", 4, "BulkInsertAsync", "BulkInsert Orders · batches of 25 · UseTransaction=true")]
+    [
+        Theory,
+        InlineData("Queries", 40, "ExecuteQueriesParallelAsync", "SELECT COUNT(*) FROM Orders WHERE CustomerId = @id"),
+        InlineData("Commands", 40, "ExecuteCommandsParallelAsync", "INSERT INTO Orders ... ON CONFLICT DO UPDATE (transactional)"),
+        InlineData("Bulk", 4, "BulkInsertAsync", "BulkInsert Orders · batches of 25 · UseTransaction=true")
+    ]
     public Task SetMode_UpdatesFlowAndSnippet(
         string mode,
         int total,
@@ -91,10 +99,13 @@ public sealed class SqlViewModelTests
         vm.TimeoutCaption.ShouldBe("45 s timeout");
     });
 
-    [Theory, InlineData("SQLite", "Orders", "Microsoft.Data.Sqlite · in-memory"),
-     InlineData("SQL Server", "SqlServerOrders", "SQL Server table mapping → SQLite in-memory"),
-     InlineData("PostgreSQL", "PostgresOrders", "PostgreSQL table mapping → SQLite in-memory"),
-     InlineData("MySQL", "MySqlOrders", "MySQL table mapping → SQLite in-memory")]
+    [
+        Theory,
+        InlineData("SQLite", "Orders", "Microsoft.Data.Sqlite · in-memory"),
+        InlineData("SQL Server", "SqlServerOrders", "SQL Server table mapping → SQLite in-memory"),
+        InlineData("PostgreSQL", "PostgresOrders", "PostgreSQL table mapping → SQLite in-memory"),
+        InlineData("MySQL", "MySqlOrders", "MySQL table mapping → SQLite in-memory")
+    ]
     public Task Provider_SelectsTableAndBadge(string provider, string table, string badge) => Ui.Run(() =>
     {
         var vm = new SqlViewModel { Provider = provider };
@@ -104,8 +115,12 @@ public sealed class SqlViewModelTests
         vm.CodeSnippet.ShouldContain($"FROM {table} ");
     });
 
-    [Theory, InlineData("Queries", "80", "SELECT Orders", "completed"), InlineData("Commands", "40", "INSERT Orders", "completed"),
-     InlineData("Bulk", "100", "BULK Orders", "batch committed")]
+    [
+        Theory,
+        InlineData("Queries", "80", "SELECT Orders", "completed"),
+        InlineData("Commands", "40", "INSERT Orders", "completed"),
+        InlineData("Bulk", "100", "BULK Orders", "batch committed")
+    ]
     public Task Run_CompletesEveryStatement(
         string mode,
         string rows,
@@ -137,7 +152,7 @@ public sealed class SqlViewModelTests
         await DemoViewModelBaseTests.RunToCompletion(vm);
 
         vm.Errors.ShouldBe(1);
-        vm.HasErrors.ShouldBeTrue();
+        vm.HasNoErrors.ShouldBeFalse();
         var error = vm.ErrorRows.ShouldHaveSingleItem();
         error.Key.ShouldBe("@id = 20");
         error.Exception.ShouldBe("SqliteException");
@@ -168,7 +183,7 @@ public sealed class SqlViewModelTests
     {
         var vm = new SqlViewModel();
 
-        vm.ErrorModes.ShouldContain(vm.ErrorMode);
+        SqlViewModel.ErrorModes.ShouldContain(vm.ErrorMode);
     });
 
     [Fact]

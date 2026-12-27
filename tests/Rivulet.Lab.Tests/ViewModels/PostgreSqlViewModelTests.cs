@@ -13,14 +13,13 @@ public sealed class PostgreSqlViewModelTests
 
         PackageCatalog.Find(vm.PackageKey).ShouldNotBeNull().PackageName.ShouldBe(vm.PackageLabel);
         vm.TargetTable.ShouldBe("users");
-        vm.ColumnsText.ShouldBe("id, name, email");
         vm.MappingRows.ShouldBe(
         [
             new MappingRow("source.id", "users.id"),
             new MappingRow("source.name", "users.name"),
             new MappingRow("source.email", "users.email")
         ]);
-        vm.TotalRowsText.ShouldBe("100,000");
+        PostgreSqlViewModel.TotalRowsText.ShouldBe("100,000");
         vm.RowsText.ShouldBe("0 / 100,000");
         vm.TotalBatches.ShouldBe(20);
         vm.BatchesText.ShouldBe("0");
@@ -32,12 +31,15 @@ public sealed class PostgreSqlViewModelTests
         vm.HasNoErrors.ShouldBeTrue();
     });
 
-    [Theory, InlineData("Binary", "NpgsqlBeginBinaryImport", "Fastest · lowest memory", "COPY users (id, name, email) FROM STDIN (FORMAT BINARY)"),
-     InlineData("CSV",
-         "NpgsqlBeginTextImport",
-         "CSV text with delimiter, quote and header",
-         "COPY users (id, name, email) FROM STDIN (FORMAT CSV, HEADER, DELIMITER ',', QUOTE '\"')"),
-     InlineData("Text", "COPY FROM STDIN", "Delimited text stream", "COPY users (id, name, email) FROM STDIN (FORMAT TEXT, DELIMITER ',')")]
+    [
+        Theory,
+        InlineData("Binary", "NpgsqlBeginBinaryImport", "Fastest · lowest memory", "COPY users (id, name, email) FROM STDIN (FORMAT BINARY)"),
+        InlineData("CSV",
+            "NpgsqlBeginTextImport",
+            "CSV text with delimiter, quote and header",
+            "COPY users (id, name, email) FROM STDIN (FORMAT CSV, HEADER, DELIMITER ',', QUOTE '\"')"),
+        InlineData("Text", "COPY FROM STDIN", "Delimited text stream", "COPY users (id, name, email) FROM STDIN (FORMAT TEXT, DELIMITER ',')")
+    ]
     public Task SetFormat_UpdatesCopyCommand(
         string format,
         string importer,
@@ -52,12 +54,10 @@ public sealed class PostgreSqlViewModelTests
         vm.CopyCommandText.ShouldBe(command);
         vm.ImporterName.ShouldBe(importer);
         vm.FormatSpeedHint.ShouldBe(hint);
-        vm.FormatTabHint.ShouldBe(format);
         vm.UsesTextOptions.ShouldBe(format != "Binary");
         new[] { vm.IsBinary, vm.IsCsv, vm.IsText }.ShouldBe([format == "Binary", format == "CSV", format == "Text"]);
         var current = vm.FormatRows.Where(static r => r.IsCurrent).ShouldHaveSingleItem();
         current.Name.ShouldBe(format);
-        current.IsNotCurrent.ShouldBeFalse();
         vm.CodeSnippet.ShouldContain($"CopyFormat.{format} ");
     });
 
@@ -81,7 +81,6 @@ public sealed class PostgreSqlViewModelTests
         var vm = new PostgreSqlViewModel { Table = "sales.orders (id, sku, qty)", Concurrency = 6, BatchSize = 60_000 };
 
         vm.TargetTable.ShouldBe("sales.orders");
-        vm.ColumnsText.ShouldBe("id, sku, qty");
         vm.MappingRows[1].ShouldBe(new MappingRow("source.sku", "sales.orders.sku"));
         vm.CodeSnippet.ShouldContain("\"sales.orders\", [\"id\", \"sku\", \"qty\"], MapToRow,");
         vm.CodeSnippet.ShouldContain("MaxDegreeOfParallelism = 6,");
@@ -99,7 +98,7 @@ public sealed class PostgreSqlViewModelTests
         vm.PercentText.ShouldBe("50%");
         vm.Percent.ShouldBe(50);
         vm.CommittedRows.ShouldBe("50,000");
-        vm.HasErrors.ShouldBeTrue();
+        vm.HasNoErrors.ShouldBeFalse();
         vm.HasNoErrors.ShouldBeFalse();
     });
 

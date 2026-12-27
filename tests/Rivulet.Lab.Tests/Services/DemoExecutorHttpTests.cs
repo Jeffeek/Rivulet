@@ -74,7 +74,11 @@ public sealed class DemoExecutorHttpTests
         Statuses(monitor, "/items/1").ShouldBe([200]);
     }
 
-    [Theory, InlineData(true), InlineData(false)]
+    [
+        Theory,
+        InlineData(true),
+        InlineData(false)
+    ]
     public async Task RunHttp_Downloads_CompleteAndResumeSeededFiles(bool resume)
     {
         var before = HttpTempDirs();
@@ -89,7 +93,11 @@ public sealed class DemoExecutorHttpTests
         HttpTempDirs().Except(before).ShouldBeEmpty();
     }
 
-    [Theory, InlineData(@"..\..\{0}"), InlineData("../../{0}.")]
+    [
+        Theory,
+        InlineData(@"..\..\{0}"),
+        InlineData("../../{0}.")
+    ]
     public async Task RunHttp_TraversalDestinationFolder_StaysInsideTempRoot(string template)
     {
         var name = $"escape-{Guid.NewGuid():N}";
@@ -101,7 +109,13 @@ public sealed class DemoExecutorHttpTests
         Directory.Exists(Path.Combine(AppContext.BaseDirectory, name)).ShouldBeFalse();
     }
 
-    [Theory, InlineData(""), InlineData("   "), InlineData("/"), InlineData("../..")]
+    [
+        Theory,
+        InlineData(""),
+        InlineData("   "),
+        InlineData("/"),
+        InlineData("../..")
+    ]
     public async Task RunHttp_EmptyDestinationFolder_StillDownloads(string folder)
     {
         var monitor = await Run(Fast with { DownloadsMode = true, DestinationFolder = folder });
@@ -109,7 +123,11 @@ public sealed class DemoExecutorHttpTests
         monitor.Downloads.Count(static d => d.Completed).ShouldBe(6);
     }
 
-    [Theory, InlineData("/items/3", 429), InlineData("/items/4", 503)]
+    [
+        Theory,
+        InlineData("/items/3", 429),
+        InlineData("/items/4", 503)
+    ]
     public async Task RunHttp_TransientStatus_IsRetriedUntilSuccess(string path, int status)
     {
         var monitor = await Run(Fast with { Endpoints = path, RetriableStatuses = "429, 503" });

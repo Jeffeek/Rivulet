@@ -76,7 +76,7 @@
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <TextBlock Text="COPY stream" Classes="section" VerticalAlignment="Center" />
                 <controls:FlowPulse Width="70" Height="6" Active="{Binding IsFlowing}" Speed="60" Stroke="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
-                <Border Classes="inset" Padding="8,3"><TextBlock Text="{Binding FormatBadge}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Border>
+                <Border Classes="inset" Padding="8,3"><TextBlock Text="{x:Static vm:PostgreSqlViewModel.FormatBadge}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" /></Border>
               </StackPanel>
               <TextBlock Grid.Column="2" Text="{Binding ThroughputText}" Classes="value cyan" FontSize="22" />
             </Grid>
@@ -112,7 +112,7 @@
                   <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding TargetTable}" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="{Binding PercentText}" Classes="mono-xs cyan" /></Grid>
                   <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="4">
                     <TextBlock Text="{Binding CommittedRows}" Classes="value" FontSize="26" />
-                    <TextBlock Text="{Binding TotalRowsText, StringFormat='of {0} rows loaded'}" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Source={x:Static vm:PostgreSqlViewModel.TotalRowsText}, StringFormat='of {0} rows loaded'}" Classes="muted" TextWrapping="Wrap" />
                   </StackPanel>
                   <ProgressBar Grid.Row="2" Value="{Binding Percent}" Maximum="100" />
                 </Grid>
@@ -167,6 +167,20 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+            </TabItem>
+            <TabItem Header="Column mapping">
+              <Grid RowDefinitions="Auto,*">
+                <Grid ColumnDefinitions="220,Auto,220" Margin="14,8,14,4"><TextBlock Text="Source column" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Destination column" Classes="muted" FontSize="11" /></Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding MappingRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:MappingRow">
+                        <Grid ColumnDefinitions="220,Auto,220" Margin="14,3"><TextBlock Text="{Binding Source}" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="→" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0" /><TextBlock Grid.Column="2" Text="{Binding Destination}" Classes="mono-sm cyan" /></Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
             </TabItem>
             <TabItem Header="Code">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">

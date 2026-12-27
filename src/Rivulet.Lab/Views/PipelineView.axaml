@@ -17,7 +17,10 @@
             <TextBlock Grid.Column="1" Text="{Binding EtaLine}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" />
           </Grid>
           <ProgressBar Value="{Binding Percent}" Maximum="100" Margin="0,5,0,2" />
-          <TextBlock Text="{Binding ProgressText}" Classes="mono-sm" HorizontalAlignment="Right" controls:Motion.FlashOnChange="True" />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding ElapsedText, StringFormat='Elapsed {0}'}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding ProgressText}" Classes="mono-sm" controls:Motion.FlashOnChange="True" />
+          </Grid>
         </StackPanel>
         <Border Grid.Column="1" Classes="vsep" Margin="0,12" />
         <StackPanel Grid.Column="1" Margin="14,10" Spacing="3">
@@ -68,7 +71,7 @@
             </StackPanel>
             <StackPanel Spacing="5">
               <TextBlock Text="Pipeline" Classes="medium" FontSize="12" />
-              <ComboBox ItemsSource="{Binding Pipelines}" SelectedItem="{Binding SelectedPipeline, Mode=TwoWay}" />
+              <ComboBox ItemsSource="{x:Static vm:PipelineViewModel.Pipelines}" SelectedItem="{Binding SelectedPipeline, Mode=TwoWay}" />
             </StackPanel>
             <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
               <TextBlock Text="{Binding StageCountText}" Classes="semibold" FontSize="12" VerticalAlignment="Center" />
@@ -159,7 +162,10 @@
                           <TextBlock Text="{Binding TypeLabel}" Classes="mono-xs cyan" TextTrimming="CharacterEllipsis" />
                           <TextBlock Grid.Column="1" Text="{Binding ConcurrencyText}" Classes="mono-xs warning" Margin="6,0,0,0" VerticalAlignment="Center" />
                         </Grid>
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                          <Ellipse Grid.Column="1" Classes="dot" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsDrained}" ToolTip.Tip="Drained" VerticalAlignment="Center" />
+                        </Grid>
                         <ProgressBar Classes="thin" Value="{Binding Utilization}" Maximum="100" />
                         <Grid ColumnDefinitions="*,Auto">
                           <TextBlock Text="{Binding ThroughputText}" Classes="mono-sm semibold cyan" />

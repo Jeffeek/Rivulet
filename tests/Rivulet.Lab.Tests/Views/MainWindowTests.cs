@@ -207,8 +207,14 @@ public sealed class MainWindowTests
         JumpList(window).ItemCount.ShouldBe(0);
     });
 
-    [Theory, InlineData("sql", "Sql,SqlServer,PostgreSql,MySql"), InlineData("  POLLY ", "Polly"), InlineData("file i", "IO"),
-     InlineData("opentelemetry", "OpenTelemetry"), InlineData("zzz", "")]
+    [
+        Theory,
+        InlineData("sql", "Sql,SqlServer,PostgreSql,MySql"),
+        InlineData("  POLLY ", "Polly"),
+        InlineData("file i", "IO"),
+        InlineData("opentelemetry", "OpenTelemetry"),
+        InlineData("zzz", "")
+    ]
     public Task Palette_Filter_MatchesLabelOrKey(string query, string expected) => WithWindow((window, _) =>
     {
         Press(window, Key.P, RawInputModifiers.Control);
@@ -252,8 +258,12 @@ public sealed class MainWindowTests
         shell.CurrentPage.ShouldBeSameAs(page);
     });
 
-    [Theory, InlineData("polly", 0, typeof(PollyViewModel)), InlineData("", 1, typeof(CoreViewModel)),
-     InlineData("appear", 0, typeof(AppearanceViewModel))]
+    [
+        Theory,
+        InlineData("polly", 0, typeof(PollyViewModel)),
+        InlineData("", 1, typeof(CoreViewModel)),
+        InlineData("appear", 0, typeof(AppearanceViewModel))
+    ]
     public Task Palette_Enter_OpensSelectedScreen(string query, int downs, Type pageType) => WithWindow((window, shell) =>
     {
         Press(window, Key.P, RawInputModifiers.Control);
@@ -328,7 +338,11 @@ public sealed class MainWindowTests
         core.IsRunning.ShouldBeFalse();
     });
 
-    [Theory, InlineData("Overview"), InlineData("Appearance")]
+    [
+        Theory,
+        InlineData("Overview"),
+        InlineData("Appearance")
+    ]
     public Task CtrlEnter_OutsideDemoScreens_DoesNotNavigate(string key) => WithWindow((window, shell) =>
     {
         shell.Navigate(key);

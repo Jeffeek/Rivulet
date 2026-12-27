@@ -30,8 +30,14 @@ public sealed class DemoExecutorCoreTests
     // Monitor counters are also merged from library snapshots, so exact counts are read from the recorded completions.
     private static int Succeeded(DemoRunMonitor monitor) => monitor.Completions.Count(static c => !c.Failed);
 
-    [Theory, InlineData("SelectParallelAsync", false), InlineData("SelectParallelAsync", true), InlineData("SelectParallelStreamAsync", false),
-     InlineData("SelectParallelStreamAsync", true), InlineData("ForEachParallelAsync", false)]
+    [
+        Theory,
+        InlineData("SelectParallelAsync", false),
+        InlineData("SelectParallelAsync", true),
+        InlineData("SelectParallelStreamAsync", false),
+        InlineData("SelectParallelStreamAsync", true),
+        InlineData("ForEachParallelAsync", false)
+    ]
     public async Task RunCore_ItemOperator_RetriesTransientAndReportsPermanentFailures(string op, bool ordered)
     {
         var monitor = await Run(Fast with { Operator = op, OrderedOutput = ordered });
@@ -45,7 +51,11 @@ public sealed class DemoExecutorCoreTests
         monitor.TokenBucketTokens.ShouldBeNull();
     }
 
-    [Theory, InlineData("BatchParallelAsync"), InlineData("BatchParallelStreamAsync")]
+    [
+        Theory,
+        InlineData("BatchParallelAsync"),
+        InlineData("BatchParallelStreamAsync")
+    ]
     public async Task RunCore_BatchOperator_FailsOnlyBatchesWithPermanentItems(string op)
     {
         // Workers also set the batch size, capped at 10: 12 batches.
@@ -55,7 +65,12 @@ public sealed class DemoExecutorCoreTests
         monitor.Errors.Select(static e => e.ItemIndex).Order().ShouldBe([4, 8]);
     }
 
-    [Theory, InlineData("SelectParallelAsync"), InlineData("ForEachParallelAsync"), InlineData("BatchParallelAsync")]
+    [
+        Theory,
+        InlineData("SelectParallelAsync"),
+        InlineData("ForEachParallelAsync"),
+        InlineData("BatchParallelAsync")
+    ]
     public async Task RunCore_FallbackEnabled_ReplacesPermanentFailures(string op)
     {
         var monitor = await Run(Fast with { Operator = op, IsFallbackEnabled = true, ErrorMode = ErrorMode.CollectAndContinue });

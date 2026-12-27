@@ -85,7 +85,7 @@ public sealed partial class TestingViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _channelRead;
 
-    public IReadOnlyList<string> Scenarios { get; } = [.. TestingScenarios.All.Select(static s => s.Scenario)];
+    public static IReadOnlyList<string> Scenarios { get; } = [.. TestingScenarios.All.Select(static s => s.Scenario)];
     public string ItemsText => $"{ItemsProcessed} / {Items}";
     public string ChaosRateText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", ChaosEnabled ? FailureRatePercent : 0);
     public string ChaosDetail => string.Format(CultureInfo.InvariantCulture, "{0} faults · {1} ms", InjectedFaults, ArtificialDelayMs);
@@ -108,7 +108,6 @@ public sealed partial class TestingViewModel : DemoViewModelBase
         : "ChaosInjector disabled";
 
     public bool HasNoEvents => EventRows.Count == 0;
-    public bool HasEvents => EventRows.Count > 0;
 
     public ObservableCollection<TestEventRow> EventRows { get; } = [];
     public ObservableCollection<TestAssertionRow> Assertions { get; } = [];
@@ -314,7 +313,6 @@ public sealed partial class TestingViewModel : DemoViewModelBase
         EventRows.Insert(0, new TestEventRow(virtualTime, component, item, detail));
         while (EventRows.Count > 30) EventRows.RemoveAt(EventRows.Count - 1);
         OnPropertyChanged(nameof(HasNoEvents));
-        OnPropertyChanged(nameof(HasEvents));
     }
 
     protected override void OnReset()
@@ -340,7 +338,6 @@ public sealed partial class TestingViewModel : DemoViewModelBase
         SelectedTab = 0;
         UpdateAssertions();
         OnPropertyChanged(nameof(HasNoEvents));
-        OnPropertyChanged(nameof(HasEvents));
         OnPropertyChanged(nameof(ChannelBuffered));
         OnPropertyChanged(nameof(ChannelText));
         OnPropertyChanged(nameof(PeakText));

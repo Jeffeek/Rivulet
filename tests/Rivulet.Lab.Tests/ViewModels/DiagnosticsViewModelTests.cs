@@ -15,7 +15,6 @@ public sealed class DiagnosticsViewModelTests
         vm.HasMetrics.ShouldBeFalse();
         vm.ErrorRate.ShouldBe(0);
         vm.HealthText.ShouldBe("Healthy");
-        vm.IsHealthy.ShouldBeTrue();
         vm.HealthyThresholdText.ShouldBe("Healthy (<10% error rate)");
         vm.CompletedText.ShouldBe("0");
         vm.CompletedPercentText.ShouldBe("0.0%");
@@ -30,8 +29,12 @@ public sealed class DiagnosticsViewModelTests
         ]);
     });
 
-    [Theory, InlineData(100, 9, "Healthy", "Healthy (<10% error rate)"), InlineData(100, 10, "Degraded", "Degraded (≥10% error rate)"),
-     InlineData(100, 50, "Unhealthy", "Unhealthy (≥ 50 failures)")]
+    [
+        Theory,
+        InlineData(100, 9, "Healthy", "Healthy (<10% error rate)"),
+        InlineData(100, 10, "Degraded", "Degraded (≥10% error rate)"),
+        InlineData(100, 50, "Unhealthy", "Unhealthy (≥ 50 failures)")
+    ]
     public Task Health_FollowsThresholds(
         int started,
         int failures,
@@ -42,7 +45,6 @@ public sealed class DiagnosticsViewModelTests
         var vm = new DiagnosticsViewModel { MaxFailureCount = 50, Started = started, Failures = failures };
 
         vm.HealthText.ShouldBe(health);
-        vm.IsHealthy.ShouldBe(health == "Healthy");
         vm.IsDegraded.ShouldBe(health == "Degraded");
         vm.IsUnhealthy.ShouldBe(health == "Unhealthy");
         vm.HealthyThresholdText.ShouldBe(threshold);

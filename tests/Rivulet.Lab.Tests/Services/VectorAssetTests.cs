@@ -11,7 +11,10 @@ public sealed class VectorAssetTests
 {
     public static TheoryData<string> PackageKeys => [.. PackageCatalog.All.Select(static p => p.Key)];
 
-    [Theory, MemberData(nameof(PackageKeys))]
+    [
+        Theory,
+        MemberData(nameof(PackageKeys))
+    ]
     public Task Load_CatalogPackage_RasterizesVisibleSquareBitmap(string key) => Ui.Run(() =>
     {
         var bitmap = VectorAsset.Load(key, 24).ShouldBeOfType<Bitmap>();
@@ -35,7 +38,14 @@ public sealed class VectorAssetTests
         larger.PixelSize.ShouldBe(new PixelSize(48, 48));
     });
 
-    [Theory, InlineData("", 24), InlineData("  ", 24), InlineData("Core", 0), InlineData("Core", -1), InlineData("NoSuchPackage", 24)]
+    [
+        Theory,
+        InlineData("", 24),
+        InlineData("  ", 24),
+        InlineData("Core", 0),
+        InlineData("Core", -1),
+        InlineData("NoSuchPackage", 24)
+    ]
     public Task Load_InvalidRequest_ReturnsNull(string key, int side) => Ui.Run(() =>
     {
         VectorAsset.Load(key, side).ShouldBeNull();

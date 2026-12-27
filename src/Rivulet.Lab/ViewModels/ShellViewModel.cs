@@ -20,8 +20,7 @@ public sealed partial class ShellViewModel : ObservableObject
     [ObservableProperty]
     private object? _currentPage;
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
-    public string VersionPill => PackageCatalog.VersionLabel;
+    public static string VersionPill => PackageCatalog.VersionLabel;
 
     internal ShellViewModel()
     {

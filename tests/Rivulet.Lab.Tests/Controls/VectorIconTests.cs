@@ -11,7 +11,12 @@ namespace Rivulet.Lab.Tests.Controls;
 
 public sealed class VectorIconTests
 {
-    [Theory, InlineData(double.PositiveInfinity, double.PositiveInfinity, 32, 32), InlineData(10, 100, 10, 32), InlineData(100, 12, 32, 12)]
+    [
+        Theory,
+        InlineData(double.PositiveInfinity, double.PositiveInfinity, 32, 32),
+        InlineData(10, 100, 10, 32),
+        InlineData(100, 12, 32, 12)
+    ]
     public Task Measure_UsesSizeCappedByAvailableSpace(
         double availableWidth,
         double availableHeight,
@@ -44,8 +49,16 @@ public sealed class VectorIconTests
             });
     });
 
-    [Theory, InlineData("Core", true), InlineData("Csv", true), InlineData("Pipeline", true), InlineData(null, false), InlineData("", false),
-     InlineData("  ", false), InlineData("NoSuchPackage", false)]
+    [
+        Theory,
+        InlineData("Core", true),
+        InlineData("Csv", true),
+        InlineData("Pipeline", true),
+        InlineData(null, false),
+        InlineData("", false),
+        InlineData("  ", false),
+        InlineData("NoSuchPackage", false)
+    ]
     public Task Render_DrawsOnlyKnownPackages(string? package, bool drawn) => Ui.Run(() =>
     {
         var icon = new VectorIcon { Package = package, Width = 64, Height = 64, Size = 64 };

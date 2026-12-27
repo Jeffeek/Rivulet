@@ -8,11 +8,23 @@ namespace Rivulet.Lab.Tests.Models;
 
 public sealed class DemoLimitsTests
 {
-    [Theory, InlineData(int.MinValue, 1), InlineData(1, 1), InlineData(30, 30), InlineData(64, 64), InlineData(int.MaxValue, 64)]
+    [
+        Theory,
+        InlineData(int.MinValue, 1),
+        InlineData(1, 1),
+        InlineData(30, 30),
+        InlineData(64, 64),
+        InlineData(int.MaxValue, 64)
+    ]
     public void Clamp_Int_StaysInsideBounds(int value, int expected) =>
         DemoLimits.Clamp(value, DemoLimits.MinConcurrency, DemoLimits.CoreMaxConcurrency).ShouldBe(expected);
 
-    [Theory, InlineData(-0.5, 0), InlineData(12.25, 12.25), InlineData(100.5, 100)]
+    [
+        Theory,
+        InlineData(-0.5, 0),
+        InlineData(12.25, 12.25),
+        InlineData(100.5, 100)
+    ]
     public void Clamp_Double_StaysInsideBoundsAndKeepsFraction(double value, double expected) =>
         DemoLimits.Clamp(value, DemoLimits.ErrorRateMinPercent, DemoLimits.ErrorRateMaxPercent).ShouldBe(expected);
 

@@ -53,8 +53,11 @@ public sealed class AppearanceViewModelTests
         vm.SecondaryHexValue.ShouldBe("#066D87");
     });
 
-    [Theory, InlineData("Light", ThemeMode.Light, ThemePreset.RivuletLight, "Rivulet Light · Light"),
-     InlineData("System", ThemeMode.System, ThemePreset.Custom, "Custom palette · ")]
+    [
+        Theory,
+        InlineData("Light", ThemeMode.Light, ThemePreset.RivuletLight, "Rivulet Light · Light"),
+        InlineData("System", ThemeMode.System, ThemePreset.Custom, "Custom palette · ")
+    ]
     public Task SetMode_ChangesModeAndMatchingPreset(
         string parameter,
         ThemeMode mode,
@@ -75,7 +78,11 @@ public sealed class AppearanceViewModelTests
         vm.ThemeSummary.ShouldBe("Rivulet Dark · Dark");
     });
 
-    [Theory, InlineData("Dark"), InlineData("Sepia")]
+    [
+        Theory,
+        InlineData("Dark"),
+        InlineData("Sepia")
+    ]
     public Task SetMode_CurrentOrUnknownMode_DoesNothing(string parameter) => WithViewModel(vm =>
     {
         var changes = 0;
@@ -95,9 +102,12 @@ public sealed class AppearanceViewModelTests
         void OnChanged() => changes++;
     });
 
-    [Theory, InlineData("RivuletLight", ThemePreset.RivuletLight, ThemeMode.Light, "Rivulet Light · Light"),
-     InlineData("RivuletDark", ThemePreset.RivuletDark, ThemeMode.Dark, "Rivulet Dark · Dark"),
-     InlineData("HighContrast", ThemePreset.HighContrast, ThemeMode.Dark, "High contrast · Dark")]
+    [
+        Theory,
+        InlineData("RivuletLight", ThemePreset.RivuletLight, ThemeMode.Light, "Rivulet Light · Light"),
+        InlineData("RivuletDark", ThemePreset.RivuletDark, ThemeMode.Dark, "Rivulet Dark · Dark"),
+        InlineData("HighContrast", ThemePreset.HighContrast, ThemeMode.Dark, "High contrast · Dark")
+    ]
     public Task SetPreset_AppliesPresetModeAndDefaultAccent(
         string parameter,
         ThemePreset preset,
@@ -116,7 +126,11 @@ public sealed class AppearanceViewModelTests
         vm.ThemeSummary.ShouldBe(summary);
     });
 
-    [Theory, InlineData("Custom"), InlineData("Neon")]
+    [
+        Theory,
+        InlineData("Custom"),
+        InlineData("Neon")
+    ]
     public Task SetPreset_CustomOrUnknown_IsIgnored(string parameter) => WithViewModel(vm =>
     {
         vm.SetAccentCommand.Execute("Cyan");
@@ -127,8 +141,13 @@ public sealed class AppearanceViewModelTests
         Settings.Accent.ShouldBe(AccentChoice.Cyan);
     });
 
-    [Theory, InlineData("Cyan", AccentChoice.Cyan, "#0FA4CA"), InlineData("Cobalt", AccentChoice.Cobalt, "#2563EB"),
-     InlineData("Violet", AccentChoice.Violet, "#6D5BD0"), InlineData("Custom", AccentChoice.Custom, AppearanceSettings.DefaultAccentHex)]
+    [
+        Theory,
+        InlineData("Cyan", AccentChoice.Cyan, "#0FA4CA"),
+        InlineData("Cobalt", AccentChoice.Cobalt, "#2563EB"),
+        InlineData("Violet", AccentChoice.Violet, "#6D5BD0"),
+        InlineData("Custom", AccentChoice.Custom, AppearanceSettings.DefaultAccentHex)
+    ]
     public Task SetAccent_UpdatesPrimaryColorAndFlags(string parameter, AccentChoice accent, string primary) => WithViewModel(vm =>
     {
         vm.SetAccentCommand.Execute(parameter);
@@ -181,7 +200,14 @@ public sealed class AppearanceViewModelTests
         vm.PrimaryHexValue.ShouldBe("#A1B2C3");
     });
 
-    [Theory, InlineData(""), InlineData("#abc"), InlineData("a1b2c3d"), InlineData("#a1b2cz"), InlineData("# 12345")]
+    [
+        Theory,
+        InlineData(""),
+        InlineData("#abc"),
+        InlineData("a1b2c3d"),
+        InlineData("#a1b2cz"),
+        InlineData("# 12345")
+    ]
     public Task CustomHex_IncompleteOrInvalidValue_IsNotApplied(string value) => WithViewModel(vm =>
     {
         vm.CustomHex = value;
@@ -190,10 +216,13 @@ public sealed class AppearanceViewModelTests
         Settings.CustomAccentHex.ShouldBe(AppearanceSettings.DefaultAccentHex);
     });
 
-    [Theory, InlineData(false, true, true, "Animations on", "Flow pulse"),
-     InlineData(true, true, false, "Disabled by Reduce motion", "Reduce motion is on"),
-     InlineData(true, false, false, "Disabled by Reduce motion", "Reduce motion is on"),
-     InlineData(false, false, false, "Extra motions off", "Extra motions are off")]
+    [
+        Theory,
+        InlineData(false, true, true, "Animations on", "Flow pulse"),
+        InlineData(true, true, false, "Disabled by Reduce motion", "Reduce motion is on"),
+        InlineData(true, false, false, "Disabled by Reduce motion", "Reduce motion is on"),
+        InlineData(false, false, false, "Extra motions off", "Extra motions are off")
+    ]
     public Task MotionToggles_UpdateSettingsAndPreviewText(
         bool reduce,
         bool extra,
@@ -213,7 +242,11 @@ public sealed class AppearanceViewModelTests
         vm.MotionPreviewHint.ShouldStartWith(hint);
     });
 
-    [Theory, InlineData("Light", ThemeMode.Light, ThemePreset.RivuletLight), InlineData("Dark", ThemeMode.Dark, ThemePreset.RivuletDark)]
+    [
+        Theory,
+        InlineData("Light", ThemeMode.Light, ThemePreset.RivuletLight),
+        InlineData("Dark", ThemeMode.Dark, ThemePreset.RivuletDark)
+    ]
     public Task PreviewTheme_SwitchesModeAndPreset(string parameter, ThemeMode mode, ThemePreset preset) => WithViewModel(vm =>
     {
         vm.SetModeCommand.Execute("System");

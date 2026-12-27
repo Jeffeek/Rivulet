@@ -127,8 +127,13 @@ public sealed class DemoOptionsTests
                 6,
                 7));
 
-    [Theory, InlineData("LowLatency", "LowLatency"), InlineData("HighThroughput", "HighThroughput"), InlineData("lowlatency", "HighThroughput"),
-     InlineData(null, "HighThroughput")]
+    [
+        Theory,
+        InlineData("LowLatency", "LowLatency"),
+        InlineData("HighThroughput", "HighThroughput"),
+        InlineData("lowlatency", "HighThroughput"),
+        InlineData(null, "HighThroughput")
+    ]
     public void HostingProfilesFor_ResolvesByExactName(string? name, string expected) =>
         HostingProfiles.For(name).Name.ShouldBe(expected);
 

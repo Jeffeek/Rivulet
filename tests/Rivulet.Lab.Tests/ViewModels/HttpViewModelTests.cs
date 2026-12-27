@@ -13,7 +13,7 @@ public sealed class HttpViewModelTests
 
         vm.BoardRows.Select(static r => r.Path).ShouldBe(Enumerable.Range(1, 6).Select(static i => $"/items/{i}"));
         vm.RequestRows.ShouldBeSameAs(vm.BoardRows);
-        vm.BoardRows.ShouldAllBe(static r => r.IsPending && !r.HasKind && r.StatusText == "Queued" && r.Meta == "—");
+        vm.BoardRows.ShouldAllBe(static r => r.IsPending && r.StatusText == "Queued" && r.Meta == "—");
         vm.TotalRequests.ShouldBe(6);
         vm.CompletedText.ShouldBe("0 / 6");
         vm.ActiveText.ShouldBe("0 active");
@@ -25,25 +25,30 @@ public sealed class HttpViewModelTests
         vm.RetriedHint.ShouldBe("408, 429, 5xx");
         vm.ErrorHint.ShouldBe("none");
         vm.HasNoErrors.ShouldBeTrue();
-        vm.HasErrors.ShouldBeFalse();
+        vm.HasNoErrors.ShouldBeTrue();
         vm.ResumeBadgeText.ShouldBe("Resume enabled");
         vm.ResumeEnabled.ShouldBeTrue();
         vm.ResumeDisabled.ShouldBeFalse();
         vm.DownloadFileName.ShouldBe("downloads/file-1.bin");
         vm.DownloadSizeText.ShouldBe("0.00 MB / 0.00 MB");
         vm.DownloadPercentText.ShouldBe("0%");
-        vm.ClientCaption.ShouldBe("\"api\"");
     });
 
-    [Theory, InlineData("ok"), InlineData("warn"), InlineData("fail"), InlineData("run"), InlineData("pending")]
+    [
+        Theory,
+        InlineData("ok"),
+        InlineData("warn"),
+        InlineData("fail"),
+        InlineData("run"),
+        InlineData("pending")
+    ]
     public void RequestRow_KindDrivesFlags(string kind)
     {
         var row = new HttpRequestRow("/a") { Kind = kind };
 
         (row.IsOk, row.IsWarn, row.IsFail, row.IsRunning, row.IsPending)
             .ShouldBe((kind == "ok", kind == "warn", kind == "fail", kind == "run", kind == "pending"));
-        row.HasKind.ShouldBe(kind != "pending");
-        row.Method.ShouldBe("GET");
+        HttpRequestRow.Method.ShouldBe("GET");
         row.UrlText.ShouldBe("GET /a");
     }
 
@@ -56,7 +61,6 @@ public sealed class HttpViewModelTests
 
         vm.IsDownloads.ShouldBeTrue();
         vm.IsRequests.ShouldBeFalse();
-        vm.IsNotDownloads.ShouldBeFalse();
         vm.CanvasTitle.ShouldBe("Download board");
         vm.BoardRows.Select(static r => r.Path).ShouldBe(Enumerable.Range(1, 6).Select(static i => $"/downloads/file-{i}.bin"));
         vm.BoardCaption.ShouldBe("Resume=on  ·  ValidateContentLength=on");
@@ -121,9 +125,7 @@ public sealed class HttpViewModelTests
         vm.Mode = "Downloads";
 
         raised.ShouldContain(nameof(HttpViewModel.CodeSnippet));
-        raised.ShouldContain(nameof(HttpViewModel.ClientCaption));
         raised.ShouldContain(nameof(HttpViewModel.DownloadFileName));
-        vm.ClientCaption.ShouldBe("default client");
         vm.RetriedHint.ShouldBe("none");
         vm.PoolCaption.ShouldBe("Pool · 2 connections");
         vm.RateLimitCaption.ShouldBe("9/s limit");
@@ -172,7 +174,7 @@ public sealed class HttpViewModelTests
         await DemoViewModelBaseTests.RunToCompletion(vm);
 
         vm.Errors.ShouldBe(1);
-        vm.HasErrors.ShouldBeTrue();
+        vm.HasNoErrors.ShouldBeFalse();
         vm.HasNoErrors.ShouldBeFalse();
         var error = vm.ErrorRows.ShouldHaveSingleItem();
         error.Endpoint.ShouldBe("GET /items/3");
@@ -194,7 +196,11 @@ public sealed class HttpViewModelTests
         vm.BoardRows.ShouldAllBe(static r => r.IsPending);
     });
 
-    [Theory, InlineData(true), InlineData(false)]
+    [
+        Theory,
+        InlineData(true),
+        InlineData(false)
+    ]
     public Task RunDownloads_CompletesEveryFile(bool resume) => Ui.Run(async () =>
     {
         var vm = new HttpViewModel { Mode = "Downloads", EnableResume = resume };

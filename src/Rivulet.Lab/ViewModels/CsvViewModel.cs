@@ -97,19 +97,15 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     public override string ScreenTitle => "Parallel CSV parse, transform and write";
     public override string ScreenSubtitle => "Streaming CsvHelper-backed file workers mapping Order records to EnrichedOrder with ordered output.";
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
     // ReSharper disable once MemberCanBePrivate.Global
-    public int TotalRows => DemoSpec.CsvTotalRows;
-    public int RowErrors => Errors;
+    public static int TotalRows => DemoSpec.CsvTotalRows;
     public string ProcessedText => string.Format(CultureInfo.InvariantCulture, "{0:N0} / {1:N0}", RowsProcessed, TotalRows);
     public string PercentText => string.Format(CultureInfo.InvariantCulture, "{0:0}%", RowsProcessed * 100.0 / TotalRows);
-    public double Percent => RowsProcessed * 100.0 / TotalRows;
     public bool IsParse => Mode == "Parse";
     public bool IsTransform => Mode == "Transform";
     public bool IsWrite => Mode == "Write";
-    public bool HasErrors => Errors > 0;
     public bool HasNoErrors => Errors == 0;
-    public string FilesCountText => InputFiles.Count.ToString(CultureInfo.InvariantCulture);
+    public static string FilesCountText => InputFiles.Count.ToString(CultureInfo.InvariantCulture);
 
     public string MappingText => !IsMultiType
         ? (IsTransform
@@ -142,13 +138,12 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     public string ActiveWorkersText => $"{ActiveWorkers} active workers";
     public string OutputCaption => IsParse ? "Parsed records (in memory)" : IsTransform ? "Output files (enriched)" : "Output files (copy)";
     public string MultiTypeLabel => IsMultiType ? "2 types (Order → Enriched)" : "1 type (Order)";
-    public string EncodingBadge => Encoding;
 
-    public IReadOnlyList<string> Cultures { get; } = [DemoSpec.DefaultCsvCulture, "en-US", "de-DE", "fr-FR"];
-    public IReadOnlyList<string> Encodings { get; } = [DemoSpec.DefaultCsvEncoding, "UTF-8 BOM", "ASCII", "Latin1"];
-    public IReadOnlyList<ErrorMode> ErrorModes { get; } = [.. Enum.GetValues<ErrorMode>()];
+    public static IReadOnlyList<string> Cultures { get; } = [DemoSpec.DefaultCsvCulture, "en-US", "de-DE", "fr-FR"];
+    public static IReadOnlyList<string> Encodings { get; } = [DemoSpec.DefaultCsvEncoding, "UTF-8 BOM", "ASCII", "Latin1"];
+    public static IReadOnlyList<ErrorMode> ErrorModes { get; } = [.. Enum.GetValues<ErrorMode>()];
 
-    public ObservableCollection<string> InputFiles { get; } =
+    public static IReadOnlyList<string> InputFiles { get; } =
         [.. Enumerable.Range(1, DemoSpec.CsvFileCount).Select(static i => DemoSpec.CsvInputFileName(i))];
 
     public ObservableCollection<CsvErrorRow> ErrorRows { get; } = [];
@@ -210,14 +205,11 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     {
         OnPropertyChanged(nameof(ProcessedText));
         OnPropertyChanged(nameof(PercentText));
-        OnPropertyChanged(nameof(Percent));
     }
 
     partial void OnErrorsChanged(int value)
     {
-        OnPropertyChanged(nameof(HasErrors));
         OnPropertyChanged(nameof(HasNoErrors));
-        OnPropertyChanged(nameof(RowErrors));
     }
 
     partial void OnActiveWorkersChanged(int value)
@@ -247,7 +239,6 @@ public sealed partial class CsvViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
     }
 
-    partial void OnEncodingChanged(string value) => OnPropertyChanged(nameof(EncodingBadge));
     partial void OnCultureChanged(string value) => OnPropertyChanged(nameof(CodeSnippet));
     partial void OnBufferSizeChanged(int value) => OnPropertyChanged(nameof(CodeSnippet));
     partial void OnHeaderChanged(bool value) => OnPropertyChanged(nameof(CodeSnippet));
@@ -412,10 +403,8 @@ public sealed partial class CsvViewModel : DemoViewModelBase
             var worker = WorkerRows[j];
             if (monitor.IsCompleted || activeFiles.Count == 0 || j >= Concurrency)
             {
-                worker.StateText = "Idle";
                 worker.File = "—";
                 worker.Progress = 0;
-                worker.IsActive = false;
                 worker.IsWarn = false;
                 continue;
             }
@@ -424,8 +413,6 @@ public sealed partial class CsvViewModel : DemoViewModelBase
             worker.File = Path.GetFileName(file.Path);
             worker.Progress = 0;
             worker.IsWarn = false;
-            worker.IsActive = true;
-            worker.StateText = $"Active · {Path.GetFileName(file.Path)}";
         }
 
         UpdateOutputRows(monitor);

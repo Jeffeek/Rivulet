@@ -18,13 +18,13 @@ public sealed class SqlServerViewModelTests
         vm.BatchRows.ShouldAllBe(static r => r.IsQueued && r.RowsText == "5,000" && r.ElapsedText == "—");
         vm.SourceBatchRows.Count.ShouldBe(4);
         vm.RowsText.ShouldBe("0 / 100,000");
-        vm.TotalRowsText.ShouldBe("100,000");
+        SqlServerViewModel.TotalRowsText.ShouldBe("100,000");
         vm.BatchesText.ShouldBe("0");
         vm.ThroughputText.ShouldBe("0 rows/s");
         vm.ErrorsCaption.ShouldBe("no errors");
-        vm.MappingSummary.ShouldBe("UserId → Id · FullName → Name · EmailAddress → Email");
+        SqlServerViewModel.MappingSummary.ShouldBe("UserId → Id · FullName → Name · EmailAddress → Email");
         vm.EmptyStateText.ShouldBe("No bulk-copy errors across 0 batches (0 rows committed).");
-        vm.ErrorModes.ShouldBe(Enum.GetValues<ErrorMode>());
+        SqlServerViewModel.ErrorModes.ShouldBe(Enum.GetValues<ErrorMode>());
     });
 
     [Fact]
@@ -39,7 +39,10 @@ public sealed class SqlServerViewModelTests
         vm.ErrorsCaption.ShouldBe("clean run");
     });
 
-    [Theory, InlineData(1, "1 failed batch", "1"), InlineData(3, "3 failed batches", "3")]
+    [
+        Theory,
+        InlineData(1, "1 failed batch", "1"), InlineData(3, "3 failed batches", "3")
+    ]
     public Task Errors_DescribesFailedBatches(int errors, string caption, string text) => Ui.Run(() =>
     {
         var vm = new SqlServerViewModel { Errors = errors };

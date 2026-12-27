@@ -45,7 +45,7 @@
       <Border Classes="card config" IsEnabled="{Binding IsStopped}">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="16,14" Spacing="10">
-            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Scenario config" Classes="section" /><TextBlock Grid.Column="1" Text="{Binding PollyVersionText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Scenario config" Classes="section" /><TextBlock Grid.Column="1" Text="{x:Static vm:PollyViewModel.PollyVersionText}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" /></Grid>
             <StackPanel Spacing="5">
               <TextBlock Text="Integration mode" Classes="medium" FontSize="12" />
               <Border Classes="soft" Padding="3">
@@ -67,13 +67,13 @@
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.ArrayConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
-              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Result retry" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding ResultRetryOptions}" SelectedItem="{Binding ResultRetry, Mode=TwoWay}" /></StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Result retry" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{x:Static vm:PollyViewModel.ResultRetryOptions}" SelectedItem="{Binding ResultRetry, Mode=TwoWay}" /></StackPanel>
             </Grid>
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
               <StackPanel Spacing="4"><TextBlock Text="Retries" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding RetryCount, Mode=TwoWay}" Minimum="0" Maximum="{x:Static models:DemoLimits.PollyRetryCountMax}" Increment="1" FormatString="0" /></StackPanel>
               <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="Timeout · s" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding TimeoutSeconds, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.PollyTimeoutMinSeconds}" Maximum="{x:Static models:DemoLimits.PollyTimeoutMaxSeconds}" Increment="1" FormatString="0" /></StackPanel>
             </Grid>
-            <ComboBox ItemsSource="{Binding ConversionMethods}" SelectedItem="{Binding ConversionMethod, Mode=TwoWay}" />
+            <ComboBox ItemsSource="{x:Static vm:PollyViewModel.ConversionMethods}" SelectedItem="{Binding ConversionMethod, Mode=TwoWay}" />
           </StackPanel>
         </ScrollViewer>
       </Border>
@@ -115,8 +115,8 @@
                         <Canvas Grid.Column="2" Width="470" Height="42">
                           <Border Canvas.Left="{Binding Bar1Left}" Canvas.Top="0" Width="{Binding Bar1Width}" Height="16" CornerRadius="3" Classes="bar-loser" Classes.bar-hedge="{Binding Bar1Hedge}" Classes.bar-primary="{Binding Bar1Primary}" Classes.bar-retry="{Binding Bar1Retry}" Classes.bar-fail="{Binding Bar1Fail}" Classes.bar-policy="{Binding Bar1Policy}" />
                           <TextBlock Canvas.Left="{Binding Bar1TextLeft}" Canvas.Top="0" Text="{Binding Bar1Text}" Classes="mono-xs" FontWeight="SemiBold" />
-                          <Border Canvas.Left="{Binding Bar2Left}" Canvas.Top="{Binding Bar2Top}" Width="{Binding Bar2Width}" Height="16" CornerRadius="3" IsVisible="{Binding HasAttempt2}" Classes="bar-loser" Classes.bar-hedge="{Binding Bar2Hedge}" Classes.bar-primary="{Binding Bar2Primary}" Classes.bar-retry="{Binding Bar2Retry}" Classes.bar-fail="{Binding Bar2Fail}" Classes.bar-policy="{Binding Bar2Policy}" />
-                          <TextBlock Canvas.Left="{Binding Bar2TextLeft}" Canvas.Top="{Binding Bar2Top}" Text="{Binding Bar2Text}" Classes="mono-xs" FontWeight="SemiBold" IsVisible="{Binding HasAttempt2}" />
+                          <Border Canvas.Left="{Binding Bar2Left}" Canvas.Top="{x:Static vm:PollyRaceRow.Bar2Top}" Width="{Binding Bar2Width}" Height="16" CornerRadius="3" IsVisible="{Binding HasAttempt2}" Classes="bar-loser" Classes.bar-hedge="{Binding Bar2Hedge}" Classes.bar-primary="{Binding Bar2Primary}" Classes.bar-retry="{Binding Bar2Retry}" Classes.bar-fail="{Binding Bar2Fail}" Classes.bar-policy="{Binding Bar2Policy}" />
+                          <TextBlock Canvas.Left="{Binding Bar2TextLeft}" Canvas.Top="{x:Static vm:PollyRaceRow.Bar2Top}" Text="{Binding Bar2Text}" Classes="mono-xs" FontWeight="SemiBold" IsVisible="{Binding HasAttempt2}" />
                         </Canvas>
                       </Grid>
                     </Border>
@@ -143,26 +143,32 @@
               </Grid>
             </TabItem>
             <TabItem Header="Events">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding EventLines}" Margin="14,8">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="x:String">
-                      <TextBlock Text="{Binding}" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
+              <Panel>
+                <TextBlock Text="No events yet — run the demo." Classes="muted" IsVisible="{Binding HasNoLogs}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding EventLines}" Margin="14,8">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <TextBlock Text="{Binding}" Classes="mono-sm" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Panel>
             </TabItem>
             <TabItem Header="Output">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding OutputLines}" Margin="14,8">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="x:String">
-                      <TextBlock Text="{Binding}" Classes="mono-sm" Margin="0,2" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
+              <Panel>
+                <TextBlock Text="No output yet — run the demo." Classes="muted" IsVisible="{Binding HasNoOutput}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding OutputLines}" Margin="14,8">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <TextBlock Text="{Binding}" Classes="mono-sm" Margin="0,2" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Panel>
             </TabItem>
             <TabItem Header="Code">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">

@@ -88,7 +88,6 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
     public string ErrorRateText => string.Format(CultureInfo.InvariantCulture, "{0:0.0}% error rate", ErrorRate);
     public bool IsUnhealthy => HasMetrics && Failures >= MaxFailureCount;
     public bool IsDegraded => HasMetrics && !IsUnhealthy && ErrorRate >= MaxErrorRate;
-    public bool IsHealthy => !IsUnhealthy && !IsDegraded;
     public string HealthText => IsUnhealthy ? "Unhealthy" : IsDegraded ? "Degraded" : "Healthy";
 
     public string HealthyThresholdText => IsUnhealthy
@@ -280,7 +279,6 @@ public sealed partial class DiagnosticsViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(ErrorRate));
         OnPropertyChanged(nameof(HasMetrics));
         OnPropertyChanged(nameof(ErrorRateText));
-        OnPropertyChanged(nameof(IsHealthy));
         OnPropertyChanged(nameof(IsDegraded));
         OnPropertyChanged(nameof(IsUnhealthy));
         OnPropertyChanged(nameof(HealthText));

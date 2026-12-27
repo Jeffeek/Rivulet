@@ -21,11 +21,9 @@ public sealed class CoreWorker(
     public string State { get; set; } = state;
     public string Kind { get; } = kind;
     public bool IsRunning => Kind == "run";
-    public bool IsWarn => Kind is "warn" or "fail";
     public bool IsWarnState => Kind == "warn";
     public bool IsIdle => Kind == "idle";
     public bool IsFail => Kind == "fail";
-    public bool HasItem => Item != "—";
 }
 
 public sealed class CoreErrorRow(
@@ -153,19 +151,13 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
     [ObservableProperty]
     private IReadOnlyList<double> _throughputHistory = [];
 
-    public IReadOnlyList<string> Operators { get; } = ["SelectParallelAsync", "SelectParallelStreamAsync", "ForEachParallelAsync", "BatchParallelAsync", "BatchParallelStreamAsync"];
+    public static IReadOnlyList<string> Operators { get; } = ["SelectParallelAsync", "SelectParallelStreamAsync", "ForEachParallelAsync", "BatchParallelAsync", "BatchParallelStreamAsync"];
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
-    public IReadOnlyList<string> Scenarios => PackageCatalog.CoreScenarios;
-    public IReadOnlyList<BackoffStrategy> BackoffStrategies { get; } = [.. Enum.GetValues<BackoffStrategy>()];
-    public IReadOnlyList<ErrorMode> ErrorModeOptions { get; } = [.. Enum.GetValues<ErrorMode>()];
+    public static IReadOnlyList<string> Scenarios => PackageCatalog.CoreScenarios;
+    public static IReadOnlyList<BackoffStrategy> BackoffStrategies { get; } = [.. Enum.GetValues<BackoffStrategy>()];
+    public static IReadOnlyList<ErrorMode> ErrorModeOptions { get; } = [.. Enum.GetValues<ErrorMode>()];
 
-    public bool IsFailFast => SelectedErrorMode == ErrorMode.FailFast;
-    public bool IsCollect => SelectedErrorMode == ErrorMode.CollectAndContinue;
-    public bool IsBestEffort => SelectedErrorMode == ErrorMode.BestEffort;
-
-    // ReSharper disable once MemberCanBeMadeStatic.Global
-    public int Total => TotalItems;
+    public static int Total => TotalItems;
     public double PercentComplete => Completed * 100.0 / Total;
     public string ProgressText => string.Format(CultureInfo.InvariantCulture, "{0} / {1} · {2:0.0}%", Completed, Total, PercentComplete);
     public string EtaElapsedText => $"ETA {EtaText} · {ElapsedText}";
@@ -176,7 +168,6 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
     public string ErrorPercentText => string.Format(CultureInfo.InvariantCulture, "{0:0.0}% fail", Total > 0 ? Errors * 100.0 / Total : 0);
     public string ErrorRateMetricText => string.Format(CultureInfo.InvariantCulture, "{0:0.0}%", Total > 0 ? Errors * 100.0 / Total : 0);
     public string RetriesText => $"{Retries} retries";
-    public string WorkersLabel => $"MaxDegreeOfParallelism = {Workers}";
     public string QueueText => $"{QueueDepth} / {ChannelCapacity}";
     public string ProducerRemaining => $"{Math.Max(0, Total - (Monitor?.Started ?? 0))} remaining";
     public string QueueMoreText => $"+{Math.Max(0, QueueDepth - 3)} queued";
@@ -185,8 +176,6 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
     public bool IsCircuitOpen => IsCircuitOn && string.Equals(_observedCircuitState, "Open", StringComparison.OrdinalIgnoreCase);
     public bool IsCircuitHalfOpen => IsCircuitOn && _observedCircuitState.StartsWith("Half", StringComparison.OrdinalIgnoreCase);
     public string OrderedText => IsOrderedOutput ? "true" : "false";
-    public string ErrorTabHeader => $"Errors {Errors}";
-    public string BaseDelayText => $"{BaseDelayMs} ms";
     public string RateLimitSummary => IsRateLimitOn ? string.Format(CultureInfo.InvariantCulture, "{0:0}/s · {1}", RateTokensPerSecond, RateBurst) : "Off";
     public string TokenBucketText => IsRateLimitOn ? $"{TokenBucket} / {RateBurst}" : "Off";
     public int TokenBucketMax => Math.Max(1, RateBurst);
@@ -196,8 +185,7 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
     public string AdaptiveHint => FormattableString.Invariant(
         $"1–{Math.Max(1, Workers)} · {DemoSpec.CoreAdaptiveTargetLatencyMs} ms · ≥ {DemoSpec.CoreAdaptiveMinSuccessRate * 100:0}%");
 
-    // ReSharper disable once MemberCanBeMadeStatic.Global
-    public string FaultDescription => string.Format(
+    public static string FaultDescription => string.Format(
         CultureInfo.InvariantCulture,
         "Injects transient 503s on every {0} item ({1:0.0}%) and non-transient faults on every {2} item ({3:0.0}%).",
         Ordinal(FailEveryTransient),
@@ -457,7 +445,6 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(EtaElapsedText));
         OnPropertyChanged(nameof(ActiveText));
         OnPropertyChanged(nameof(ActiveDetail));
-        OnPropertyChanged(nameof(WorkersLabel));
         OnPropertyChanged(nameof(ThroughputText));
         OnPropertyChanged(nameof(P95Text));
         OnPropertyChanged(nameof(ErrorPercentText));
@@ -466,11 +453,6 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(QueueText));
         OnPropertyChanged(nameof(ProducerRemaining));
         OnPropertyChanged(nameof(QueueMoreText));
-        OnPropertyChanged(nameof(ErrorTabHeader));
-        OnPropertyChanged(nameof(IsFailFast));
-        OnPropertyChanged(nameof(IsCollect));
-        OnPropertyChanged(nameof(IsBestEffort));
-        OnPropertyChanged(nameof(BaseDelayText));
         OnPropertyChanged(nameof(RateLimitSummary));
         OnPropertyChanged(nameof(TokenBucketText));
         OnPropertyChanged(nameof(TokenBucketMax));
@@ -600,9 +582,6 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
         }
     }
     // ReSharper restore UnusedParameterInPartialMethod
-
-    [RelayCommand]
-    private void SetErrorMode(ErrorMode mode) => SelectedErrorMode = mode;
 
     [RelayCommand]
     private void ToggleSection(string section)

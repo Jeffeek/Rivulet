@@ -12,7 +12,7 @@ public sealed class MySqlViewModelTests
         var vm = new MySqlViewModel();
 
         PackageCatalog.Find(vm.PackageKey).ShouldNotBeNull().PackageName.ShouldBe(vm.PackageLabel);
-        vm.TotalRowsText.ShouldBe("50,000");
+        MySqlViewModel.TotalRowsText.ShouldBe("50,000");
         vm.RowsText.ShouldBe("0 / 50,000");
         vm.TargetTable.ShouldBe("db.users");
         vm.TerminatorsText.ShouldBe("Columns: id, name, email\nTerminators: ',' and '\\n'");
@@ -42,7 +42,6 @@ public sealed class MySqlViewModelTests
 
         vm.IsCsvStrings.ShouldBeTrue();
         vm.IsCsvFiles.ShouldBeFalse();
-        vm.SourceCaption.ShouldBe("CSV strings");
         vm.FilesHeader.ShouldBe("CSV strings");
         vm.FilesCaption.ShouldBe("in-memory CSV strings");
         vm.FilesValueText.ShouldBe("0");
@@ -86,11 +85,15 @@ public sealed class MySqlViewModelTests
         vm.PercentText.ShouldBe("20%");
         vm.Percent.ShouldBe(20);
         vm.CommittedRows.ShouldBe("10,000");
-        vm.HasErrors.ShouldBeTrue();
+        vm.HasNoErrors.ShouldBeFalse();
         vm.HasNoErrors.ShouldBeFalse();
     });
 
-    [Theory, InlineData("CSV files", 6_250, 8, 8), InlineData("CSV strings", 25_000, 2, 2)]
+    [
+        Theory,
+        InlineData("CSV files", 6_250, 8, 8),
+        InlineData("CSV strings", 25_000, 2, 2)
+    ]
     public Task Run_LoadsEveryBatch(
         string source,
         int batchSize,

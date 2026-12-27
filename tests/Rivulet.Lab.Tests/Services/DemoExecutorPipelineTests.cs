@@ -17,7 +17,11 @@ public sealed class DemoExecutorPipelineTests
         return monitor;
     }
 
-    [Theory, InlineData("ExecuteAsync"), InlineData("executestreamasync")]
+    [
+        Theory,
+        InlineData("ExecuteAsync"),
+        InlineData("executestreamasync")
+    ]
     public async Task RunPipeline_Preset_ProcessesAllItemsThroughEveryStage(string mode)
     {
         var monitor = await Run(Fast with { ExecutionMode = mode });
@@ -31,8 +35,16 @@ public sealed class DemoExecutorPipelineTests
         monitor.StageErrors.ShouldBeEmpty();
     }
 
-    [Theory, InlineData("SelectParallel", 240), InlineData("SelectManyParallel", 240), InlineData("Tap", 240), InlineData("Buffer", 240),
-     InlineData("Throttle", 240), InlineData("Batch", 48), InlineData("BatchSelectParallel", 48)]
+    [
+        Theory,
+        InlineData("SelectParallel", 240),
+        InlineData("SelectManyParallel", 240),
+        InlineData("Tap", 240),
+        InlineData("Buffer", 240),
+        InlineData("Throttle", 240),
+        InlineData("Batch", 48),
+        InlineData("BatchSelectParallel", 48)
+    ]
     public async Task RunPipeline_SingleStage_ProducesExpectedItemCount(string stageType, int expected)
     {
         // The rate only matters to the Throttle stage; it is high enough not to slow the others.

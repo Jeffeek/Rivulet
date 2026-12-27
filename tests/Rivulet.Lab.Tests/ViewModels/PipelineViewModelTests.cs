@@ -11,7 +11,7 @@ public sealed class PipelineViewModelTests
     {
         var vm = new PipelineViewModel();
 
-        vm.Pipelines.ShouldBe(["ResilientPipeline", "StreamingPipeline", "BatchIngest"]);
+        PipelineViewModel.Pipelines.ShouldBe(["ResilientPipeline", "StreamingPipeline", "BatchIngest"]);
         vm.Stages.Select(static s => s.Name).ShouldBe(["FetchUrls", "ParseContent", "Batch", "SaveBatch"]);
         vm.Stages.Single(static s => s.IsSelected).Name.ShouldBe("ParseContent");
         vm.Stages[^1].IsLast.ShouldBeTrue();
@@ -26,9 +26,9 @@ public sealed class PipelineViewModelTests
         vm.BatchesText.ShouldBe("0");
         vm.BatchDetailText.ShouldBe("row batches · size 5");
         vm.BufferText.ShouldBe("Buffer 0 / 100");
-        vm.BufferSummary.ShouldBe("Buffer 0 / 100");
+        vm.BufferText.ShouldBe("Buffer 0 / 100");
         vm.ErrorPercentText.ShouldBe("0.0% fail");
-        vm.ErrorTabHeader.ShouldBe("Errors 0");
+        vm.Errors.ShouldBe(0);
         vm.ErrorStagesText.ShouldBe("No stage errors");
         vm.StageFlowCaption.ShouldBe("ResilientPipeline · 240 items");
         vm.ResilienceSummary.ShouldBe("2 retries · CB 5 · 100/s");
@@ -57,8 +57,17 @@ public sealed class PipelineViewModelTests
         vm.SelectedStageName.ShouldBe("Batch");
     });
 
-    [Theory, InlineData("SelectParallel", 4), InlineData("WhereParallel", 4), InlineData("SelectManyParallel", 4), InlineData("Batch", 5),
-     InlineData("BatchSelectParallel", 5), InlineData("Tap", 1), InlineData("Buffer", 1), InlineData("Throttle", 1)]
+    [
+        Theory,
+        InlineData("SelectParallel", 4),
+        InlineData("WhereParallel", 4),
+        InlineData("SelectManyParallel", 4),
+        InlineData("Batch", 5),
+        InlineData("BatchSelectParallel", 5),
+        InlineData("Tap", 1),
+        InlineData("Buffer", 1),
+        InlineData("Throttle", 1)
+    ]
     public Task AddStage_AppendsSelectedStageAndUpdatesSnippet(string type, int concurrency) => Ui.Run(() =>
     {
         var vm = new PipelineViewModel();
@@ -78,10 +87,16 @@ public sealed class PipelineViewModelTests
         vm.CodeSnippet.ShouldContain($"\"{stage.Name}\"");
     });
 
-    [Theory, InlineData("WhereParallel", ".WhereParallel(static x => x >= 0, StageOptions(4)"),
-     InlineData("BatchSelectParallel", ".BatchSelectParallel(5,"), InlineData("SelectManyParallel", ".SelectManyParallel("),
-     InlineData("Tap", ".Tap("), InlineData("Buffer", ".Buffer(100,"), InlineData("Throttle", ".Throttle(100,"),
-     InlineData("SelectParallel", ".SelectParallel(ProcessAsync, StageOptions(4)")]
+    [
+        Theory,
+        InlineData("WhereParallel", ".WhereParallel(static x => x >= 0, StageOptions(4)"),
+        InlineData("BatchSelectParallel", ".BatchSelectParallel(5,"),
+        InlineData("SelectManyParallel", ".SelectManyParallel("),
+        InlineData("Tap", ".Tap("),
+        InlineData("Buffer", ".Buffer(100,"),
+        InlineData("Throttle", ".Throttle(100,"),
+        InlineData("SelectParallel", ".SelectParallel(ProcessAsync, StageOptions(4)")
+    ]
     public Task CodeSnippet_EmitsCallForStageType(string type, string call) => Ui.Run(() =>
     {
         var vm = new PipelineViewModel();
@@ -120,7 +135,7 @@ public sealed class PipelineViewModelTests
         vm.IsExecuteStream.ShouldBeTrue();
         vm.IsExecuteAsync.ShouldBeFalse();
         vm.ResilienceSummary.ShouldBe("0 retries · CB 0 · 0/s");
-        vm.BufferSummary.ShouldBe("Buffer 0 / 7");
+        vm.BufferText.ShouldBe("Buffer 0 / 7");
         vm.Stages.ShouldAllBe(static s => s.BufferCapacityAfter == 7);
         raised.ShouldContain(nameof(PipelineViewModel.ResilienceSummary));
         raised.ShouldContain(nameof(PipelineViewModel.CodeSnippet));
@@ -138,8 +153,11 @@ public sealed class PipelineViewModelTests
         vm.IsResilienceExpanded.ShouldBeFalse();
     });
 
-    [Theory, InlineData("StreamingPipeline", "ExecuteStreamAsync", "1 retries · CB 5 · 50/s", 64, 4),
-     InlineData("BatchIngest", "ExecuteAsync", "0 retries · CB 10 · 200/s", 256, 3)]
+    [
+        Theory,
+        InlineData("StreamingPipeline", "ExecuteStreamAsync", "1 retries · CB 5 · 50/s", 64, 4),
+        InlineData("BatchIngest", "ExecuteAsync", "0 retries · CB 10 · 200/s", 256, 3)
+    ]
     public Task SelectedPipeline_AppliesPresetAndResetRestoresDefault(
         string name,
         string mode,
@@ -193,7 +211,11 @@ public sealed class PipelineViewModelTests
         vm.ErrorStagesText.ShouldBe("Stage 1, 4");
     });
 
-    [Theory, InlineData("ExecuteAsync"), InlineData("ExecuteStreamAsync")]
+    [
+        Theory,
+        InlineData("ExecuteAsync"),
+        InlineData("ExecuteStreamAsync")
+    ]
     public Task Run_WithoutRetries_ListsStageErrorsAndDrains(string mode) => Ui.Run(async () =>
     {
         var vm = new PipelineViewModel
@@ -208,7 +230,6 @@ public sealed class PipelineViewModelTests
 
         vm.Errors.ShouldBeGreaterThan(0);
         vm.ErrorRows.Count.ShouldBe(vm.Errors);
-        vm.ErrorTabHeader.ShouldBe($"Errors {vm.Errors}");
         vm.ErrorRows.ShouldAllBe(static r => r.Exception == "IOException" && r.Detail == "transient feed error" && r.Item.StartsWith('#'));
         vm.ErrorRows.Count(static r => r.Stage == "FetchUrls").ShouldBe(DemoSpec.PipelineItems / DemoSpec.PipelineFailEvery);
         vm.Stages.ShouldAllBe(static s => s.IsDrained && !s.IsActive);
@@ -239,7 +260,11 @@ public sealed class PipelineViewModelTests
         vm.BatchesText.ShouldBe("48");
     });
 
-    [Theory, InlineData("Batch"), InlineData("BatchSelectParallel")]
+    [
+        Theory,
+        InlineData("Batch"),
+        InlineData("BatchSelectParallel")
+    ]
     public Task AddStage_BatchTypes_ShowTheBatchSize(string type) => Ui.Run(() =>
     {
         var vm = new PipelineViewModel();

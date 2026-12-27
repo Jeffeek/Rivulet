@@ -97,7 +97,6 @@ public sealed class DemoViewModelBaseTests
     public Task Reset_WhilePaused_CancelsRunAndClearsClock() => Ui.Run(static async () =>
     {
         var vm = new ProbeViewModel { Work = UntilCancelled };
-        var resetIcon = vm.ResetIconGeometry;
         vm.PrimaryActionCommand.Execute(null);
         await Ui.WaitUntil(() => vm.Elapsed > 0);
         vm.PauseActionCommand.Execute(null);
@@ -108,7 +107,6 @@ public sealed class DemoViewModelBaseTests
         vm.StateText.ShouldBe("Idle");
         vm.IsPaused.ShouldBeFalse();
         vm.Elapsed.ShouldBe(0);
-        vm.ResetIconGeometry.ShouldBeSameAs(resetIcon);
         token.IsCancellationRequested.ShouldBeTrue();
         vm.Calls.ShouldBe(["Started", "Reset"]);
     });
@@ -188,7 +186,11 @@ public sealed class DemoViewModelBaseTests
         vm.PrimaryActionCommand.Execute(null);
     });
 
-    [Theory, InlineData(false), InlineData(true)]
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
     public Task Activate_WhenIdleOrPaused_DoesNotStartLibraryRun(bool paused) => Ui.Run(async () =>
     {
         var vm = new ProbeViewModel { Work = UntilCancelled };
@@ -209,9 +211,15 @@ public sealed class DemoViewModelBaseTests
         vm.ResetCommand.Execute(null);
     });
 
-    [Theory, InlineData(nameof(DemoViewModelBase.StateText)), InlineData(nameof(DemoViewModelBase.PrimaryActionLabel)),
-     InlineData(nameof(DemoViewModelBase.PrimaryIconGeometry)), InlineData(nameof(DemoViewModelBase.IsStopped)),
-     InlineData(nameof(DemoViewModelBase.HasStatePill)), InlineData(nameof(DemoViewModelBase.IsFlowing))]
+    [
+        Theory,
+        InlineData(nameof(DemoViewModelBase.StateText)),
+        InlineData(nameof(DemoViewModelBase.PrimaryActionLabel)),
+        InlineData(nameof(DemoViewModelBase.PrimaryIconGeometry)),
+        InlineData(nameof(DemoViewModelBase.IsStopped)),
+        InlineData(nameof(DemoViewModelBase.HasStatePill)),
+        InlineData(nameof(DemoViewModelBase.IsFlowing))
+    ]
     public Task Start_RaisesDependentPropertyChanged(string property) => Ui.Run(() =>
     {
         var vm = new ProbeViewModel { Work = UntilCancelled };

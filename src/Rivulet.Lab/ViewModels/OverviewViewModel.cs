@@ -27,6 +27,8 @@ public sealed class OverviewGroup(string title, string countText, IEnumerable<Ov
 
 public sealed class OverviewViewModel
 {
+    private static readonly ParallelOptionsRivulet Defaults = new();
+
     public OverviewViewModel(Action<string> navigate)
     {
         OpenCoreCommand = new RelayCommand(() => navigate("Core"));
@@ -35,11 +37,6 @@ public sealed class OverviewViewModel
         Composition = CreateGroup("Composition", navigate);
         Observability = CreateGroup("Observability", navigate);
         Runtime = CreateGroup("Runtime", navigate);
-
-        var defaults = new ParallelOptionsRivulet();
-        DefaultMaxDegreeText = defaults.MaxDegreeOfParallelism.ToString(CultureInfo.InvariantCulture);
-        DefaultChannelCapacityText = defaults.ChannelCapacity.ToString(CultureInfo.InvariantCulture);
-        DefaultErrorModeText = defaults.ErrorMode.ToString();
     }
 
     public ICommand OpenCoreCommand { get; }
@@ -49,24 +46,21 @@ public sealed class OverviewViewModel
     public OverviewGroup Observability { get; }
     public OverviewGroup Runtime { get; }
 
-    // ReSharper disable MemberCanBeMadeStatic.Global
-    public PackageInfo Core => PackageCatalog.Core;
+    public static PackageInfo Core => PackageCatalog.Core;
 
-    public IReadOnlyList<string> CoreScenarioChips => PackageCatalog.CoreScenarios;
+    public static IReadOnlyList<string> CoreScenarioChips => PackageCatalog.CoreScenarios;
 
-    public string PackageCountText => CountText(PackageCatalog.All.Count, "package");
-    public string ScenarioCountText => CountText(PackageCatalog.CoreScenarios.Count, "scenario");
-    public string FrameworksText => PackageCatalog.SupportedFrameworksText;
+    public static string PackageCountText => CountText(PackageCatalog.All.Count, "package");
+    public static string ScenarioCountText => CountText(PackageCatalog.CoreScenarios.Count, "scenario");
+    public static string FrameworksText => PackageCatalog.SupportedFrameworksText;
 
-    public string IntroText => string.Create(
+    public static string IntroText => string.Create(
         CultureInfo.InvariantCulture,
         $"Inspect bounded concurrency, retry backoff, circuit breaking, and backpressure across Rivulet {PackageCatalog.VersionLabel}.");
 
-    // ReSharper restore MemberCanBeMadeStatic.Global
-
-    public string DefaultMaxDegreeText { get; }
-    public string DefaultChannelCapacityText { get; }
-    public string DefaultErrorModeText { get; }
+    public static string DefaultMaxDegreeText => Defaults.MaxDegreeOfParallelism.ToString(CultureInfo.InvariantCulture);
+    public static string DefaultChannelCapacityText => Defaults.ChannelCapacity.ToString(CultureInfo.InvariantCulture);
+    public static string DefaultErrorModeText => Defaults.ErrorMode.ToString();
 
     private static OverviewGroup CreateGroup(string name, Action<string> navigate)
     {

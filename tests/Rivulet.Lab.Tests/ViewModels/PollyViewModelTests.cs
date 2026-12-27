@@ -12,26 +12,25 @@ public sealed class PollyViewModelTests
         var vm = new PollyViewModel();
 
         PackageCatalog.Find(vm.PackageKey).ShouldNotBeNull().PackageName.ShouldBe(vm.PackageLabel);
-        vm.PollyVersionText.ShouldMatch(@"^Polly v8\.");
-        vm.ScreenSubtitle.ShouldContain(vm.PollyVersionText);
+        PollyViewModel.PollyVersionText.ShouldMatch(@"^Polly v8\.");
+        vm.ScreenSubtitle.ShouldContain(PollyViewModel.PollyVersionText);
         vm.CompletedText.ShouldBe("0 / 16");
         vm.ActiveText.ShouldBe("0 active");
         vm.HedgedWinsText.ShouldBe("Hedged wins: 0");
         vm.HedgedWinsDetail.ShouldBe("Attempt 2 faster");
         vm.RetriesHint.ShouldBe("HTTP 429 backoff");
-        vm.ErrorsHint.ShouldBe("fault rate");
         vm.HasNoAttempts.ShouldBeTrue();
         vm.HasNoLogs.ShouldBeTrue();
         vm.HasNoOutput.ShouldBeTrue();
-        vm.HasAttempts.ShouldBeFalse();
-        vm.HasLogs.ShouldBeFalse();
-        vm.HasOutput.ShouldBeFalse();
     });
 
-    [Theory, InlineData("Hedging", "Hedging ×4 → Delay 25 ms", "Hedging race", "SelectParallelWithHedgingAsync"),
-     InlineData("Result retry", "ResultRetry(HTTP 503) ×5", "Result retry", "SelectParallelWithResultRetryAsync"),
-     InlineData("Convert to Polly", "ToPollyPipeline → Retry ×5 → Timeout 9 s", "Converted Polly pipeline", ".ToPollyPipeline();"),
-     InlineData("Apply policy", "Retry ×5 → Timeout 9 s", "Policy execution", ".AddTimeout(TimeSpan.FromSeconds(9))")]
+    [
+        Theory,
+        InlineData("Hedging", "Hedging ×4 → Delay 25 ms", "Hedging race", "SelectParallelWithHedgingAsync"),
+        InlineData("Result retry", "ResultRetry(HTTP 503) ×5", "Result retry", "SelectParallelWithResultRetryAsync"),
+        InlineData("Convert to Polly", "ToPollyPipeline → Retry ×5 → Timeout 9 s", "Converted Polly pipeline", ".ToPollyPipeline();"),
+        InlineData("Apply policy", "Retry ×5 → Timeout 9 s", "Policy execution", ".AddTimeout(TimeSpan.FromSeconds(9))")
+    ]
     public Task SetIntegrationMode_DescribesPipeline(
         string mode,
         string chain,
@@ -67,7 +66,13 @@ public sealed class PollyViewModelTests
         vm.CodeSnippet.ShouldContain("MaxDegreeOfParallelism = 3,");
     });
 
-    [Theory, InlineData("Hedging", 100), InlineData("Hedging", 0), InlineData("Result retry", 100), InlineData("Apply policy", 100)]
+    [
+        Theory,
+        InlineData("Hedging", 100),
+        InlineData("Hedging", 0),
+        InlineData("Result retry", 100),
+        InlineData("Apply policy", 100)
+    ]
     public Task Run_CompletesAllItemsAndRecordsAttempts(string mode, int hedgingDelayMs) => Ui.Run(async () =>
     {
         var vm = new PollyViewModel { IntegrationMode = mode, HedgingDelayMs = hedgingDelayMs };
@@ -78,9 +83,9 @@ public sealed class PollyViewModelTests
         vm.ActiveAttempts.ShouldBe(0);
         vm.Errors.ShouldBe(0);
         vm.AttemptRows.Count.ShouldBeGreaterThanOrEqualTo(16);
-        vm.HasAttempts.ShouldBeTrue();
-        vm.HasLogs.ShouldBeTrue();
-        vm.HasOutput.ShouldBeTrue();
+        vm.HasNoAttempts.ShouldBeFalse();
+        vm.HasNoLogs.ShouldBeFalse();
+        vm.HasNoOutput.ShouldBeFalse();
         vm.EventLines.ShouldAllBe(static l => l.Contains("polly.attempt item=#"));
         vm.OutputLines.ShouldAllBe(static l => l.Contains(" → OK · "));
         if (mode == "Hedging")
@@ -92,10 +97,14 @@ public sealed class PollyViewModelTests
 
         vm.RaceRows.Select(static r => r.Item).ShouldBe(Enumerable.Range(1, 16).Select(static i => $"#{i} · /items/{i}"));
         vm.RaceRows.ShouldAllBe(r => r.Caption.StartsWith($"{mode} · ") && r.Bar1Left >= 0 && r.Bar1Width >= 60);
-        vm.RaceRows.ShouldAllBe(static r => Math.Abs(r.Bar1TextLeft - (r.Bar1Left + 8)) < 0.001 && Math.Abs(r.Bar2TextLeft - (r.Bar2Left + 8)) < 0.001 && Math.Abs(r.Bar2Top - 24) < 0.001);
+        vm.RaceRows.ShouldAllBe(static r => Math.Abs(r.Bar1TextLeft - (r.Bar1Left + 8)) < 0.001 && Math.Abs(r.Bar2TextLeft - (r.Bar2Left + 8)) < 0.001);
     });
 
-    [Theory, InlineData("Apply policy", "HTTP 429", "HttpRequestException"), InlineData("Apply policy", "TimeoutException", "TimeoutException")]
+    [
+        Theory,
+        InlineData("Apply policy", "HTTP 429", "HttpRequestException"),
+        InlineData("Apply policy", "TimeoutException", "TimeoutException")
+    ]
     public Task Run_TransientFaults_ShowRetryBar(string mode, string resultRetry, string exception) => Ui.Run(async () =>
     {
         var vm = new PollyViewModel { IntegrationMode = mode, ResultRetry = resultRetry };
@@ -139,14 +148,22 @@ public sealed class PollyViewModelTests
         vm.HasNoOutput.ShouldBeTrue();
     });
 
-    [Theory, InlineData("loser"), InlineData("hedge"), InlineData("primary"), InlineData("retry"), InlineData("fail"), InlineData("policy")]
-    public void RaceRow_BarKind_SetsExactlyOneFlag(string kind)
+    [
+        Theory,
+        InlineData("loser"),
+        InlineData("hedge"),
+        InlineData("primary"),
+        InlineData("retry"),
+        InlineData("fail"),
+        InlineData("policy")
+    ]
+    public void RaceRow_BarKind_SetsOnlyMatchingFlag(string kind)
     {
         var row = new PollyRaceRow { Bar1Kind = kind, Bar2Kind = kind };
 
-        var flags = new[] { "loser", "hedge", "primary", "retry", "fail", "policy" }.Select(k => k == kind).ToArray();
-        new[] { row.Bar1Loser, row.Bar1Hedge, row.Bar1Primary, row.Bar1Retry, row.Bar1Fail, row.Bar1Policy }.ShouldBe(flags);
-        new[] { row.Bar2Loser, row.Bar2Hedge, row.Bar2Primary, row.Bar2Retry, row.Bar2Fail, row.Bar2Policy }.ShouldBe(flags);
+        var flags = new[] { "hedge", "primary", "retry", "fail", "policy" }.Select(k => k == kind).ToArray();
+        new[] { row.Bar1Hedge, row.Bar1Primary, row.Bar1Retry, row.Bar1Fail, row.Bar1Policy }.ShouldBe(flags);
+        new[] { row.Bar2Hedge, row.Bar2Primary, row.Bar2Retry, row.Bar2Fail, row.Bar2Policy }.ShouldBe(flags);
         row.IsWarn.ShouldBe(kind is "retry" or "fail");
     }
 }

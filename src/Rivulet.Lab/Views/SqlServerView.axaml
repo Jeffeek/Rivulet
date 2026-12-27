@@ -61,7 +61,7 @@
             <Grid ColumnDefinitions="*,Auto"><TextBlock Text="KeepIdentity" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding KeepIdentity, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
             <Grid ColumnDefinitions="*,Auto"><TextBlock Text="CheckConstraints" Classes="medium" FontSize="12" VerticalAlignment="Center" /><ToggleSwitch Grid.Column="1" IsChecked="{Binding CheckConstraints, Mode=TwoWay}" OnContent="" OffContent="" /></Grid>
             <StackPanel Spacing="4"><TextBlock Text="Concurrency" Classes="muted" FontSize="11" /><NumericUpDown Value="{Binding Concurrency, Mode=TwoWay}" Minimum="{x:Static models:DemoLimits.MinConcurrency}" Maximum="{x:Static models:DemoLimits.ArrayConcurrencyMax}" Increment="1" FormatString="0" /></StackPanel>
-            <StackPanel Spacing="4"><TextBlock Text="ErrorMode" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{Binding ErrorModes}" SelectedItem="{Binding ErrorMode, Mode=TwoWay}" /></StackPanel>
+            <StackPanel Spacing="4"><TextBlock Text="ErrorMode" Classes="muted" FontSize="11" /><ComboBox ItemsSource="{x:Static vm:SqlServerViewModel.ErrorModes}" SelectedItem="{Binding ErrorMode, Mode=TwoWay}" /></StackPanel>
           </StackPanel>
         </ScrollViewer>
       </Border>
@@ -104,7 +104,7 @@
                   <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" VerticalAlignment="Center">
                     <StackPanel Spacing="6">
                       <TextBlock Text="Column mapping" Classes="muted" FontSize="11" />
-                      <ItemsControl ItemsSource="{Binding Mappings}">
+                      <ItemsControl ItemsSource="{x:Static vm:SqlServerViewModel.Mappings}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:MappingRow">
                             <Grid ColumnDefinitions="*,Auto,Auto"><TextBlock Text="{Binding Source}" Classes="mono-xs" /><TextBlock Grid.Column="1" Text="→" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,0" /><TextBlock Grid.Column="2" Text="{Binding Destination}" Classes="mono-xs cyan semibold" /></Grid>
@@ -122,7 +122,7 @@
                   <Grid ColumnDefinitions="*,Auto"><TextBlock Text="dbo.Users" Classes="mono-xs semibold" /><TextBlock Grid.Column="1" Text="{Binding PercentText}" Classes="mono-xs cyan" /></Grid>
                   <StackPanel Grid.Row="1" VerticalAlignment="Center" Spacing="4">
                     <TextBlock Text="{Binding CommittedRows}" Classes="value" FontSize="26" />
-                    <TextBlock Text="{Binding TotalRowsText, StringFormat='of {0} rows committed'}" Classes="muted" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Source={x:Static vm:SqlServerViewModel.TotalRowsText}, StringFormat='of {0} rows committed'}" Classes="muted" TextWrapping="Wrap" />
                   </StackPanel>
                   <ProgressBar Grid.Row="2" Value="{Binding Percent}" Maximum="100" />
                 </Grid>
@@ -175,9 +175,9 @@
             </TabItem>
             <TabItem Header="Column mapping">
               <Grid RowDefinitions="Auto,Auto,*">
-                <TextBlock Text="{Binding MappingSummary}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" Margin="14,8,14,0" />
+                <TextBlock Text="{x:Static vm:SqlServerViewModel.MappingSummary}" Classes="mono-xs" Foreground="{DynamicResource TextSecondaryBrush}" Margin="14,8,14,0" />
                 <Grid Grid.Row="1" ColumnDefinitions="220,Auto,220" Margin="14,6,14,4"><TextBlock Text="Source column" Classes="muted" FontSize="11" /><TextBlock Grid.Column="2" Text="Destination column" Classes="muted" FontSize="11" /></Grid>
-                <ItemsControl Grid.Row="2" ItemsSource="{Binding Mappings}">
+                <ItemsControl Grid.Row="2" ItemsSource="{x:Static vm:SqlServerViewModel.Mappings}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:MappingRow">
                       <Grid ColumnDefinitions="220,Auto,220" Margin="14,3"><TextBlock Text="{Binding Source}" Classes="mono-sm" /><TextBlock Grid.Column="1" Text="→" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0" /><TextBlock Grid.Column="2" Text="{Binding Destination}" Classes="mono-sm cyan" /></Grid>

@@ -14,20 +14,21 @@ public sealed class HostingViewModelTests
 
         PackageCatalog.Find(vm.PackageKey).ShouldNotBeNull().PackageName.ShouldBe(vm.PackageLabel);
         vm.IsHostStopped.ShouldBeTrue();
-        vm.HostStateText.ShouldBe("Stopped");
         vm.HostButtonText.ShouldBe("Host stopped");
         vm.DrainText.ShouldBe("Host stopped");
         vm.UptimeText.ShouldBe("00:00:00");
         vm.LastProbeText.ShouldBe("Last probe —");
         vm.ConsecutiveFailuresText.ShouldBe("ConsecutiveFailures 0 · TimeSinceLastSuccess 00:00:00");
         vm.HealthText.ShouldBe("Healthy");
-        vm.HeaderLifecycleCaption.ShouldBe("IHostApplicationLifetime · GracefulShutdownTimeout 30 s");
-        vm.ShutdownTimeoutText.ShouldBe("GracefulShutdownTimeout 30 s");
+        HostingViewModel.HeaderLifecycleCaption.ShouldBe("IHostApplicationLifetime · GracefulShutdownTimeout 30 s");
         vm.HostLog.ShouldBeEmpty();
     });
 
-    [Theory, InlineData("HighThroughput", 50, "500/s · burst 1000", "CollectAndContinue"),
-     InlineData("LowLatency", 12, "100/s · burst 100", "FailFast")]
+    [
+        Theory,
+        InlineData("HighThroughput", 50, "500/s · burst 1000", "CollectAndContinue"),
+        InlineData("LowLatency", 12, "100/s · burst 100", "FailFast")
+    ]
     public Task SetProfile_WhileStopped_AppliesProfile(
         string profile,
         int dop,
@@ -44,7 +45,6 @@ public sealed class HostingViewModelTests
         vm.IsLowLatency.ShouldBe(profile == "LowLatency");
         vm.MaxDop.ShouldBe(dop);
         vm.MaxDopText.ShouldBe($"{dop}");
-        vm.MaxDopOptionText.ShouldBe($"{dop}");
         vm.ActiveWorkersText.ShouldBe($"0 / {dop}");
         vm.RateLimitText.ShouldBe(rate);
         vm.ErrorModeText.ShouldBe(errorMode);
@@ -62,7 +62,7 @@ public sealed class HostingViewModelTests
 
         vm.ConfigurationSource = "environment variables";
         vm.ReloadOnChange = false;
-        vm.WorkerService = vm.WorkerServices[1];
+        vm.WorkerService = HostingViewModel.WorkerServices[1];
 
         vm.ConfigurationJson.Split('\n').ShouldBe(
         [
@@ -79,8 +79,13 @@ public sealed class HostingViewModelTests
         vm.HostLog.ShouldBeEmpty();
     });
 
-    [Theory, InlineData(100, 9, "Healthy", "9.0% below"), InlineData(100, 10, "Unhealthy", "10.0% above"),
-     InlineData(20, 2, "Degraded", "10.0% above"), InlineData(0, 0, "Healthy", "0.0% below")]
+    [
+        Theory,
+        InlineData(100, 9, "Healthy", "9.0% below"),
+        InlineData(100, 10, "Unhealthy", "10.0% above"),
+        InlineData(20, 2, "Degraded", "10.0% above"),
+        InlineData(0, 0, "Healthy", "0.0% below")
+    ]
     public Task Health_WithoutHostProbe_FollowsThresholds(
         int processed,
         int errors,
@@ -91,7 +96,6 @@ public sealed class HostingViewModelTests
         var vm = new HostingViewModel { Processed = processed, Errors = errors };
 
         vm.HealthText.ShouldBe(health);
-        vm.IsHealthy.ShouldBe(health == "Healthy");
         vm.IsDegraded.ShouldBe(health == "Degraded");
         vm.IsUnhealthy.ShouldBe(health == "Unhealthy");
         vm.HealthDetailText.ShouldBe($"Error rate {detail} threshold 10% · consecutive failures {errors} / 10");
@@ -166,8 +170,11 @@ public sealed class HostingViewModelTests
         vm.StopHostCommand.Execute(null);
     });
 
-    [Theory, InlineData("appsettings.json", "builder.Configuration.AddJsonFile(\"appsettings.json\""),
-     InlineData("environment variables", "builder.Configuration.AddEnvironmentVariables();")]
+    [
+        Theory,
+        InlineData("appsettings.json", "builder.Configuration.AddJsonFile(\"appsettings.json\""),
+        InlineData("environment variables", "builder.Configuration.AddEnvironmentVariables();")
+    ]
     public Task CodeSnippet_RegistersTheConfigurationSource(string source, string expected) => Ui.Run(() =>
         new HostingViewModel { ConfigurationSource = source }.CodeSnippet.ShouldStartWith(expected));
 }

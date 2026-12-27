@@ -22,8 +22,15 @@ public sealed class DemoExecutorIoTests
     private static int CountIn(DemoRunMonitor monitor, string directory) =>
         monitor.Files.Count(f => Path.GetFileName(Path.GetDirectoryName(f.Path)) == directory);
 
-    [Theory, InlineData("Read", true, 0), InlineData("Write", true, 24), InlineData("Copy", true, 0), InlineData("Delete", true, 0),
-     InlineData("Transform", true, 0), InlineData("Transform", false, 24)]
+    [
+        Theory,
+        InlineData("Read", true, 0),
+        InlineData("Write", true, 24),
+        InlineData("Copy", true, 0),
+        InlineData("Delete", true, 0),
+        InlineData("Transform", true, 0),
+        InlineData("Transform", false, 24)
+    ]
     // The non-atomic transform reports the read of each source and the write of each destination.
     public async Task RunIo_Operation_ProcessesEveryFile(string operation, bool atomic, int destinations)
     {
@@ -36,7 +43,11 @@ public sealed class DemoExecutorIoTests
         ShouldHaveCleanedUp(monitor);
     }
 
-    [Theory, InlineData(true), InlineData(false)]
+    [
+        Theory,
+        InlineData(true),
+        InlineData(false)
+    ]
     public async Task RunIo_Transform_RetriesTheSharingViolationOnce(bool atomic)
     {
         var monitor = await Run(Default with { AtomicWrite = atomic });
@@ -45,7 +56,11 @@ public sealed class DemoExecutorIoTests
         monitor.Completed.ShouldBe(24);
     }
 
-    [Theory, InlineData(true), InlineData(false)]
+    [
+        Theory,
+        InlineData(true),
+        InlineData(false)
+    ]
     public async Task RunIo_TransformWithoutRetries_FailsTheFaultedFile(bool atomic)
     {
         var monitor = new DemoRunMonitor();
@@ -59,7 +74,13 @@ public sealed class DemoExecutorIoTests
         ShouldHaveCleanedUp(monitor);
     }
 
-    [Theory, InlineData("*.csv", 24, ".csv"), InlineData("*", 24, ".json"), InlineData("", 24, ".json"), InlineData("event-00?.json", 9, ".json")]
+    [
+        Theory,
+        InlineData("*.csv", 24, ".csv"),
+        InlineData("*", 24, ".json"),
+        InlineData("", 24, ".json"),
+        InlineData("event-00?.json", 9, ".json")
+    ]
     public async Task RunIo_GlobPattern_SelectsMatchingFiles(string pattern, int expected, string extension)
     {
         var monitor = await Run(Default with { GlobPattern = pattern });
@@ -72,7 +93,11 @@ public sealed class DemoExecutorIoTests
     public async Task RunIo_AtomicTransformWithoutDirectoryCreation_Throws() =>
         await Should.ThrowAsync<DirectoryNotFoundException>(static () => Run(Default with { CreateDirectories = false }));
 
-    [Theory, InlineData("Write"), InlineData("Copy")]
+    [
+        Theory,
+        InlineData("Write"),
+        InlineData("Copy")
+    ]
     public async Task RunIo_WithoutDirectoryCreation_FailsEveryFile(string operation)
     {
         var monitor = new DemoRunMonitor();

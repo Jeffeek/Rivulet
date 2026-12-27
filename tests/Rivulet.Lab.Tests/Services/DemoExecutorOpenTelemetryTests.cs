@@ -55,7 +55,11 @@ public sealed class DemoExecutorOpenTelemetryTests
         monitor.ErrorCount.ShouldBe(1);
     }
 
-    [Theory, InlineData("ImportOrders", "Rivulet.ImportOrders"), InlineData("  ", "Rivulet.FetchUrls")]
+    [
+        Theory,
+        InlineData("ImportOrders", "Rivulet.ImportOrders"),
+        InlineData("  ", "Rivulet.FetchUrls")
+    ]
     public async Task Run_Operation_NamesSpans(string operation, string expected)
     {
         var monitor = await Run(Options with { Operation = operation, Items = 3 });

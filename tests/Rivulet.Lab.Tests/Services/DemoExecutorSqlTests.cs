@@ -18,8 +18,13 @@ public sealed class DemoExecutorSqlTests
         return monitor;
     }
 
-    [Theory, InlineData("SQLite", "ReadCommitted", 30), InlineData("SQL Server", "Serializable", 30), InlineData("PostgreSQL", "not-a-level", -1),
-     InlineData("MySQL", "", 100_000)]
+    [
+        Theory,
+        InlineData("SQLite", "ReadCommitted", 30),
+        InlineData("SQL Server", "Serializable", 30),
+        InlineData("PostgreSQL", "not-a-level", -1),
+        InlineData("MySQL", "", 100_000)
+    ]
     public async Task Queries_AnyProviderAndSettings_CountsSeededRows(string provider, string isolation, int timeout)
     {
         var monitor = await Run(SqlRunOptions.Default with { Provider = provider, Isolation = isolation, CommandTimeout = timeout });
@@ -29,7 +34,12 @@ public sealed class DemoExecutorSqlTests
         monitor.ErrorCount.ShouldBe(0);
     }
 
-    [Theory, InlineData(0, 1), InlineData(1, 1), InlineData(1000, 32)]
+    [
+        Theory,
+        InlineData(0, 1),
+        InlineData(1, 1),
+        InlineData(1000, 32)
+    ]
     public async Task Queries_Concurrency_IsClamped(int requested, int ceiling)
     {
         var monitor = await Run(SqlRunOptions.Default with { Concurrency = requested });
@@ -80,8 +90,14 @@ public sealed class DemoExecutorSqlTests
         Should.ThrowAsync<SqliteException>(static () =>
             Run(SqlRunOptions.Default with { Mode = "Commands", UseTransaction = false, ErrorMode = ErrorMode.FailFast }));
 
-    [Theory, InlineData("Bulk", true, "ReadCommitted"), InlineData("Bulk", false, "ReadUncommitted"), InlineData("Bulk", true, "RepeatableRead"),
-     InlineData("Bulk", true, "Serializable"), InlineData("unknown mode", true, "ReadCommitted")]
+    [
+        Theory,
+        InlineData("Bulk", true, "ReadCommitted"),
+        InlineData("Bulk", false, "ReadUncommitted"),
+        InlineData("Bulk", true, "RepeatableRead"),
+        InlineData("Bulk", true, "Serializable"),
+        InlineData("unknown mode", true, "ReadCommitted")
+    ]
     public async Task Bulk_InsertsAllRowsInBatches(string mode, bool useTransaction, string isolation)
     {
         var monitor = await Run(SqlRunOptions.Default with { Mode = mode, UseTransaction = useTransaction, Isolation = isolation });

@@ -9,7 +9,6 @@ namespace Rivulet.Lab.ViewModels;
 public sealed class OtelSpanRow
 {
     public string Name { get; init; } = string.Empty;
-    public bool IsChild { get; init; }
     public bool IsError { get; init; }
     public bool IsWarn { get; init; }
     public bool IsRoot { get; init; }
@@ -74,7 +73,7 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
     [ObservableProperty]
     private string _moreSpansText = string.Empty;
 
-    public IReadOnlyList<string> ExportTargets { get; } = [DemoSpec.DefaultOtelExportTarget, "Jaeger · http://localhost:14268", "Prometheus · :9090/metrics"];
+    public static IReadOnlyList<string> ExportTargets { get; } = [DemoSpec.DefaultOtelExportTarget, "Jaeger · http://localhost:14268", "Prometheus · :9090/metrics"];
     public override string PackageKey => "OpenTelemetry";
     public override string PackageLabel => "Rivulet.Diagnostics.OpenTelemetry";
     public override string ScreenTitle => "Trace how each item moves through Rivulet";
@@ -98,9 +97,7 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
             ? $"{Retries} retries · 0 state events"
             : "—";
 
-    public string ErrorSpansText => ErrorSpans.ToString(CultureInfo.InvariantCulture);
     public string ErrorSpanPercent => string.Format(CultureInfo.InvariantCulture, "{0:0.0}%", ItemsTraced > 0 ? ErrorSpans * 100.0 / ItemsTraced : 0);
-    public string EventCountText => SpanEvents.ToString(CultureInfo.InvariantCulture);
     public string TraceName => $"Rivulet.{Operation}";
     public string WorkersCaption => $"{Concurrency} workers";
 
@@ -130,7 +127,6 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
     }
 
     public string ErrorSpanHint => ErrorSpans > 0 ? "non-transient" : "none";
-    public bool HasTraces => RecentTraces.Count > 0;
     public bool HasNoTraces => RecentTraces.Count == 0;
 
     public string AxisLabel1 => FormatMs(_axisMaxMs * 0.25);
@@ -143,7 +139,6 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
     public ObservableCollection<OtelTagRow> SpanTags { get; } = [];
     public ObservableCollection<string> SpanEventsList { get; } = [];
     public string SelectedSpanTitle => $"TAGS · {(_selectedSpan?.Name ?? $"RIVULET.{Operation.ToUpperInvariant()}.ITEM").ToUpperInvariant()}";
-    public int SelectedItemIndex => _selectedSpan?.ItemIndex ?? 0;
 
     public string CodeSnippet
     {
@@ -310,7 +305,6 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
         {
             Name = name,
             IsRoot = span.IsRoot,
-            IsChild = !span.IsRoot,
             Left = left,
             Width = Math.Max(3, Math.Min(width, TimelineWidth - left)),
             IsError = span is { IsError: true, Completed: true },
@@ -359,7 +353,6 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
             RecentTraces.Add(new OtelTraceRow(root?.Name ?? TraceName, RecentTraceMeta, true));
         }
 
-        OnPropertyChanged(nameof(HasTraces));
         OnPropertyChanged(nameof(HasNoTraces));
     }
 
@@ -378,9 +371,7 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(ActiveTraceMeta));
         OnPropertyChanged(nameof(ItemsTracedText));
         OnPropertyChanged(nameof(SpanEventsText));
-        OnPropertyChanged(nameof(ErrorSpansText));
         OnPropertyChanged(nameof(ErrorSpanPercent));
-        OnPropertyChanged(nameof(EventCountText));
         OnPropertyChanged(nameof(TraceName));
         OnPropertyChanged(nameof(RecentTraceMeta));
         OnPropertyChanged(nameof(MetricsStartedText));
@@ -392,7 +383,6 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(InstrumentationBadge));
         OnPropertyChanged(nameof(ErrorSpanHint));
         OnPropertyChanged(nameof(SelectedSpanTitle));
-        OnPropertyChanged(nameof(SelectedItemIndex));
         OnPropertyChanged(nameof(CodeSnippet));
         OnPropertyChanged(nameof(WorkersCaption));
     }
