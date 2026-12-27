@@ -12,6 +12,8 @@ namespace Rivulet.Sql.PostgreSql.Tests;
 public sealed class PostgreSqlFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:15.20")
+        // Target frameworks run in parallel processes; the label gives each its own container so they do not share TestTable.
+        .WithLabel("rivulet-tests-runtime", $"net{Environment.Version.Major}")
         .WithReuse(true)
         .Build();
 

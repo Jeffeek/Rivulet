@@ -120,13 +120,21 @@ public sealed class HttpOptionsTests
     }
 
     [Fact]
-    public void GetMergedParallelOptions_WithZeroMaxRetries_ShouldDefaultToThree()
+    public void GetMergedParallelOptions_WithZeroMaxRetries_ShouldDisableRetries()
     {
         var options = new HttpOptions { ParallelOptions = new() { MaxRetries = 0 } };
 
         var mergedOptions = options.GetMergedParallelOptions();
 
-        mergedOptions.MaxRetries.ShouldBe(HttpOptions.DefaultRetryCount);
+        mergedOptions.MaxRetries.ShouldBe(0);
+    }
+
+    [Fact]
+    public void GetMergedParallelOptions_WithUnsetMaxRetries_ShouldUseHttpDefault()
+    {
+        var options = new HttpOptions { ParallelOptions = new() { MaxDegreeOfParallelism = 2 } };
+
+        options.GetMergedParallelOptions().MaxRetries.ShouldBe(HttpOptions.DefaultRetryCount);
     }
 
     [Fact]

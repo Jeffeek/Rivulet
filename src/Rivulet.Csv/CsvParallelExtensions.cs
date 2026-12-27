@@ -628,8 +628,18 @@ public static class CsvParallelExtensions
         where T : class
     {
         var records = new List<T>();
-        await foreach (var record in StreamCsvFileInternalAsync<T>(csvFile, options, cancellationToken).ConfigureAwait(false))
-            records.Add(record);
+        try
+        {
+            await foreach (var record in StreamCsvFileInternalAsync<T>(csvFile, options, cancellationToken).ConfigureAwait(false))
+                records.Add(record);
+        }
+        catch (Exception ex)
+        {
+            if (options.OnFileErrorAsync != null)
+                await options.OnFileErrorAsync(csvFile.Path, ex).ConfigureAwait(false);
+
+            throw;
+        }
 
         return records;
     }

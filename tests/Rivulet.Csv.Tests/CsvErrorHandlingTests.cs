@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using CsvHelper;
 using Rivulet.Base.Tests;
@@ -191,6 +192,46 @@ public sealed partial class CsvErrorHandlingTests : TempDirectoryFixture
         // Assert
         fileErrorOccurred.ShouldBeTrue();
         errorFilePath.ShouldBe(csvPath);
+    }
+
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public async Task ParseCsvParallelAsync_WithUnreadableFile_ShouldInvokeOnFileErrorOnce(bool missing)
+    {
+        var goodPath = Path.Join(TestDirectory, "good.csv");
+        var badPath = Path.Join(TestDirectory, "bad.csv");
+        await File.WriteAllTextAsync(goodPath, "Id,Name,Price\n1,Product A,10.50", TestContext.Current.CancellationToken);
+        if (!missing)
+            await File.WriteAllTextAsync(badPath, "Id,Name,Price\n1,Product A,not-a-price", TestContext.Current.CancellationToken);
+
+        var completed = new ConcurrentBag<string>();
+        var failed = new ConcurrentBag<(string Path, Exception Error)>();
+
+        var thrown = await Should.ThrowAsync<AggregateException>(() =>
+            new[] { goodPath, badPath }.ParseCsvParallelAsync<Product>(
+                new CsvOperationOptions
+                {
+                    OnFileCompleteAsync = (path, _) =>
+                    {
+                        completed.Add(path);
+                        return ValueTask.CompletedTask;
+                    },
+                    OnFileErrorAsync = (path, ex) =>
+                    {
+                        failed.Add((path, ex));
+                        return ValueTask.CompletedTask;
+                    },
+                    ParallelOptions = new ParallelOptionsRivulet { ErrorMode = ErrorMode.CollectAndContinue }
+                },
+                TestContext.Current.CancellationToken));
+
+        completed.ShouldBe([goodPath]);
+        var (failedPath, error) = failed.ShouldHaveSingleItem();
+        failedPath.ShouldBe(badPath);
+        thrown.InnerExceptions.ShouldHaveSingleItem().ShouldBeSameAs(error);
     }
 
     [Fact]

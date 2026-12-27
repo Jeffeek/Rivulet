@@ -54,6 +54,7 @@
     <Project Path="src/Rivulet.Sql/Rivulet.Sql.csproj" />
     <Project Path="src/Rivulet.Testing/Rivulet.Testing.csproj" />
     <Project Path="src/Rivulet.Pipeline/Rivulet.Pipeline.csproj" />
+    <Project Path="src/Rivulet.Lab/Rivulet.Lab.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Rivulet.Base.Tests/Rivulet.Base.Tests.csproj" />
@@ -65,6 +66,7 @@
     <Project Path="tests/Rivulet.Hosting.Tests/Rivulet.Hosting.Tests.csproj" />
     <Project Path="tests/Rivulet.Http.Tests/Rivulet.Http.Tests.csproj" />
     <Project Path="tests/Rivulet.IO.Tests/Rivulet.IO.Tests.csproj" />
+    <Project Path="tests/Rivulet.Lab.Tests/Rivulet.Lab.Tests.csproj" />
     <Project Path="tests/Rivulet.Polly.Tests/Rivulet.Polly.Tests.csproj" />
     <Project Path="tests/Rivulet.Sql.MySql.Tests/Rivulet.Sql.MySql.Tests.csproj" />
     <Project Path="tests/Rivulet.Sql.PostgreSql.Tests/Rivulet.Sql.PostgreSql.Tests.csproj" />

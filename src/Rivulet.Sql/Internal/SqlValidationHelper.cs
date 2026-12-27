@@ -44,6 +44,7 @@ internal static class SqlValidationHelper
             throw new ArgumentException($"{paramName} cannot be empty", paramName);
     }
 
+    // ReSharper disable ParameterOnlyUsedForPreconditionCheck.Global
     /// <summary>
     ///     Validates common bulk operation parameters.
     /// </summary>
@@ -60,4 +61,5 @@ internal static class SqlValidationHelper
         ArgumentException.ThrowIfNullOrWhiteSpace(tableName);
         ValidateBatchSize(batchSize);
     }
+    // ReSharper restore ParameterOnlyUsedForPreconditionCheck.Global
 }

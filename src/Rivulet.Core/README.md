@@ -204,8 +204,8 @@ new ParallelOptionsRivulet
     OnStartItemAsync = async (index) => { /* ... */ },
     OnCompleteItemAsync = async (index) => { /* ... */ },
     OnRetryAsync = async (index, attempt, ex) => { /* called before backoff delay */ },
-    OnThrottleAsync = async (count) => { /* ... */ },
-    OnDrainAsync = async (count) => { /* ... */ },
+    OnThrottleAsync = async (count) => { /* called when producer waits for channel space */ },
+    OnDrainAsync = async (count) => { /* called once when input completes; count is remaining queued items */ },
 
     // Fallback value when all retries are exhausted (keeps result count == input count)
     OnFallback = (index, ex) => ex is TimeoutException ? (object?)"timeout" : null,
@@ -224,7 +224,7 @@ new ParallelOptionsRivulet
     Metrics = new MetricsOptions
     {
         SampleInterval = TimeSpan.FromSeconds(10),
-        OnMetricsSample = async snapshot => { /* export snapshot */ }
+        OnMetricsSample = async snapshot => { /* export snapshot, including snapshot.QueueDepth */ }
     }
 }
 ```

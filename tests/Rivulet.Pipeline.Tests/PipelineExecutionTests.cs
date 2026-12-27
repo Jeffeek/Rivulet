@@ -255,6 +255,45 @@ public sealed class PipelineExecutionTests
         capturedResult.ItemsPerSecond.ShouldBeGreaterThan(0);
     }
 
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public async Task ExecuteAsync_EveryStage_CountsItemsInAndOutOnce(bool flushTimeout)
+    {
+        TimeSpan? timeout = flushTimeout ? TimeSpan.FromMinutes(1) : null;
+        PipelineResult? result = null;
+
+        var pipeline = PipelineBuilder.Create<int>(new PipelineOptions
+            {
+                OnPipelineCompleteAsync = (_, r) =>
+                {
+                    result = r;
+                    return ValueTask.CompletedTask;
+                }
+            })
+            .SelectParallel(static x => x, name: "Select")
+            .WhereParallel(static x => x % 2 == 0, name: "Where")
+            .SelectManyParallel(static x => new[] { x, x }, name: "SelectMany")
+            .Tap(static _ => { }, name: "Tap")
+            .Batch(4, timeout, "Batch")
+            .BatchSelectParallel(2, static (batches, _) => ValueTask.FromResult(batches.Count), timeout, name: "BatchSelect")
+            .Buffer(2, "Buffer")
+            .Throttle(1000, name: "Throttle")
+            .Build();
+
+        await pipeline.ExecuteAsync(Enumerable.Range(1, 10), TestContext.Current.CancellationToken);
+
+        result.ShouldNotBeNull();
+        result.StageResults.Select(static s => (s.StageName, s.ItemsIn, s.ItemsOut)).ShouldBe(
+        [
+            ("Select", 10, 10), ("Where", 10, 5), ("SelectMany", 5, 10), ("Tap", 10, 10),
+            ("Batch", 10, 3), ("BatchSelect", 3, 2), ("Buffer", 2, 2), ("Throttle", 2, 2)
+        ]);
+        (result.ItemsProcessed, result.ItemsCompleted).ShouldBe((10, 2));
+    }
+
     [Fact]
     public async Task ExecuteAsync_WithStageOptions_RespectsPerStageConfig()
     {
@@ -288,6 +327,136 @@ public sealed class PipelineExecutionTests
         await pipeline.ExecuteAsync(Enumerable.Range(1, 10), TestContext.Current.CancellationToken);
 
         maxConcurrent.ShouldBeLessThanOrEqualTo(2);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithStageOptions_InheritsUnsetPipelineDefaults()
+    {
+        var attempts = new ConcurrentDictionary<int, int>();
+
+        var pipeline = PipelineBuilder.Create<int>(new PipelineOptions
+            {
+                DefaultStageOptions = new ParallelOptionsRivulet
+                {
+                    MaxRetries = 2,
+                    BaseDelay = TimeSpan.FromMilliseconds(1),
+                    IsTransient = static ex => ex is InvalidOperationException
+                }
+            })
+            .SelectParallel(
+                (x, _) =>
+                {
+                    var attempt = attempts.AddOrUpdate(x, 1, static (_, count) => count + 1);
+                    return x == 5 && attempt < 3
+                        ? throw new InvalidOperationException("Transient")
+                        : ValueTask.FromResult(x * 2);
+                },
+                new StageOptions
+                {
+                    ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 2 }
+                })
+            .Build();
+
+        var results = await pipeline.ExecuteAsync(Enumerable.Range(1, 10), TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(10);
+        attempts[5].ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithStageOptions_ExplicitValueOverridesPipelineDefault()
+    {
+        var attempts = new ConcurrentDictionary<int, int>();
+
+        var pipeline = PipelineBuilder.Create<int>(new PipelineOptions
+            {
+                DefaultStageOptions = new ParallelOptionsRivulet
+                {
+                    MaxRetries = 3,
+                    BaseDelay = TimeSpan.FromMilliseconds(1),
+                    IsTransient = static ex => ex is InvalidOperationException
+                }
+            })
+            .SelectParallel(
+                (x, _) =>
+                {
+                    var attempt = attempts.AddOrUpdate(x, 1, static (_, count) => count + 1);
+                    return x == 5 && attempt < 3
+                        ? throw new InvalidOperationException("Transient")
+                        : ValueTask.FromResult(x * 2);
+                },
+                new StageOptions
+                {
+                    ParallelOptions = new ParallelOptionsRivulet
+                    {
+                        MaxDegreeOfParallelism = 2,
+                        MaxRetries = 0
+                    }
+                })
+            .Build();
+
+        await Should.ThrowAsync<InvalidOperationException>(() =>
+            pipeline.ExecuteAsync(Enumerable.Range(1, 10), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithStageOptions_ExplicitNullOverridesPipelineDefault()
+    {
+        var pipeline = PipelineBuilder.Create<int>(new PipelineOptions
+            {
+                DefaultStageOptions = new ParallelOptionsRivulet
+                {
+                    PerItemTimeout = TimeSpan.FromMilliseconds(1)
+                }
+            })
+            .SelectParallel(
+                static async (x, ct) =>
+                {
+                    await Task.Delay(50, ct);
+                    return x * 2;
+                },
+                new StageOptions
+                {
+                    ParallelOptions = new ParallelOptionsRivulet
+                    {
+                        PerItemTimeout = null
+                    }
+                })
+            .Build();
+
+        var results = await pipeline.ExecuteAsync([1], TestContext.Current.CancellationToken);
+
+        results.ShouldHaveSingleItem().ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithStageOptions_InheritsPipelineCallbacks()
+    {
+        var started = 0;
+
+        var pipeline = PipelineBuilder.Create<int>(new PipelineOptions
+            {
+                DefaultStageOptions = new ParallelOptionsRivulet
+                {
+                    OnStartItemAsync = _ =>
+                    {
+                        Interlocked.Increment(ref started);
+                        return ValueTask.CompletedTask;
+                    }
+                }
+            })
+            .SelectParallel(
+                static (x, _) => ValueTask.FromResult(x * 2),
+                new StageOptions
+                {
+                    ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 1 }
+                })
+            .Build();
+
+        var results = await pipeline.ExecuteAsync(Enumerable.Range(1, 10), TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(10);
+        started.ShouldBe(10);
     }
 
     [Fact]
