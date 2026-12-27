@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using Rivulet.Core;
 
 namespace Rivulet.Http.Internal;
@@ -8,6 +9,28 @@ namespace Rivulet.Http.Internal;
 /// </summary>
 internal static class HttpHelper
 {
+    private const string RetryAfterKey = "Rivulet.RetryAfter";
+
+    /// <summary>
+    ///     Stores the Retry-After delay of a 429 or 503 response on the exception, so the retry policy can use it.
+    /// </summary>
+    public static void AttachRetryAfter(HttpRequestException exception, HttpResponseMessage response, HttpOptions options)
+    {
+        if (!options.RespectRetryAfterHeader ||
+            response.StatusCode is not (HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable))
+            return;
+
+        var header = response.Headers.RetryAfter;
+        var delay = header?.Delta ?? (header?.Date - DateTimeOffset.UtcNow);
+        if (delay is { } value)
+            exception.Data[RetryAfterKey] = value > TimeSpan.Zero ? value : TimeSpan.Zero;
+    }
+
+    /// <summary>
+    ///     Gets the delay stored by <see cref="AttachRetryAfter" />, or null if there is none.
+    /// </summary>
+    public static TimeSpan? GetRetryAfter(Exception exception) => exception.Data[RetryAfterKey] as TimeSpan?;
+
     /// <summary>
     ///     Initializes HTTP options and gets merged parallel options.
     /// </summary>

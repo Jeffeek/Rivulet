@@ -1,8 +1,12 @@
 # Rivulet.Sql.MySql
 
 <!-- DESCRIPTION_START -->
-MySQL-specific optimizations for Rivulet.Sql using MySqlBulkLoader (LOAD DATA LOCAL INFILE) for **10-100x faster bulk inserts**.
+MySQL-specific optimizations for Rivulet.Sql using MySqlBulkLoader (LOAD DATA LOCAL INFILE) for fast bulk inserts.
 <!-- DESCRIPTION_END -->
+
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/50c7a2fa-e881-4621-b21a-230ccbe65bd1
 
 <!-- KEY_FEATURES_START -->
 ## Features
@@ -41,12 +45,15 @@ await csvLines.BulkInsertUsingMySqlBulkLoaderAsync(
     () => new MySqlConnection(connectionString),
     "users",
     columnNames: new[] { "id", "name", "email" },
+    hasHeader: true, // Skips the first line
     options: new ParallelOptionsRivulet { MaxDegreeOfParallelism = 2 },
     batchSize: 5000,
     fieldSeparator: ",",
     lineTerminator: "\n"
 );
 ```
+
+Every element must hold one complete CSV record. Fields may be enclosed in double quotes, which are removed on load. Without `hasHeader: true`, a header row is loaded as data.
 
 ### Bulk Insert from Files
 
@@ -59,9 +66,11 @@ await csvFiles.BulkInsertFromFilesUsingMySqlBulkLoaderAsync(
     columnNames: new[] { "id", "name", "email" },
     options: new ParallelOptionsRivulet { MaxDegreeOfParallelism = 4 },
     fieldSeparator: ",",
-    lineTerminator: "\n"
+    lineTerminator: "\n" // Must match the files: use "\r\n" for Windows line endings
 );
 ```
+
+The files must not contain a header row, because it would be loaded as data.
 
 ### Advanced: Object-to-CSV Mapping
 
@@ -91,13 +100,7 @@ await csvLines.BulkInsertUsingMySqlBulkLoaderAsync(
 
 ## Performance
 
-### Comparison: Standard Insert vs MySqlBulkLoader
-
-| Method | Rows/sec | Time for 100k rows |
-|--------|----------|-------------------|
-| Standard Batched Insert | ~1,000 | ~100 seconds |
-| MySqlBulkLoader (LOAD DATA) | ~50,000+ | ~2 seconds |
-| **Performance Gain** | **50x faster** | **50x faster** |
+There are no published benchmark numbers for this package yet. The gain over batched `INSERT` statements depends on row size, indexes, network latency and server settings, so measure with your own data.
 
 ### Recommended Settings
 

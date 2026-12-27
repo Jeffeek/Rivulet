@@ -12,7 +12,7 @@ Safe, async-first parallel operators with bounded concurrency, retries, and back
 
 - **SelectParallelAsync** - Process items and collect results
 - **SelectParallelStreamAsync** - Stream results as they complete
-- **ForEachParallelAsync** - Fire-and-forget parallel processing
+- **ForEachParallelAsync** - Run side effects in parallel; completes when all items are processed
 - **BatchParallelAsync** - Process items in configurable batches
 - **BatchParallelStreamAsync** - Stream processed items in configurable batches
 
@@ -93,7 +93,7 @@ dotnet run
 ```
 
 **Key Features:**
-- Distributed Tracing: Automatic activity creation with parent-child relationships
+- Distributed Tracing: Automatic activity per item, parented to the current activity
 - Metrics Export: Bridge EventCounters to OpenTelemetry Meters
 - Retry Tracking: Record retry attempts as activity events
 - Circuit Breaker Events: Track circuit state changes in traces
@@ -133,7 +133,7 @@ dotnet run
 
 **Package:** `Rivulet.Testing`
 
-Testing utilities for Rivulet parallel operations including deterministic schedulers, virtual time, fake channels, and chaos injection.
+Testing utilities for Rivulet parallel operations including virtual time, fake channels, and chaos injection.
 
 - **VirtualTimeProvider** - Control time for deterministic tests
 - **ChaosInjector** - Inject failures and latency
@@ -202,9 +202,9 @@ dotnet run
 **Key Features:**
 - Safe concurrent file access
 - Directory tree processing
-- File pattern matching (glob patterns)
+- File name pattern matching (`*` and `?` wildcards)
 - Progress reporting
-- Atomic write operations
+- Optional atomic writes
 
 ---
 
@@ -238,7 +238,7 @@ dotnet run
 
 **Package:** `Rivulet.Sql.SqlServer`
 
-SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integration for 10-100x faster bulk inserts.
+SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integration for fast bulk inserts.
 
 - **BulkInsertUsingSqlBulkCopyAsync** - Optimized bulk insert (3 overloads)
 
@@ -250,7 +250,7 @@ dotnet run
 ```
 
 **Key Features:**
-- SqlBulkCopy Integration: Ultra-high performance bulk inserts (50,000+ rows/sec)
+- SqlBulkCopy Integration: High-throughput bulk inserts
 - Parallel Bulk Operations: Process multiple batches in parallel
 - Automatic Column Mapping: Maps DataTable columns to SQL Server table columns
 - Custom Column Mappings: Support for explicit source-to-destination column mappings
@@ -263,7 +263,7 @@ dotnet run
 
 **Package:** `Rivulet.Sql.PostgreSql`
 
-PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integration for 10-100x faster bulk inserts.
+PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integration for fast bulk inserts.
 
 - **BulkInsertUsingCopyAsync** - COPY command binary integration
 - **BulkInsertUsingCopyCsvAsync** - COPY command CSV format integration
@@ -290,7 +290,7 @@ dotnet run
 
 **Package:** `Rivulet.Sql.MySql`
 
-MySQL-specific optimizations for Rivulet.Sql using MySqlBulkLoader (LOAD DATA LOCAL INFILE) for 10-100x faster bulk inserts.
+MySQL-specific optimizations for Rivulet.Sql using MySqlBulkLoader (LOAD DATA LOCAL INFILE) for fast bulk inserts.
 
 - **BulkInsertUsingMySqlBulkLoaderAsync** - Parallel bulk insert from CSV strings using MySqlBulkLoader
 - **BulkInsertFromFilesUsingMySqlBulkLoaderAsync** - Parallel bulk insert directly from CSV files
@@ -394,7 +394,6 @@ dotnet run
 **Key Features:**
 - CsvHelper v34 source-generated mappings with `[CsvRecord]`
 - Multi-type operations (2-5 generic type parameters)
-- Memory-efficient streaming with IAsyncEnumerable
 - Per-file CSV reader and writer options
 - Progress tracking and lifecycle callbacks
 - Error handling modes (FailFast, CollectAndContinue, BestEffort)
@@ -422,7 +421,7 @@ dotnet run
 2. **Rivulet.Diagnostics.Sample** - Enterprise observability for Rivulet.Core with EventListener wrappers, metric...
 3. **Rivulet.Diagnostics.OpenTelemetry.Sample** - OpenTelemetry integration for Rivulet.Core providing distributed tracing,...
 4. **Rivulet.Hosting.Sample** - Integration package for using Rivulet with Microsoft.Extensions.Hosting,...
-5. **Rivulet.Testing.Sample** - Testing utilities for Rivulet parallel operations including deterministic...
+5. **Rivulet.Testing.Sample** - Testing utilities for Rivulet parallel operations including virtual time, fake...
 6. **Rivulet.Http.Sample** - Parallel HTTP operations with automatic retries, resilient downloads, and...
 7. **Rivulet.IO.Sample** - Parallel file and directory operations with bounded concurrency, resilience,...
 8. **Rivulet.Sql.Sample** - Safe parallel SQL operations with connection pooling awareness and bulk...

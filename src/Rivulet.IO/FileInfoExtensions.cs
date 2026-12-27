@@ -94,7 +94,7 @@ public static class FileInfoExtensions
         /// <param name="content">The text content to write.</param>
         /// <param name="options">File operation options. If null, defaults are used.</param>
         /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
-        /// <returns>File length.</returns>
+        /// <returns>File length in bytes, capped at <see cref="int.MaxValue" />.</returns>
         /// <exception cref="ArgumentNullException">Thrown when file is null.</exception>
         /// <exception cref="IOException">Thrown when file exists and OverwriteExisting is false.</exception>
         public async ValueTask<int> WriteAllTextAsync(
@@ -105,10 +105,10 @@ public static class FileInfoExtensions
         {
             ArgumentNullException.ThrowIfNull(file);
 
-            await FileOperationHelper.WriteFileTextAsync(file.FullName, content, options ?? new(), cancellationToken)
+            var length = await FileOperationHelper.WriteFileTextAsync(file.FullName, content, options ?? new(), cancellationToken)
                 .ConfigureAwait(false);
 
-            return content.Length;
+            return (int)Math.Min(length, int.MaxValue);
         }
 
         /// <summary>
@@ -117,7 +117,7 @@ public static class FileInfoExtensions
         /// <param name="content">The byte content to write.</param>
         /// <param name="options">File operation options. If null, defaults are used.</param>
         /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
-        /// <returns>File length.</returns>
+        /// <returns>File length in bytes.</returns>
         /// <exception cref="ArgumentNullException">Thrown when file is null.</exception>
         /// <exception cref="IOException">Thrown when file exists and OverwriteExisting is false.</exception>
         public async ValueTask<int> WriteAllBytesAsync(

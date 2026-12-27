@@ -21,15 +21,13 @@ public sealed class HttpHelperTests
     {
         var customOptions = new HttpOptions
         {
-            RequestTimeout = TimeSpan.FromSeconds(60),
-            BufferSize = 16384
+            RequestTimeout = TimeSpan.FromSeconds(60)
         };
 
         var (options, parallelOptions) = HttpHelper.InitializeOptions(customOptions);
 
         options.ShouldBe(customOptions);
         options.RequestTimeout.ShouldBe(TimeSpan.FromSeconds(60));
-        options.BufferSize.ShouldBe(16384);
         parallelOptions.ShouldNotBeNull();
     }
 

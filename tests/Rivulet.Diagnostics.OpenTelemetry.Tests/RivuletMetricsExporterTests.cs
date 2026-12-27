@@ -202,4 +202,20 @@ public sealed class RivuletMetricsExporterTests : IDisposable
 
         return 0;
     }
+
+    [Fact]
+    public void MeterName_ShouldMatchThePublishedInstruments()
+    {
+        var instruments = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, _) =>
+        {
+            if (instrument.Meter.Name == RivuletMetricsExporter.MeterName) instruments.Add(instrument.Name);
+        };
+        listener.Start();
+
+        using var exporter = new RivuletMetricsExporter();
+
+        instruments.ShouldContain(RivuletOpenTelemetryConstants.MetricNames.ItemsStarted);
+    }
 }

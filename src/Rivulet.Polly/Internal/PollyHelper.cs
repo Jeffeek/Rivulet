@@ -11,7 +11,7 @@ namespace Rivulet.Polly.Internal;
 internal static class PollyHelper
 {
     /// <summary>
-    ///     Creates retry options with decorrelated jitter backoff strategy.
+    ///     Creates retry options that use the backoff strategy from <paramref name="options" />.
     /// </summary>
     public static RetryStrategyOptions CreateRetryOptions(
         ParallelOptionsRivulet options,

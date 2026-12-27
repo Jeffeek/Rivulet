@@ -34,7 +34,8 @@ public sealed class ParallelOptionsRivulet
         CircuitBreaker = 1 << 19,
         AdaptiveConcurrency = 1 << 20,
         OnTokenBucketCreated = 1 << 21,
-        All = (1 << 22) - 1
+        RetryDelayProvider = 1 << 22,
+        All = (1 << 23) - 1
     }
 
     private AdaptiveConcurrencyOptions? _adaptiveConcurrency;
@@ -59,6 +60,7 @@ public sealed class ParallelOptionsRivulet
     private TimeSpan? _perItemTimeout;
     private ProgressOptions? _progress;
     private RateLimitOptions? _rateLimit;
+    private Func<Exception, TimeSpan?>? _retryDelayProvider;
     private SpecifiedProperty _specifiedFields;
 
     /// <summary>
@@ -299,7 +301,7 @@ public sealed class ParallelOptionsRivulet
     }
 
     /// <summary>
-    ///     Gets the channel capacity for buffering items in streaming operations.
+    ///     Gets the channel capacity for buffering items, in both materialized and streaming operations.
     ///     Controls backpressure by limiting how many items can be queued.
     ///     Defaults to 1024.
     /// </summary>
@@ -476,6 +478,20 @@ public sealed class ParallelOptionsRivulet
     }
 
     /// <summary>
+    ///     Gets a function that can replace the backoff delay before a retry, based on the exception that caused it.
+    ///     Returning null keeps the configured backoff.
+    /// </summary>
+    internal Func<Exception, TimeSpan?>? RetryDelayProvider
+    {
+        get => _retryDelayProvider;
+        init
+        {
+            _retryDelayProvider = value;
+            _specifiedFields |= SpecifiedProperty.RetryDelayProvider;
+        }
+    }
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="ParallelOptionsRivulet"/> class with default values.
     /// </summary>
     public ParallelOptionsRivulet() { }
@@ -519,6 +535,7 @@ public sealed class ParallelOptionsRivulet
             ? new AdaptiveConcurrencyOptions(original._adaptiveConcurrency)
             : null;
         _onTokenBucketCreated = original._onTokenBucketCreated;
+        _retryDelayProvider = original._retryDelayProvider;
         _specifiedFields = original._specifiedFields;
     }
 
@@ -529,84 +546,96 @@ public sealed class ParallelOptionsRivulet
     internal ParallelOptionsRivulet MergeWith(ParallelOptionsRivulet overrides)
     {
         var merged = new ParallelOptionsRivulet(this);
+        merged.Apply(overrides);
+        merged._specifiedFields = SpecifiedProperty.All;
+        return merged;
+    }
+
+    /// <summary>
+    ///     Copies the properties that were explicitly set on <paramref name="overrides" /> onto this instance.
+    /// </summary>
+    internal void Apply(ParallelOptionsRivulet overrides)
+    {
         var specified = overrides._specifiedFields;
 
         if ((specified & SpecifiedProperty.MaxDegreeOfParallelism) != 0)
-            merged._maxDegreeOfParallelism = overrides._maxDegreeOfParallelism;
+            _maxDegreeOfParallelism = overrides._maxDegreeOfParallelism;
 
         if ((specified & SpecifiedProperty.PerItemTimeout) != 0)
-            merged._perItemTimeout = overrides._perItemTimeout;
+            _perItemTimeout = overrides._perItemTimeout;
 
         if ((specified & SpecifiedProperty.ErrorMode) != 0)
-            merged._errorMode = overrides._errorMode;
+            _errorMode = overrides._errorMode;
 
         if ((specified & SpecifiedProperty.OnErrorAsync) != 0)
-            merged._onErrorAsync = overrides._onErrorAsync;
+            _onErrorAsync = overrides._onErrorAsync;
 
         if ((specified & SpecifiedProperty.OnStartItemAsync) != 0)
-            merged._onStartItemAsync = overrides._onStartItemAsync;
+            _onStartItemAsync = overrides._onStartItemAsync;
 
         if ((specified & SpecifiedProperty.OnCompleteItemAsync) != 0)
-            merged._onCompleteItemAsync = overrides._onCompleteItemAsync;
+            _onCompleteItemAsync = overrides._onCompleteItemAsync;
 
         if ((specified & SpecifiedProperty.OnRetryAsync) != 0)
-            merged._onRetryAsync = overrides._onRetryAsync;
+            _onRetryAsync = overrides._onRetryAsync;
 
         if ((specified & SpecifiedProperty.OnThrottleAsync) != 0)
-            merged._onThrottleAsync = overrides._onThrottleAsync;
+            _onThrottleAsync = overrides._onThrottleAsync;
 
         if ((specified & SpecifiedProperty.OnDrainAsync) != 0)
-            merged._onDrainAsync = overrides._onDrainAsync;
+            _onDrainAsync = overrides._onDrainAsync;
 
         if ((specified & SpecifiedProperty.IsTransient) != 0)
-            merged._isTransient = overrides._isTransient;
+            _isTransient = overrides._isTransient;
 
         if ((specified & SpecifiedProperty.MaxRetries) != 0)
-            merged._maxRetries = overrides._maxRetries;
+            _maxRetries = overrides._maxRetries;
 
         if ((specified & SpecifiedProperty.BaseDelay) != 0)
-            merged._baseDelay = overrides._baseDelay;
+            _baseDelay = overrides._baseDelay;
 
         if ((specified & SpecifiedProperty.BackoffStrategy) != 0)
-            merged._backoffStrategy = overrides._backoffStrategy;
+            _backoffStrategy = overrides._backoffStrategy;
 
         if ((specified & SpecifiedProperty.OnFallback) != 0)
-            merged._onFallback = overrides._onFallback;
+            _onFallback = overrides._onFallback;
 
         if ((specified & SpecifiedProperty.ChannelCapacity) != 0)
-            merged._channelCapacity = overrides._channelCapacity;
+            _channelCapacity = overrides._channelCapacity;
 
         if ((specified & SpecifiedProperty.OrderedOutput) != 0)
-            merged._orderedOutput = overrides._orderedOutput;
+            _orderedOutput = overrides._orderedOutput;
 
         if ((specified & SpecifiedProperty.Progress) != 0)
-            merged._progress = overrides._progress is not null ? new ProgressOptions(overrides._progress) : null;
+            _progress = overrides._progress is not null ? new ProgressOptions(overrides._progress) : null;
 
         if ((specified & SpecifiedProperty.Metrics) != 0)
-            merged._metrics = overrides._metrics is not null ? new MetricsOptions(overrides._metrics) : null;
+            _metrics = overrides._metrics is not null ? new MetricsOptions(overrides._metrics) : null;
 
         if ((specified & SpecifiedProperty.RateLimit) != 0)
-            merged._rateLimit = overrides._rateLimit is not null ? new RateLimitOptions(overrides._rateLimit) : null;
+            _rateLimit = overrides._rateLimit is not null ? new RateLimitOptions(overrides._rateLimit) : null;
 
         if ((specified & SpecifiedProperty.CircuitBreaker) != 0)
         {
-            merged._circuitBreaker = overrides._circuitBreaker is not null
+            _circuitBreaker = overrides._circuitBreaker is not null
                 ? new CircuitBreakerOptions(overrides._circuitBreaker)
                 : null;
         }
 
         if ((specified & SpecifiedProperty.AdaptiveConcurrency) != 0)
         {
-            merged._adaptiveConcurrency = overrides._adaptiveConcurrency is not null
+            _adaptiveConcurrency = overrides._adaptiveConcurrency is not null
                 ? new AdaptiveConcurrencyOptions(overrides._adaptiveConcurrency)
                 : null;
         }
 
         if ((specified & SpecifiedProperty.OnTokenBucketCreated) != 0)
-            merged._onTokenBucketCreated = overrides._onTokenBucketCreated;
+            _onTokenBucketCreated = overrides._onTokenBucketCreated;
 
-        merged._specifiedFields = SpecifiedProperty.All;
-        return merged;
+        if ((specified & SpecifiedProperty.RetryDelayProvider) != 0)
+            _retryDelayProvider = overrides._retryDelayProvider;
+
+        _specifiedFields |= specified;
     }
 
     /// <summary>

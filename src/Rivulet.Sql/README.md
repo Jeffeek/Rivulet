@@ -4,6 +4,10 @@
 **Safe parallel SQL operations with connection pooling awareness and bulk operations.**
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/d7d8041c-06c8-4ce8-b138-2928928e699d
+
 Built on top of Rivulet.Core, this package provides SQL-aware parallel operators that automatically handle transient database failures, respect connection pooling limits, and support efficient bulk operations.
 
 ## Installation
@@ -146,7 +150,11 @@ var tableNames = new[] { "Users", "Products", "Orders" };
 var queries = tableNames.Select(table => $"SELECT COUNT(*) FROM {table}");
 
 var counts = await queries.ExecuteScalarParallelAsync<int>(
-    () => new SqlConnection(connectionString));
+    () => new SqlConnection(connectionString),
+    new SqlOptions
+    {
+        ParallelOptions = new ParallelOptionsRivulet { OrderedOutput = true } // counts[i] belongs to tableNames[i]
+    });
 
 for (int i = 0; i < tableNames.Length; i++)
 {
@@ -287,18 +295,24 @@ Rivulet.Sql automatically retries transient SQL errors:
 - **-2, -1**: Connection timeout/broken
 - **53**: Connection does not exist
 - **64**: Error on server
+- **1205**: Deadlock victim
 - **40197, 40501, 40613**: Azure SQL transient errors
 
 ### PostgreSQL (Npgsql) Transient Errors
 - **08000-08006**: Connection exceptions
+- **40P01**: Deadlock detected
 - **53300**: Too many connections
 - **57P03**: Cannot connect now
+- **58000, 58030**: System and IO errors
+- Client-side `NpgsqlException` that Npgsql marks as transient (e.g. failed or lost connection)
 
 ### MySQL Transient Errors
 - **1040**: Too many connections
 - **1205**: Lock wait timeout
 - **1213**: Deadlock found
 - **2006, 2013**: Server gone away/lost connection
+
+A deadlock rolls back the victim's whole transaction. Rivulet retries only the failed operation, so if you manage a transaction yourself across several operations, handle deadlocks by repeating the whole transaction.
 
 ```csharp
 var options = new SqlOptions
@@ -309,9 +323,9 @@ var options = new SqlOptions
         BaseDelay = TimeSpan.FromMilliseconds(100),
         BackoffStrategy = BackoffStrategy.ExponentialJitter
     },
-    OnSqlErrorAsync = (item, exception, retryAttempt) =>
+    OnSqlErrorAsync = (item, exception, _) => // The third argument is always 0
     {
-        Console.WriteLine($"SQL error on retry {retryAttempt}: {exception.Message}");
+        Console.WriteLine($"SQL error: {exception.Message}");
         return ValueTask.CompletedTask;
     }
 };
@@ -453,7 +467,7 @@ var options = new SqlOptions
     CommandTimeout = 30,              // Command timeout in seconds
     AutoManageConnection = true,       // Auto open/close connections
     IsolationLevel = IsolationLevel.ReadCommitted,  // Transaction isolation
-    OnSqlErrorAsync = async (item, ex, retry) => { /* custom logging */ },
+    OnSqlErrorAsync = async (item, ex, _) => { /* custom logging */ },
     ParallelOptions = new ParallelOptionsRivulet
     {
         MaxDegreeOfParallelism = 10,

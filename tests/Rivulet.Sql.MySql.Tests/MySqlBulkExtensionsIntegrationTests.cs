@@ -336,4 +336,81 @@ public sealed class MySqlBulkExtensionsIntegrationTests(MySqlFixture fixture)
             File.Delete(tempFile);
         }
     }
+
+    [Theory, InlineData("\n"), InlineData("\r\n"), InlineData("|")]
+    public async Task BulkInsertUsingMySqlBulkLoaderAsync_ShouldLoadCsvFieldsExactly(string lineTerminator)
+    {
+        var csvLines = new[]
+        {
+            "1,Alice,a@test.com",
+            "2,\"Smith, \"\"Bob\"\"\",b@test.com",
+            "3,\"Line1\nLine2\",c@test.com"
+        };
+
+        await csvLines.BulkInsertUsingMySqlBulkLoaderAsync(
+            CreateConnection,
+            "TestTable",
+            ["Id", "Name", "Email"],
+            lineTerminator: lineTerminator,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        (await ReadRowsAsync()).ShouldBe([
+            (1, "Alice", "a@test.com"),
+            (2, "Smith, \"Bob\"", "b@test.com"),
+            (3, "Line1\nLine2", "c@test.com")
+        ]);
+    }
+
+    [Fact]
+    public async Task BulkInsertFromFilesUsingMySqlBulkLoaderAsync_WithQuotedFields_ShouldUnquoteThem()
+    {
+        var tempFile = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, "1,\"Smith, Bob\",b@test.com\n", TestContext.Current.CancellationToken);
+
+            await new[] { tempFile }.BulkInsertFromFilesUsingMySqlBulkLoaderAsync(
+                CreateConnection,
+                "TestTable",
+                ["Id", "Name", "Email"],
+                cancellationToken: TestContext.Current.CancellationToken);
+
+            (await ReadRowsAsync()).ShouldBe([(1, "Smith, Bob", "b@test.com")]);
+        }
+        finally
+        {
+            File.Delete(tempFile);
+        }
+    }
+
+    private async Task<List<(int, string, string)>> ReadRowsAsync()
+    {
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Id, Name, Email FROM TestTable ORDER BY Id";
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+
+        var rows = new List<(int, string, string)>();
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+            rows.Add((reader.GetInt32(0), reader.GetString(1), reader.GetString(2)));
+
+        return rows;
+    }
+
+    [Theory, InlineData(1), InlineData(2), InlineData(1000)]
+    public async Task BulkInsertUsingMySqlBulkLoaderAsync_WithHeader_ShouldSkipOnlyTheHeader(int batchSize)
+    {
+        var csvLines = new[] { "Id,Name,Email", "1,Alice,a@test.com", "2,Bob,b@test.com", "3,Eve,e@test.com" };
+
+        await csvLines.BulkInsertUsingMySqlBulkLoaderAsync(
+            CreateConnection,
+            "TestTable",
+            ["Id", "Name", "Email"],
+            hasHeader: true,
+            batchSize: batchSize,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        (await ReadRowsAsync()).ShouldBe([(1, "Alice", "a@test.com"), (2, "Bob", "b@test.com"), (3, "Eve", "e@test.com")]);
+    }
 }

@@ -1,6 +1,8 @@
 using System.Data;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Reflection.Emit;
+using Npgsql;
 using Rivulet.Core;
 using Rivulet.Core.Observability;
 using Rivulet.Core.Resilience;
@@ -162,6 +164,7 @@ public sealed class SqlOptionsTests
         InlineData(49918, true),
         InlineData(49919, true),
         InlineData(49920, true),
+        InlineData(1205, true),
         InlineData(9999, false)
     ]
     // Timeout
@@ -179,6 +182,7 @@ public sealed class SqlOptionsTests
     // Cannot process request
     // Cannot process create or update
     // Cannot process more than requests
+    // Deadlock victim
     // Non-transient error code
     public void GetMergedParallelOptions_IsTransient_SqlServerErrors(int errorNumber, bool expectedTransient)
     {
@@ -223,6 +227,25 @@ public sealed class SqlOptionsTests
         var npgsqlException = CreateMockNpgsqlException(sqlState);
 
         mergedOptions.IsTransient!.Invoke(npgsqlException).ShouldBe(expectedTransient);
+    }
+
+    // Real Npgsql types: a server error is a PostgresException, and a client-side NpgsqlException has no SqlState.
+    [Theory, InlineData("53300", true), InlineData("08006", true), InlineData("57P03", true), InlineData("40P01", true), InlineData("23505", false)]
+    public void GetMergedParallelOptions_IsTransient_RealPostgresException(string sqlState, bool expectedTransient)
+    {
+        var isTransient = new SqlOptions().GetMergedParallelOptions().IsTransient!;
+
+        isTransient(new PostgresException("message", "ERROR", "ERROR", sqlState)).ShouldBe(expectedTransient);
+    }
+
+    [Fact]
+    public void GetMergedParallelOptions_IsTransient_RealNpgsqlExceptionWithoutSqlState()
+    {
+        var isTransient = new SqlOptions().GetMergedParallelOptions().IsTransient!;
+
+        isTransient(new NpgsqlException("Failed to connect", new SocketException())).ShouldBeTrue();
+        isTransient(new NpgsqlException("Exception while reading from stream", new IOException())).ShouldBeTrue();
+        isTransient(new NpgsqlException("Bad usage")).ShouldBeFalse();
     }
 
     [

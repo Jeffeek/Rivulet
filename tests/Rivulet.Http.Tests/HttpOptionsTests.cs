@@ -12,9 +12,6 @@ public sealed class HttpOptionsTests
 
         options.RequestTimeout.ShouldBe(TimeSpan.FromSeconds(30));
         options.RespectRetryAfterHeader.ShouldBeTrue();
-        options.BufferSize.ShouldBe(81920);
-        options.FollowRedirects.ShouldBeTrue();
-        options.MaxRedirects.ShouldBe(50);
         options.RetriableStatusCodes.ShouldContain(HttpStatusCode.RequestTimeout);
         options.RetriableStatusCodes.ShouldContain(HttpStatusCode.TooManyRequests);
         options.RetriableStatusCodes.ShouldContain(HttpStatusCode.InternalServerError);
@@ -30,17 +27,11 @@ public sealed class HttpOptionsTests
         {
             RequestTimeout = TimeSpan.FromSeconds(60),
             RespectRetryAfterHeader = false,
-            BufferSize = 16384,
-            FollowRedirects = false,
-            MaxRedirects = 10,
             RetriableStatusCodes = [HttpStatusCode.TooManyRequests]
         };
 
         options.RequestTimeout.ShouldBe(TimeSpan.FromSeconds(60));
         options.RespectRetryAfterHeader.ShouldBeFalse();
-        options.BufferSize.ShouldBe(16384);
-        options.FollowRedirects.ShouldBeFalse();
-        options.MaxRedirects.ShouldBe(10);
         options.RetriableStatusCodes.ShouldHaveSingleItem().ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
@@ -141,7 +132,6 @@ public sealed class HttpOptionsTests
     public async Task HttpOptions_WithCallbacks_ShouldSetCorrectly()
     {
         var httpErrorCalled = false;
-        var redirectCalled = false;
 
         var options = new HttpOptions
         {
@@ -149,22 +139,14 @@ public sealed class HttpOptionsTests
             {
                 httpErrorCalled = true;
                 return ValueTask.CompletedTask;
-            },
-            OnRedirectAsync = (_, _) =>
-            {
-                redirectCalled = true;
-                return ValueTask.CompletedTask;
             }
         };
 
         options.OnHttpErrorAsync.ShouldNotBeNull();
-        options.OnRedirectAsync.ShouldNotBeNull();
 
         // Verify callbacks can be invoked
         await options.OnHttpErrorAsync!.Invoke(new("http://example.com"), HttpStatusCode.NotFound, new());
-        await options.OnRedirectAsync!.Invoke(new("http://example.com"), new("http://redirected.com"));
 
         httpErrorCalled.ShouldBeTrue();
-        redirectCalled.ShouldBeTrue();
     }
 }

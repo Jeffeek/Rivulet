@@ -12,7 +12,7 @@
   	<SymbolPackageFormat>snupkg</SymbolPackageFormat>
   	<PackageId>Rivulet.Testing</PackageId>
   	<Title>Rivulet.Testing</Title>
-  	<Description>Testing utilities for Rivulet parallel operations including deterministic schedulers, virtual time, fake channels, and chaos injection.</Description>
+  	<Description>Testing utilities for Rivulet parallel operations including virtual time, fake channels, and chaos injection.</Description>
   	<PackageTags>parallel;async;testing;fake;mock;chaos;scheduler</PackageTags>
   	<PackageIcon>nuget_logo.png</PackageIcon>
   	<PackageReadmeFile>README.md</PackageReadmeFile>

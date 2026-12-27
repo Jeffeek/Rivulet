@@ -375,5 +375,91 @@ public sealed class PostgreSqlCopyExtensionsIntegrationTests(PostgreSqlFixture f
             cancellationToken: cts.Token));
     }
 
+    [
+        Theory,
+        InlineData(1),
+        InlineData(3),
+        InlineData(5),
+        InlineData(1000)
+    ]
+    public async Task BulkInsertUsingCopyCsvAsync_WithHeader_ShouldSkipOnlyTheHeader(int batchSize)
+    {
+        var csvLines = Enumerable.Range(1, 10)
+            .Select(static i => $"{i},User{i},user{i}@example.com")
+            .Prepend("Id,Name,Email");
+
+        await csvLines.BulkInsertUsingCopyCsvAsync(
+            CreateConnection,
+            "TestTable",
+            ["Id", "Name", "Email"],
+            new() { MaxDegreeOfParallelism = 4 },
+            batchSize,
+            hasHeader: true,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        (await ReadIdsAsync()).ShouldBe(Enumerable.Range(1, 10));
+    }
+
+    [Fact]
+    public async Task BulkInsertUsingCopyCsvAsync_WithNewlineInsideQuotedField_ShouldKeepRecordTogether()
+    {
+        var csvLines = new[] { "1,\"Line1\nLine2\",a@test.com", "2,Bob,b@test.com" };
+
+        await csvLines.BulkInsertUsingCopyCsvAsync(
+            CreateConnection,
+            "TestTable",
+            ["Id", "Name", "Email"],
+            batchSize: 1,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        (await ReadIdsAsync()).ShouldBe([1, 2]);
+    }
+
+    [Fact]
+    public async Task BulkInsert_WithSchemaQualifiedTableName_ShouldInsertRecords()
+    {
+        string[] columns = ["Id", "Name", "Email"];
+        var ct = TestContext.Current.CancellationToken;
+
+        await new[] { new TestRecord(1, "A", "a@test.com") }
+            .BulkInsertUsingCopyAsync(CreateConnection, "public.TestTable", columns, MapToRow, cancellationToken: ct);
+        await new[] { "2,B,b@test.com" }
+            .BulkInsertUsingCopyCsvAsync(CreateConnection, "public.TestTable", columns, cancellationToken: ct);
+        await new[] { "3\tC\tc@test.com" }
+            .BulkInsertUsingCopyTextAsync(CreateConnection, "public.TestTable", columns, cancellationToken: ct);
+
+        (await ReadIdsAsync()).ShouldBe([1, 2, 3]);
+    }
+
+    [Theory, InlineData("TestTable\" FROM STDIN; DROP TABLE \"TestTable"), InlineData("public\".\"TestTable")]
+    public async Task BulkInsert_WithQuotesInTableName_ShouldTreatThemAsPartOfTheName(string tableName)
+    {
+        var act = () => new[] { "1,A,a@test.com" }.BulkInsertUsingCopyCsvAsync(
+            CreateConnection,
+            tableName,
+            ["Id", "Name", "Email"],
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        var exception = await act.ShouldThrowAsync<InvalidOperationException>();
+        exception.InnerException.ShouldBeOfType<PostgresException>()
+            .SqlState.ShouldBeOneOf(PostgresErrorCodes.UndefinedTable, PostgresErrorCodes.InvalidSchemaName);
+        (await ReadIdsAsync()).ShouldBeEmpty();
+    }
+
+    private async Task<List<int>> ReadIdsAsync()
+    {
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT \"Id\" FROM \"TestTable\" ORDER BY \"Id\"";
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+
+        var ids = new List<int>();
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+            ids.Add(reader.GetInt32(0));
+
+        return ids;
+    }
+
     private sealed record TestRecord(int Id, string Name, string Email);
 }

@@ -12,12 +12,13 @@ namespace Rivulet.Diagnostics;
 /// // In Startup.cs or Program.cs
 /// builder.Services.AddHealthChecks()
 ///     .AddCheck&lt;RivuletHealthCheck&gt;("rivulet", tags: new[] { "ready" });
+/// builder.Services.AddSingleton&lt;PrometheusExporter&gt;();
 /// 
-/// // Configure thresholds
-/// builder.Services.Configure&lt;RivuletHealthCheckOptions&gt;(options =>
+/// // Configure thresholds (injected directly, not through IOptions)
+/// builder.Services.AddSingleton(new RivuletHealthCheckOptions
 /// {
-///     options.ErrorRateThreshold = 0.1; // 10% error rate
-///     options.FailureCountThreshold = 100;
+///     ErrorRateThreshold = 0.1, // 10% error rate
+///     FailureCountThreshold = 100
 /// });
 /// </code>
 /// </example>
@@ -104,13 +105,13 @@ public sealed class RivuletHealthCheck : IHealthCheck, IDisposable
 public sealed class RivuletHealthCheckOptions
 {
     /// <summary>
-    ///     Gets or sets the error rate threshold (0.0 to 1.0) above which the health check reports degraded status.
+    ///     Gets or sets the error rate threshold (0.0 to 1.0) at or above which the health check reports degraded status.
     ///     Default is 0.1 (10%).
     /// </summary>
     public double ErrorRateThreshold { get; init; } = 0.1;
 
     /// <summary>
-    ///     Gets or sets the failure count threshold above which the health check reports unhealthy status.
+    ///     Gets or sets the failure count threshold at or above which the health check reports unhealthy status.
     ///     Default is 1000.
     /// </summary>
     public long FailureCountThreshold { get; init; } = 1000;

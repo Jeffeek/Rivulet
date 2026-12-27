@@ -12,7 +12,7 @@
   	<SymbolPackageFormat>snupkg</SymbolPackageFormat>
   	<PackageId>Rivulet.Sql.SqlServer</PackageId>
   	<Title>Rivulet.Sql.SqlServer</Title>
-  	<Description>SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integration for 10-100x faster bulk inserts</Description>
+  	<Description>SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integration for fast bulk inserts</Description>
   	<PackageTags>parallel;async;sql;sqlserver;bulk;sqlbulkcopy;performance;database</PackageTags>
   	<PackageIcon>nuget_logo.png</PackageIcon>
   	<PackageReadmeFile>README.md</PackageReadmeFile>

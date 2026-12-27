@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using Rivulet.Core.Observability;
 
 namespace Rivulet.Core.Tests;
 
@@ -367,5 +368,93 @@ public sealed class CancellationAndTimeoutTests
                 if (consumedCount == 10) await cts.CancelAsync();
             }
         }
+    }
+
+    [
+        Theory,
+        InlineData(ErrorMode.BestEffort, false, false),
+        InlineData(ErrorMode.BestEffort, true, false),
+        InlineData(ErrorMode.BestEffort, false, true),
+        InlineData(ErrorMode.CollectAndContinue, false, false),
+        InlineData(ErrorMode.CollectAndContinue, true, false),
+        InlineData(ErrorMode.CollectAndContinue, false, true)
+    ]
+    public async Task Cancellation_QueuedItems_AreNotCountedAsStartedOrFailed(ErrorMode errorMode, bool stream, bool rateLimited)
+    {
+        const int workers = 4;
+        var ran = 0;
+        var startCallbacks = 0;
+        var errorCallbacks = 0;
+        MetricsSnapshot? last = null;
+        using var cts = new CancellationTokenSource();
+
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = workers,
+            ErrorMode = errorMode,
+            // One token, then a long wait: the other workers hold an item that never runs.
+            RateLimit = rateLimited ? new() { TokensPerSecond = 0.01, BurstCapacity = 1 } : null,
+            OnStartItemAsync = _ =>
+            {
+                Interlocked.Increment(ref startCallbacks);
+                return ValueTask.CompletedTask;
+            },
+            OnErrorAsync = (_, _) =>
+            {
+                Interlocked.Increment(ref errorCallbacks);
+                return ValueTask.FromResult(true);
+            },
+            Metrics = new()
+            {
+                OnMetricsSample = snapshot =>
+                {
+                    last = snapshot;
+                    return ValueTask.CompletedTask;
+                }
+            }
+        };
+
+        var expectedRuns = rateLimited ? 1 : workers;
+        var source = Enumerable.Range(0, 3000);
+        var exception = await Record.ExceptionAsync(async () =>
+        {
+            if (stream)
+                await source.ToAsyncEnumerable().SelectParallelStreamAsync(Selector, options, cts.Token).CountAsync(CancellationToken.None);
+            else
+                await source.SelectParallelAsync(Selector, options, cts.Token);
+        });
+
+        if (errorMode == ErrorMode.CollectAndContinue)
+            exception.ShouldBeOfType<AggregateException>().InnerExceptions.ShouldAllBe(static e => e is OperationCanceledException);
+
+        ran.ShouldBe(expectedRuns);
+        startCallbacks.ShouldBe(expectedRuns);
+        errorCallbacks.ShouldBe(expectedRuns);
+        last.ShouldNotBeNull();
+        last.ItemsStarted.ShouldBe(expectedRuns);
+        last.TotalFailures.ShouldBe(expectedRuns);
+        return;
+
+        async ValueTask<int> Selector(int item, CancellationToken ct)
+        {
+            // Cancel once every worker is busy, so the number of items that ran is exact.
+            if (Interlocked.Increment(ref ran) == expectedRuns)
+                cts.CancelAfter(TimeSpan.FromMilliseconds(200));
+
+            await Task.Delay(Timeout.Infinite, ct);
+            return item;
+        }
+    }
+
+    [Fact]
+    public async Task Cancellation_BeforeAnyItemRuns_InCollectAndContinue_ShouldThrow()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Enumerable.Range(0, 10).SelectParallelAsync(
+            static (x, _) => ValueTask.FromResult(x),
+            new() { ErrorMode = ErrorMode.CollectAndContinue },
+            cts.Token));
     }
 }

@@ -11,7 +11,7 @@ const string connectionString = "Server=localhost;Database=TestDB;Uid=root;Pwd=p
 try
 {
     // Sample 1: MySqlBulkLoader for ultra-fast inserts from CSV lines
-    Console.WriteLine("1. BulkInsertUsingMySqlBulkLoaderAsync - Ultra-fast bulk inserts (10-100x faster)");
+    Console.WriteLine("1. BulkInsertUsingMySqlBulkLoaderAsync - Fast bulk inserts");
 
     // Create sample CSV data (10,000 records)
     var csvLines = Enumerable.Range(1, 10000)
@@ -172,7 +172,7 @@ try
 
     Console.WriteLine("=== Sample Complete ===");
     Console.WriteLine("\nPerformance Summary:");
-    Console.WriteLine("  - MySqlBulkLoader is 10-100x faster than standard INSERT statements");
+    Console.WriteLine("  - MySqlBulkLoader avoids the per-statement overhead of standard INSERT statements");
     Console.WriteLine("  - Works with CSV lines (in-memory) or CSV files (file-based)");
     Console.WriteLine("  - Supports custom field separators and line terminators");
     Console.WriteLine("  - Ideal for bulk data imports, ETL pipelines, and data migrations");

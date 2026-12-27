@@ -4,6 +4,10 @@
 OpenTelemetry integration for Rivulet.Core providing distributed tracing, metrics export, and comprehensive observability.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/336b5b07-142a-46a0-9edd-417e230ebcc6
+
 ## Installation
 
 ```bash
@@ -13,7 +17,7 @@ dotnet add package Rivulet.Diagnostics.OpenTelemetry
 <!-- KEY_FEATURES_START -->
 ## Features
 
-- **Distributed Tracing**: Automatic activity creation with parent-child relationships
+- **Distributed Tracing**: Automatic activity per item, parented to the current activity
 - **Metrics Export**: Bridge EventCounters to OpenTelemetry Meters
 - **Retry Tracking**: Record retry attempts as activity events
 - **Circuit Breaker Events**: Track circuit state changes in traces
@@ -61,9 +65,8 @@ using var meterProvider = Sdk.CreateMeterProviderBuilder()
     .Build();
 
 // Create metrics exporter
-// IMPORTANT: Must remain alive for the duration of the application
-// Bridges EventCounters from Rivulet.Core to OpenTelemetry Meters
-// Disposing it stops the metrics export
+// Bridges the counters from Rivulet.Core to OpenTelemetry Meters
+// Create it once: its gauges stay registered until the process exits, and disposing it does not stop the export
 using var metricsExporter = new RivuletMetricsExporter();
 ```
 
@@ -97,10 +100,20 @@ var results = await urls.SelectParallelAsync(
 
 ### Activity Hierarchy
 
-Each parallel operation creates activities with this structure:
+`WithOpenTelemetryTracing` creates one activity per item, as a child of the current activity. The root activity is not created automatically. Start it yourself to group the items:
+
+```csharp
+using var operation = RivuletActivitySource.StartOperation("FetchUrls", urls.Length);
+
+var results = await urls.SelectParallelAsync(
+    processAsync,
+    options.WithOpenTelemetryTracingAndRetries("FetchUrls"));
+```
+
+This produces the following structure (`retry` events need `WithOpenTelemetryTracingAndRetries`):
 
 ```
-Rivulet.FetchUrls                    [Root Activity]
+Rivulet.FetchUrls                    [Root Activity - from StartOperation]
 ├── Rivulet.FetchUrls.Item          [Item 0]
 │   ├── Tags: rivulet.item_index=0
 │   └── Status: Ok
@@ -168,8 +181,8 @@ var meterProvider = Sdk.CreateMeterProviderBuilder()
 
 // Metrics available at http://localhost:9090/metrics
 
-// Create exporter and keep it alive for the application lifetime
-// It automatically bridges Rivulet EventCounters to OpenTelemetry
+// Create the exporter once per process
+// It automatically bridges the Rivulet counters to OpenTelemetry
 using var exporter = new RivuletMetricsExporter();
 
 // Use Rivulet normally - metrics automatically exported
@@ -308,10 +321,9 @@ var tracerProvider = Sdk.CreateTracerProviderBuilder()
 4. **Monitor Error Rate**: Alert on `rivulet.error.rate` metric
 5. **Track Retries**: Enable retry tracking for transient error analysis
 6. **Correlate Traces**: Use W3C TraceContext for cross-service correlation
-7. **Keep Exporter Alive**: RivuletMetricsExporter must remain alive for metrics export
-   - In web apps: Register as singleton service
-   - In console apps: Keep reference until application exits
-   - Disposing stops the EventCounter listener and metrics collection
+7. **Create the Metrics Exporter Once**: every `RivuletMetricsExporter` instance registers its own set of gauges
+   - The gauges stay registered until the process exits
+   - Disposing the exporter does not stop the export. Dispose the `MeterProvider` instead
 
 ## Performance
 

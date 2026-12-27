@@ -1,4 +1,5 @@
 using System.Data;
+using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Rivulet.Core;
@@ -18,6 +19,8 @@ public sealed class SqlOptions
     ///     Parallel execution options from Rivulet.Core.
     ///     If null, default options with SQL-specific retry logic will be used.
     ///     Unless <see cref="ParallelOptionsRivulet.MaxRetries" /> is set, transient errors are retried 3 times; set it to 0 to disable retries.
+    ///     Deadlocks are transient. The database rolls back the whole transaction of the victim, so a retried operation must not
+    ///     depend on earlier statements of a transaction that you manage yourself.
     /// </summary>
     public ParallelOptionsRivulet? ParallelOptions { get; init; }
 
@@ -69,7 +72,8 @@ public sealed class SqlOptions
                 InvalidOperationException invalidOp when invalidOp.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase) => true,
                 // Check MySQL and Npgsql before SqlException since "MySqlException" contains "SqlException"
                 _ when ex.GetType().Name.Contains("MySqlException") => IsMySqlTransientError(ex),
-                _ when ex.GetType().Name.Contains("NpgsqlException") => IsNpgsqlTransientError(ex),
+                // Npgsql reports server errors as PostgresException and client-side ones as NpgsqlException
+                _ when ex.GetType().Name.Contains("NpgsqlException") || ex.GetType().Name.Contains("PostgresException") => IsNpgsqlTransientError(ex),
                 _ when ex.GetType().Name.Contains("SqlException") => IsSqlTransientError(ex),
                 _ => false
             };
@@ -86,6 +90,7 @@ public sealed class SqlOptions
             53 => true,    // Connection does not exist
             64 => true,    // Error on server
             233 => true,   // Connection initialization failed
+            1205 => true,  // Deadlock victim
             10053 => true, // Transport-level error
             10054 => true, // Connection reset by peer
             10060 => true, // Network timeout
@@ -102,13 +107,15 @@ public sealed class SqlOptions
     private static bool IsNpgsqlTransientError(Exception ex)
     {
         var sqlStateProperty = ex.GetType().GetProperty("SqlState");
-        return sqlStateProperty?.GetValue(ex) is string sqlState && sqlState switch
+        return (sqlStateProperty?.GetValue(ex) as string) switch
         {
+            null => ex is DbException { IsTransient: true }, // Client-side error, e.g. a lost connection
             "08000" => true, // Connection exception
             "08003" => true, // Connection does not exist
             "08006" => true, // Connection failure
             "08001" => true, // Unable to establish connection
             "08004" => true, // Server rejected connection
+            "40P01" => true, // Deadlock detected
             "53300" => true, // Too many connections
             "57P03" => true, // Cannot connect now
             "58000" => true, // System error

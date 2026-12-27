@@ -1,13 +1,17 @@
 # Rivulet.Sql.SqlServer
 
 <!-- DESCRIPTION_START -->
-SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integration for **10-100x faster bulk inserts**.
+SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integration for fast bulk inserts.
 <!-- DESCRIPTION_END -->
+
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/f2dae6c8-ef47-4ac6-b621-c39f848cdde2
 
 <!-- KEY_FEATURES_START -->
 ## Features
 
-- **SqlBulkCopy Integration**: Ultra-high performance bulk inserts (50,000+ rows/sec)
+- **SqlBulkCopy Integration**: High-throughput bulk inserts
 - **Parallel Bulk Operations**: Process multiple batches in parallel
 - **Automatic Column Mapping**: Maps DataTable columns to SQL Server table columns
 - **Custom Column Mappings**: Support for explicit source-to-destination column mappings
@@ -122,13 +126,7 @@ There is one exception: while the insert waits for a lock that another transacti
 
 ## Performance
 
-### Comparison: Standard Insert vs SqlBulkCopy
-
-| Method | Rows/sec | Time for 100k rows |
-|--------|----------|-------------------|
-| Standard Batched Insert | ~1,000 | ~100 seconds |
-| SqlBulkCopy | ~50,000+ | ~2 seconds |
-| **Performance Gain** | **50x faster** | **50x faster** |
+There are no published benchmark numbers for this package yet. The gain over batched `INSERT` statements depends on row size, indexes, network latency and server settings, so measure with your own data.
 
 ### Recommended Settings
 

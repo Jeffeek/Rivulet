@@ -4,6 +4,10 @@
 Enterprise observability for Rivulet.Core with EventListener wrappers, metric aggregators, and health check integration.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/dd72524c-83b8-4a76-9a11-2a5a4646c9e0
+
 <!-- KEY_FEATURES_START -->
 ## Features
 
@@ -37,15 +41,15 @@ dotnet add package Rivulet.Diagnostics
 ### Console Listener
 
 ```csharp
+using Rivulet.Core;
 using Rivulet.Diagnostics;
 
 using var listener = new RivuletConsoleListener();
 
 await Enumerable.Range(1, 100)
-    .ToAsyncEnumerable()
-    .SelectParallelAsync(async x =>
+    .SelectParallelAsync(async (x, ct) =>
     {
-        await ProcessAsync(x);
+        await ProcessAsync(x, ct);
         return x;
     }, new ParallelOptionsRivulet
     {
@@ -124,10 +128,11 @@ builder.Services.AddHealthChecks()
     .AddCheck<RivuletHealthCheck>("rivulet", tags: new[] { "ready" });
 
 // Step 3: Configure thresholds (optional)
-builder.Services.Configure<RivuletHealthCheckOptions>(options =>
+// The options are injected directly, not through IOptions<T>
+builder.Services.AddSingleton(new RivuletHealthCheckOptions
 {
-    options.ErrorRateThreshold = 0.1;      // 10% error rate triggers degraded status
-    options.FailureCountThreshold = 1000;  // 1000 failures triggers unhealthy status
+    ErrorRateThreshold = 0.1,      // 10% error rate triggers degraded status
+    FailureCountThreshold = 1000   // 1000 failures triggers unhealthy status
 });
 
 // Step 4: Add health check endpoint
@@ -135,8 +140,8 @@ app.MapHealthChecks("/health");
 
 // Health check will return:
 // - Healthy: Error rate below threshold and failures below threshold
-// - Degraded: Error rate exceeds threshold
-// - Unhealthy: Failure count exceeds threshold or unable to collect metrics
+// - Degraded: Error rate at or above threshold
+// - Unhealthy: Failure count at or above threshold or unable to collect metrics
 ```
 
 ### Fluent Builder API
@@ -191,12 +196,12 @@ var healthCheck = new RivuletHealthCheck(exporter, new RivuletHealthCheckOptions
 **RivuletHealthCheckOptions properties:**
 
 - `ErrorRateThreshold` (double, default: 0.1)
-  - Error rate (0.0 to 1.0) above which health check reports degraded status
+  - Error rate (0.0 to 1.0) at or above which health check reports degraded status
   - Calculated as: total_failures / items_started
   - Example: 0.1 = 10% error rate
 
 - `FailureCountThreshold` (long, default: 1000)
-  - Absolute failure count above which health check reports unhealthy status
+  - Absolute failure count at or above which health check reports unhealthy status
   - Useful for catching high-volume failure scenarios
 
 ### Multiple Listeners

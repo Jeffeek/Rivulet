@@ -20,7 +20,7 @@ public static class PollyAdvancedExtensions
         /// </summary>
         /// <typeparam name="TResult">The type of result items.</typeparam>
         /// <param name="selector">The transformation function.</param>
-        /// <param name="maxHedgedAttempts">Maximum number of hedged attempts (default: 2).</param>
+        /// <param name="maxHedgedAttempts">Maximum number of extra attempts besides the original call (default: 2, so up to 3 calls in total).</param>
         /// <param name="hedgingDelay">Delay before sending hedged request (default: 100ms).</param>
         /// <param name="options">Optional parallel processing options.</param>
         /// <param name="cancellationToken">Cancellation token.</param>

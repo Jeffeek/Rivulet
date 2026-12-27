@@ -20,4 +20,16 @@ public sealed class FileOperationOptions : BaseFileOperationOptions
     ///     Default is FileShare.None (exclusive access).
     /// </summary>
     public FileShare WriteFileShare { get; init; } = FileShare.None;
+
+    /// <summary>
+    ///     Gets or sets whether write, transform and copy operations are atomic. Default is false.
+    ///     When true, the content goes to a temporary file in the target directory, which then replaces the target. A failed or
+    ///     cancelled operation leaves an existing target unchanged, and other processes never see a partly written file.
+    /// </summary>
+    /// <remarks>
+    ///     The target becomes a new file, so permissions and attributes set on the old one are not kept, and a symbolic link is
+    ///     replaced by a regular file. On Windows the operation fails if another process has the target open without
+    ///     <see cref="FileShare.Delete" />.
+    /// </remarks>
+    public bool AtomicWrites { get; init; }
 }

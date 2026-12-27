@@ -37,7 +37,7 @@ internal static class RetryPolicy
         {
             ct.ThrowIfCancellationRequested();
 
-            // The first attempt is rate-limited by ProcessItemCoreAsync before item callbacks run;
+            // The first attempt is rate-limited by ExecuteWorkerLoopBodyAsync before item callbacks run;
             // retry attempts acquire their own token here.
             if (attempt > 0 && tokenBucket is not null)
                 await tokenBucket.AcquireAsync(ct).ConfigureAwait(false);
@@ -58,7 +58,7 @@ internal static class RetryPolicy
                 if (options.OnRetryAsync is not null)
                     await options.OnRetryAsync(itemIndex, attempt, ex).ConfigureAwait(false);
 
-                var delay = BackoffCalculator.CalculateDelay(options.BackoffStrategy,
+                var delay = options.RetryDelayProvider?.Invoke(ex) ?? BackoffCalculator.CalculateDelay(options.BackoffStrategy,
                     options.BaseDelay,
                     attempt,
                     ref previousDelay);

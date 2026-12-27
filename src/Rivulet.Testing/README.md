@@ -1,8 +1,12 @@
 # Rivulet.Testing
 
 <!-- DESCRIPTION_START -->
-Testing utilities for Rivulet parallel operations including deterministic schedulers, virtual time, fake channels, and chaos injection.
+Testing utilities for Rivulet parallel operations including virtual time, fake channels, and chaos injection.
 <!-- DESCRIPTION_END -->
+
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/a1d47221-9628-4208-bdf1-644a7cb30a32
 
 <!-- KEY_FEATURES_START -->
 ## Features
@@ -184,11 +188,13 @@ public async Task TestRetryWithVirtualTime()
         }
     });
 
-    // Wait for all delays to be registered
-    await Task.Delay(100);
+    // AdvanceTime only releases delays that are already scheduled, so advance step by step
+    while (!retryTask.IsCompleted)
+    {
+        timeProvider.AdvanceTime(TimeSpan.FromSeconds(1));
+        await Task.Delay(10); // Let the loop schedule its next delay
+    }
 
-    // Fast-forward through all retries
-    timeProvider.AdvanceTime(TimeSpan.FromSeconds(3));
     await retryTask;
 
     Assert.Equal(3, attempts);

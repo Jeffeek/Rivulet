@@ -103,6 +103,17 @@ public sealed class OptionsMergeTests
     }
 
     [Fact]
+    public void RetryDelayProvider_IsKeptByCopyAndMerge()
+    {
+        Func<Exception, TimeSpan?> provider = static _ => TimeSpan.Zero;
+        var options = new ParallelOptionsRivulet { RetryDelayProvider = provider };
+
+        new ParallelOptionsRivulet(options).RetryDelayProvider.ShouldBeSameAs(provider);
+        new ParallelOptionsRivulet().MergeWith(options).RetryDelayProvider.ShouldBeSameAs(provider);
+        options.MergeWith(new()).RetryDelayProvider.ShouldBeSameAs(provider);
+    }
+
+    [Fact]
     public void SetConfiguredValue_MarksPropertyAsSpecified()
     {
         var defaults = new ParallelOptionsRivulet

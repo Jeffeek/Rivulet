@@ -4,6 +4,10 @@
 **Safe, async-first parallel operators with bounded concurrency, retries, and backpressure for I/O-heavy workloads.**
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/36eb5506-7e15-44b4-9735-af8cd31571ef
+
 Transform collections in parallel while maintaining control over concurrency, errors, and resource usage.
 
 ## Installation
@@ -84,8 +88,8 @@ var results = await items.BatchParallelAsync(
         MaxDegreeOfParallelism = 5
     });
 
-// Streaming results - process batches as they're ready
-await foreach (var batchResult in items.BatchParallelStreamAsync(
+// Streaming results - process batches as they're ready (itemStream is an IAsyncEnumerable<T>)
+await foreach (var batchResult in itemStream.BatchParallelStreamAsync(
     batchSize: 50,
     async (batch, ct) =>
     {
@@ -147,7 +151,7 @@ await foreach (var result in source.SelectParallelStreamAsync(
 
 - **SelectParallelAsync** - Process items and collect results
 - **SelectParallelStreamAsync** - Stream results as they complete
-- **ForEachParallelAsync** - Fire-and-forget parallel processing
+- **ForEachParallelAsync** - Run side effects in parallel; completes when all items are processed
 - **BatchParallelAsync** - Process items in configurable batches
 - **BatchParallelStreamAsync** - Stream processed items in configurable batches
 <!-- FEATURES_END -->
@@ -159,7 +163,7 @@ new ParallelOptionsRivulet
 {
     // Concurrency control
     MaxDegreeOfParallelism = 32,        // Max concurrent operations (default: CPU cores)
-    ChannelCapacity = 1024,              // Backpressure buffer size (streaming only)
+    ChannelCapacity = 1024,              // Input buffer size (default: 1024)
     OrderedOutput = false,               // Return results in input order (default: false)
 
     // Adaptive concurrency (auto-scale workers based on performance)
@@ -234,6 +238,8 @@ new ParallelOptionsRivulet
 - **FailFast** - Stop immediately on first error and throw
 - **CollectAndContinue** - Continue processing, collect all errors, throw `AggregateException` at end
 - **BestEffort** - Continue processing, return successful results only, suppress errors
+
+When the `CancellationToken` is cancelled, workers stop taking queued items. Items that never ran are not counted as started or failed in metrics and progress, and do not trigger `OnErrorAsync`. With `CollectAndContinue`, items cancelled while running are part of the `AggregateException`. If no item was running, `SelectParallelAsync` throws `OperationCanceledException`.
 
 ## Framework Support
 

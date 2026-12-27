@@ -1,6 +1,4 @@
-<div align="center">
-  <img src="assets/demonstration.gif" alt="Rivulet Demo" width="1280">
-</div>
+https://github.com/user-attachments/assets/e36dfa2b-b621-4dd0-8ea1-ba090f03d668
 
 <div align="center">
 
@@ -77,7 +75,7 @@ Enterprise observability for Rivulet.Core with EventListener wrappers, metric ag
 OpenTelemetry integration for Rivulet.Core providing distributed tracing, metrics export, and comprehensive observability. [**Docs**](src/Rivulet.Diagnostics.OpenTelemetry/README.md)
 
 **Key Features:**
-- Distributed Tracing: Automatic activity creation with parent-child relationships
+- Distributed Tracing: Automatic activity per item, parented to the current activity
 - Metrics Export: Bridge EventCounters to OpenTelemetry Meters
 - Retry Tracking: Record retry attempts as activity events
 - Circuit Breaker Events: Track circuit state changes in traces
@@ -101,7 +99,7 @@ Integration package for using Rivulet with Microsoft.Extensions.Hosting, ASP.NET
 
 [![NuGet](https://img.shields.io/nuget/v/Rivulet.Testing.svg?style=flat-square)](https://www.nuget.org/packages/Rivulet.Testing) [![Downloads](https://img.shields.io/nuget/dt/Rivulet.Testing.svg?style=flat-square)](https://www.nuget.org/packages/Rivulet.Testing)
 
-Testing utilities for Rivulet parallel operations including deterministic schedulers, virtual time, fake channels, and chaos injection. [**Docs**](src/Rivulet.Testing/README.md)
+Testing utilities for Rivulet parallel operations including virtual time, fake channels, and chaos injection. [**Docs**](src/Rivulet.Testing/README.md)
 
 **Key Features:**
 - VirtualTimeProvider: Control time in tests without actual delays
@@ -131,9 +129,9 @@ Parallel file and directory operations with bounded concurrency, resilience, and
 **Key Features:**
 - Safe concurrent file access
 - Directory tree processing
-- File pattern matching (glob patterns)
+- File name pattern matching (`*` and `?` wildcards)
 - Progress reporting
-- Atomic write operations
+- Optional atomic writes
 
 #### [Rivulet.Sql](https://www.nuget.org/packages/Rivulet.Sql)
 
@@ -152,10 +150,10 @@ Safe parallel SQL operations with connection pooling awareness and bulk operatio
 
 [![NuGet](https://img.shields.io/nuget/v/Rivulet.Sql.SqlServer.svg?style=flat-square)](https://www.nuget.org/packages/Rivulet.Sql.SqlServer) [![Downloads](https://img.shields.io/nuget/dt/Rivulet.Sql.SqlServer.svg?style=flat-square)](https://www.nuget.org/packages/Rivulet.Sql.SqlServer)
 
-SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integration for 10-100x faster bulk inserts. [**Docs**](src/Rivulet.Sql.SqlServer/README.md)
+SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integration for fast bulk inserts. [**Docs**](src/Rivulet.Sql.SqlServer/README.md)
 
 **Key Features:**
-- SqlBulkCopy Integration: Ultra-high performance bulk inserts (50,000+ rows/sec)
+- SqlBulkCopy Integration: High-throughput bulk inserts
 - Parallel Bulk Operations: Process multiple batches in parallel
 - Automatic Column Mapping: Maps DataTable columns to SQL Server table columns
 - Custom Column Mappings: Support for explicit source-to-destination column mappings
@@ -166,7 +164,7 @@ SQL Server-specific optimizations for Rivulet.Sql including SqlBulkCopy integrat
 
 [![NuGet](https://img.shields.io/nuget/v/Rivulet.Sql.PostgreSql.svg?style=flat-square)](https://www.nuget.org/packages/Rivulet.Sql.PostgreSql) [![Downloads](https://img.shields.io/nuget/dt/Rivulet.Sql.PostgreSql.svg?style=flat-square)](https://www.nuget.org/packages/Rivulet.Sql.PostgreSql)
 
-PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integration for 10-100x faster bulk inserts. [**Docs**](src/Rivulet.Sql.PostgreSql/README.md)
+PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integration for fast bulk inserts. [**Docs**](src/Rivulet.Sql.PostgreSql/README.md)
 
 **Key Features:**
 - COPY Command Integration: Ultra-high performance bulk inserts using COPY
@@ -180,7 +178,7 @@ PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integra
 
 [![NuGet](https://img.shields.io/nuget/v/Rivulet.Sql.MySql.svg?style=flat-square)](https://www.nuget.org/packages/Rivulet.Sql.MySql) [![Downloads](https://img.shields.io/nuget/dt/Rivulet.Sql.MySql.svg?style=flat-square)](https://www.nuget.org/packages/Rivulet.Sql.MySql)
 
-MySQL-specific optimizations for Rivulet.Sql using MySqlBulkLoader (LOAD DATA LOCAL INFILE) for 10-100x faster bulk inserts. [**Docs**](src/Rivulet.Sql.MySql/README.md)
+MySQL-specific optimizations for Rivulet.Sql using MySqlBulkLoader (LOAD DATA LOCAL INFILE) for fast bulk inserts. [**Docs**](src/Rivulet.Sql.MySql/README.md)
 
 **Key Features:**
 - MySqlBulkLoader: LOAD DATA LOCAL INFILE for maximum performance
@@ -223,7 +221,6 @@ Parallel CSV parsing and writing with CsvHelper integration, bounded concurrency
 **Key Features:**
 - CsvHelper v34 source-generated mappings with `[CsvRecord]`
 - Multi-type operations (2-5 generic type parameters)
-- Memory-efficient streaming with IAsyncEnumerable
 - Per-file CSV reader and writer options
 - Progress tracking and lifecycle callbacks
 - Error handling modes (FailFast, CollectAndContinue, BestEffort)

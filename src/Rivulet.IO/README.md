@@ -4,6 +4,10 @@
 **Parallel file and directory operations with bounded concurrency, resilience, and streaming support for efficient I/O processing.**
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/d27c139c-93ff-4fdf-a3f1-de18ca28253b
+
 Built on top of Rivulet.Core, this package provides file system-aware parallel operators that enable safe and efficient parallel processing of files and directories with automatic error handling, progress tracking, and configurable file operations.
 
 ## Installation
@@ -19,9 +23,9 @@ Requires `Rivulet.Core` (automatically included).
 
 - Safe concurrent file access
 - Directory tree processing
-- File pattern matching (glob patterns)
+- File name pattern matching (`*` and `?` wildcards)
 - Progress reporting
-- Atomic write operations
+- Optional atomic writes
 <!-- KEY_FEATURES_END -->
 
 <!-- FEATURES_START -->
@@ -101,7 +105,8 @@ var results = await Directory.GetFiles("data", "*.csv")
             ParallelOptions = new ParallelOptionsRivulet
             {
                 MaxDegreeOfParallelism = 8,
-                MaxRetries = 3
+                MaxRetries = 3,
+                IsTransient = ex => ex is IOException // Required: nothing is retried without it
             }
         });
 ```
@@ -157,6 +162,8 @@ var linesPerFile = await files.ReadAllLinesParallelAsync();
 ```
 
 #### Write Operations
+
+By default, writes go straight to the target file, so a failed or cancelled write can leave a partial file. Set `AtomicWrites = true` to avoid that (see [Atomic Writes](#atomic-writes)).
 
 ```csharp
 // Write text files
@@ -332,6 +339,9 @@ var options = new FileOperationOptions
     // File share mode for writing (default: FileShare.None)
     WriteFileShare = FileShare.None,
 
+    // Write to a temporary file, then replace the target (default: false)
+    AtomicWrites = false,
+
     // Parallel execution options
     ParallelOptions = new ParallelOptionsRivulet
     {
@@ -341,6 +351,25 @@ var options = new FileOperationOptions
     }
 };
 ```
+
+### Atomic Writes
+
+With `AtomicWrites = true`, write, transform and copy operations write to a temporary file in the target directory and then move it over the target:
+
+```csharp
+await fileWrites.WriteAllTextParallelAsync(
+    new FileOperationOptions
+    {
+        AtomicWrites = true,
+        OverwriteExisting = true
+    });
+```
+
+- A failed or cancelled operation leaves an existing target unchanged and removes the temporary file.
+- Other processes see either the old or the new content, never a partly written file.
+- The target becomes a new file: permissions and attributes set on the old one are not kept, and a symbolic link is replaced by a regular file.
+- On Windows, the operation fails if another process has the target open without `FileShare.Delete`.
+- Each file is replaced on its own. A batch of files is not one transaction.
 
 ### Lifecycle Callbacks
 
@@ -393,6 +422,7 @@ await csvFiles.ProcessFilesParallelAsync(
         {
             MaxDegreeOfParallelism = 4,
             MaxRetries = 2,
+            IsTransient = ex => ex is IOException,
             Progress = new ProgressOptions
             {
                 ReportInterval = TimeSpan.FromSeconds(5),
@@ -550,6 +580,7 @@ var options = new FileOperationOptions
     {
         MaxDegreeOfParallelism = 8,
         MaxRetries = 3,
+        IsTransient = ex => ex is IOException,
         CircuitBreaker = new CircuitBreakerOptions
         {
             FailureThreshold = 5,

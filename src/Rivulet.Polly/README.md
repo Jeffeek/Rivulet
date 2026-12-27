@@ -4,6 +4,10 @@
 Integration between Rivulet parallel processing and [Polly](https://github.com/App-vNext/Polly) resilience policies.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/c71e1097-7d98-46d9-8f8f-c6c0dd9469ce
+
 <!-- KEY_FEATURES_START -->
 ## Features
 
@@ -79,7 +83,7 @@ var result = await pollyPipeline.ExecuteAsync(async ct => await CallApiAsync(ct)
 // Send hedged requests if first is slow
 var results = await urls.SelectParallelWithHedgingAsync(
     async (url, ct) => await httpClient.GetAsync(url, ct),
-    maxHedgedAttempts: 2,
+    maxHedgedAttempts: 2, // Extra attempts: up to 3 calls in total
     hedgingDelay: TimeSpan.FromMilliseconds(100));
 ```
 
