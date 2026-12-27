@@ -81,7 +81,8 @@ public sealed class DemoExecutorOpenTelemetryTests
     [Fact]
     public async Task Run_CircuitEvents_AddsStateChangeEventToSpan()
     {
-        var monitor = await Run(Options with { Items = 1, RetryEvents = false, CircuitEvents = true });
+        // The callback is fire-and-forget: the retry delay keeps the span open long enough to record its event.
+        var monitor = await Run(Options with { Items = 1, RetryEvents = true, CircuitEvents = true });
 
         monitor.OtelSpans.SelectMany(static s => s.Events).ShouldContain(static e => e.Name == "circuit_breaker_state_change");
     }

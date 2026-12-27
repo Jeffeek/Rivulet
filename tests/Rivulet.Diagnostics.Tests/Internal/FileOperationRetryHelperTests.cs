@@ -1,10 +1,8 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using Rivulet.Diagnostics.Internal;
 
 namespace Rivulet.Diagnostics.Tests.Internal;
 
-[SuppressMessage("ReSharper", "ArgumentsStyleLiteral")]
 public sealed class FileOperationRetryHelperTests
 {
     [Fact]
@@ -172,7 +170,6 @@ public sealed class FileOperationRetryHelperTests
                 if (executionCount < maxRetries)
                     throw new IOException($"Attempt {executionCount} failed");
             },
-            // ReSharper disable once ArgumentsStyleNamedExpression
             retries: maxRetries,
             delayMilliseconds: 1);
 

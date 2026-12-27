@@ -55,6 +55,7 @@ public static class AsyncParallelLinq
 #pragma warning restore CA2007
 
             var effectiveMaxWorkers = infrastructure.EffectiveMaxWorkers;
+            var metricsTracker = infrastructure.MetricsTracker;
 
             var channel = CreateBoundedInputChannel<(int idx, TSource item)>(options.ChannelCapacity);
 
@@ -73,16 +74,14 @@ public static class AsyncParallelLinq
                                         (i, item),
                                         itemCount,
                                         options,
-                                        // ReSharper disable once AccessToDisposedClosure
-                                        infrastructure.MetricsTracker,
+                                        metricsTracker,
                                         token)
                                     .ConfigureAwait(false))
                                 break;
 
                             i++;
                             if (options.Metrics is not null)
-                                // ReSharper disable once AccessToDisposedClosure
-                                infrastructure.MetricsTracker.SetQueueDepth(channel.Reader.Count);
+                                metricsTracker.SetQueueDepth(channel.Reader.Count);
                         }
 
                         completed = true;
@@ -93,8 +92,7 @@ public static class AsyncParallelLinq
                         channel.Writer.TryComplete();
 
                         if (completed)
-                            // ReSharper disable once AccessToDisposedClosure
-                            await ReportDrainAsync(options, infrastructure.MetricsTracker, remaining).ConfigureAwait(false);
+                            await ReportDrainAsync(options, metricsTracker, remaining).ConfigureAwait(false);
                     }
                 },
                 token);
@@ -105,8 +103,7 @@ public static class AsyncParallelLinq
                         await foreach (var (idx, item) in channel.Reader.ReadAllAsync(token).ConfigureAwait(false))
                         {
                             if (options.Metrics is not null)
-                                // ReSharper disable once AccessToDisposedClosure
-                                infrastructure.MetricsTracker.SetQueueDepth(channel.Reader.Count);
+                                metricsTracker.SetQueueDepth(channel.Reader.Count);
 
                             await ExecuteWorkerLoopBodyAsync(
                                 item,

@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -39,21 +38,18 @@ using Polly;
 
 namespace Rivulet.Lab.Services;
 
-[
-    CsvRecord,
-    SuppressMessage("ReSharper", "MemberCanBePrivate.Global")
-]
+[CsvRecord]
 internal sealed partial class LabCsvOrder
 {
     // Indexes let the reader map columns when the files have no header.
     [CsvColumn(Index = 0)]
-    public int Id { get; set; }
+    public int Id { get; private set; }
 
     [CsvColumn(Index = 1)]
-    public string Name { get; set; } = string.Empty;
+    public string Name { get; private set; } = string.Empty;
 
     [CsvColumn(Index = 2)]
-    public decimal Amount { get; set; }
+    public decimal Amount { get; private set; }
 }
 
 [CsvRecord]
@@ -92,7 +88,6 @@ internal static class DemoExecutor
         {
             await (key switch
             {
-                // ReSharper disable BadListLineBreaks
                 "Core" => RunCoreAsync(cancellationToken, coreOptions ?? CoreRunOptions.Default, monitor),
                 "Pipeline" => RunPipelineAsync(cancellationToken, PipelinePresets.Resilient, monitor),
                 "Csv" => RunCsvAsync(cancellationToken, CsvRunOptions.Default, monitor),
@@ -105,7 +100,6 @@ internal static class DemoExecutor
                 "Hosting" => RunHostingAsync(cancellationToken, HostingRunOptions.Default, monitor),
                 "Testing" => RunTestingAsync(cancellationToken, TestingScenarios.RetryWithVirtualTime.ToOptions(), monitor),
                 _ => Task.CompletedTask
-                // ReSharper restore BadListLineBreaks
             }).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is OperationCanceledException || cancellationToken.IsCancellationRequested)
@@ -1006,8 +1000,13 @@ internal static class DemoExecutor
                     _ = await writes.WriteAllTextParallelAsync(options, ct).ConfigureAwait(false);
                 break;
                 case "Copy":
-                    // ReSharper disable once BadListLineBreaks
-                    _ = await DirectoryParallelExtensions.CopyDirectoryFilesParallelAsync(source, destination, pattern, SearchOption.TopDirectoryOnly, options, ct).ConfigureAwait(false);
+                    _ = await DirectoryParallelExtensions.CopyDirectoryFilesParallelAsync(
+                        source,
+                        destination,
+                        pattern,
+                        SearchOption.TopDirectoryOnly,
+                        options,
+                        ct).ConfigureAwait(false);
                 break;
                 case "Delete":
                     _ = await DirectoryParallelExtensions.DeleteDirectoryFilesParallelAsync(source, pattern, SearchOption.TopDirectoryOnly, options, ct).ConfigureAwait(false);

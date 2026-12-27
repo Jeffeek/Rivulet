@@ -103,9 +103,14 @@ public sealed partial class DemoRunMonitor
 
             _errorsCount++;
             _completions.Add(new DemoCompletionSnapshot(index, durationMs, true, attempts));
-            // ReSharper disable BadListLineBreaks
-            _errors.Add(new DemoErrorSnapshot(index, attempts, exception.GetType().Name, exception.Message, isTransient, false, DateTime.Now));
-            // ReSharper restore BadListLineBreaks
+            _errors.Add(new DemoErrorSnapshot(
+                index,
+                attempts,
+                exception.GetType().Name,
+                exception.Message,
+                isTransient,
+                false,
+                DateTime.Now));
             AddEventLocked("OnErrorAsync", index, attempts, $"{exception.GetType().Name}: {exception.Message} (transient={isTransient.ToString().ToLowerInvariant()})");
         }
     }
@@ -117,9 +122,14 @@ public sealed partial class DemoRunMonitor
             _items.TryGetValue(index, out var state);
             var attempts = state?.Attempts ?? 1;
             _fallbacks++;
-            // ReSharper disable BadListLineBreaks
-            _errors.Add(new DemoErrorSnapshot(index, attempts, exception.GetType().Name, exception.Message, false, true, DateTime.Now));
-            // ReSharper restore BadListLineBreaks
+            _errors.Add(new DemoErrorSnapshot(
+                index,
+                attempts,
+                exception.GetType().Name,
+                exception.Message,
+                false,
+                true,
+                DateTime.Now));
             AddEventLocked("OnFallback", index, attempts, $"{exception.GetType().Name}: {exception.Message}");
         }
     }
@@ -282,8 +292,13 @@ public sealed partial class DemoRunMonitor
             }
 
             _errorsCount++;
-            // ReSharper disable once BadListLineBreaks
-            _stageErrors.Add(new DemoStageErrorSnapshot(name, index, attempts, exception.GetType().Name, exception.Message, DateTime.Now));
+            _stageErrors.Add(new DemoStageErrorSnapshot(
+                name,
+                index,
+                attempts,
+                exception.GetType().Name,
+                exception.Message,
+                DateTime.Now));
         }
     }
 

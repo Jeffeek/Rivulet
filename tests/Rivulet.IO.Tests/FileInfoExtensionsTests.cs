@@ -260,4 +260,13 @@ public sealed class FileInfoExtensionsTests : TempDirectoryFixture
         errorCalled.ShouldBeTrue();
         capturedException.ShouldNotBeNull();
     }
+
+    [Fact]
+    public void FileOperationOptions_FileShareModes_CanBeOverridden()
+    {
+        var options = new FileOperationOptions { ReadFileShare = FileShare.ReadWrite, WriteFileShare = FileShare.Read };
+
+        options.ReadFileShare.ShouldBe(FileShare.ReadWrite);
+        options.WriteFileShare.ShouldBe(FileShare.Read);
+    }
 }

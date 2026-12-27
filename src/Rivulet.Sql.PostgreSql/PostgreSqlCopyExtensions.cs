@@ -34,7 +34,6 @@ public static class PostgreSqlCopyExtensions
         CancellationToken cancellationToken = default
     )
     {
-        // ReSharper disable once PossibleMultipleEnumeration
         SqlValidationHelper.ValidateCommonBulkParameters(source, connectionFactory, tableName, batchSize);
         SqlValidationHelper.ValidateArrayNotEmpty(columns, nameof(columns));
         ArgumentNullException.ThrowIfNull(mapToRow);
@@ -45,7 +44,6 @@ public static class PostgreSqlCopyExtensions
         var (escapedTableName, columnList) = EscapeTableAndColumns(tableName, columns);
         var copyCommand = $"COPY {escapedTableName} ({columnList}) FROM STDIN (FORMAT BINARY)";
 
-        // ReSharper disable once PossibleMultipleEnumeration
         return source
             .Chunk(batchSize)
             .ForEachParallelAsync(async (batch, ct) =>
@@ -127,7 +125,6 @@ public static class PostgreSqlCopyExtensions
             CancellationToken cancellationToken = default
         )
         {
-            // ReSharper disable once PossibleMultipleEnumeration
             SqlValidationHelper.ValidateCommonBulkParameters(source, connectionFactory, tableName, batchSize);
             SqlValidationHelper.ValidateArrayNotEmpty(columns, nameof(columns));
 
@@ -142,7 +139,6 @@ public static class PostgreSqlCopyExtensions
             var copyCommand =
                 $"COPY {escapedTableName} ({columnList}) FROM STDIN (FORMAT CSV, DELIMITER '{escapedDelimiter}'{headerOption})";
 
-            // ReSharper disable once PossibleMultipleEnumeration
             return ExecuteTextCopyAsync(
                 source,
                 connectionFactory,
@@ -173,7 +169,6 @@ public static class PostgreSqlCopyExtensions
             CancellationToken cancellationToken = default
         )
         {
-            // ReSharper disable once PossibleMultipleEnumeration
             SqlValidationHelper.ValidateCommonBulkParameters(source, connectionFactory, tableName, batchSize);
             SqlValidationHelper.ValidateArrayNotEmpty(columns, nameof(columns));
 
@@ -183,7 +178,6 @@ public static class PostgreSqlCopyExtensions
             var (escapedTableName, columnList) = EscapeTableAndColumns(tableName, columns);
             var copyCommand = $"COPY {escapedTableName} ({columnList}) FROM STDIN";
 
-            // ReSharper disable once PossibleMultipleEnumeration
             return ExecuteTextCopyAsync(
                 source,
                 connectionFactory,

@@ -8,7 +8,6 @@ namespace Rivulet.Benchmarks;
     MarkdownExporter
 ]
 // ReSharper disable once ClassCanBeSealed.Global
-// ReSharper disable once MemberCanBeFileLocal
 public class CoreOperatorsBenchmarks
 {
     private const int ItemCount = 1000;

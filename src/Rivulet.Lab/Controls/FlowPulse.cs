@@ -116,8 +116,7 @@ public sealed class FlowPulse : Control
         var brush = Stroke ?? Brushes.Cyan;
         var cy = h / 2;
         using (context.PushOpacity(0.22))
-            // ReSharper disable once RedundantArgumentDefaultValue
-            context.DrawLine(new Pen(brush, 1), new Point(0, cy), new Point(w, cy));
+            context.DrawLine(new Pen(brush), new Point(0, cy), new Point(w, cy));
 
         var speed = 24 + Math.Clamp(Math.Abs(Speed) * 0.9, 0, 96);
         var phase = _clock.Elapsed.TotalSeconds * speed / w % 1;

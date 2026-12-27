@@ -5,7 +5,6 @@ using Rivulet.Lab.Models;
 
 namespace Rivulet.Lab.ViewModels;
 
-// ReSharper disable once MemberCanBeInternal
 public sealed partial class ShellViewModel : ObservableObject
 {
     private static readonly Geometry HomeIcon = Geometry.Parse("M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z");

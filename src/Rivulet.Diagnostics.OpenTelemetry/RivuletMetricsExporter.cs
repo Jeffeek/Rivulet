@@ -38,43 +38,43 @@ public sealed class RivuletMetricsExporter : IDisposable
     {
         var eventSource = RivuletEventSource.Log;
 
-        _itemsStartedGauge = CreateMetricGauge(
+        _ = CreateMetricGauge(
             RivuletOpenTelemetryConstants.MetricNames.ItemsStarted,
             eventSource.GetItemsStarted,
             RivuletOpenTelemetryConstants.MetricUnits.Items,
             RivuletOpenTelemetryConstants.MetricDescriptions.ItemsStarted);
 
-        _itemsCompletedGauge = CreateMetricGauge(
+        _ = CreateMetricGauge(
             RivuletOpenTelemetryConstants.MetricNames.ItemsCompleted,
             eventSource.GetItemsCompleted,
             RivuletOpenTelemetryConstants.MetricUnits.Items,
             RivuletOpenTelemetryConstants.MetricDescriptions.ItemsCompleted);
 
-        _totalRetriesGauge = CreateMetricGauge(
+        _ = CreateMetricGauge(
             RivuletOpenTelemetryConstants.MetricNames.RetriesTotal,
             eventSource.GetTotalRetries,
             RivuletOpenTelemetryConstants.MetricUnits.Retries,
             RivuletOpenTelemetryConstants.MetricDescriptions.RetriesTotal);
 
-        _totalFailuresGauge = CreateMetricGauge(
+        _ = CreateMetricGauge(
             RivuletOpenTelemetryConstants.MetricNames.FailuresTotal,
             eventSource.GetTotalFailures,
             RivuletOpenTelemetryConstants.MetricUnits.Failures,
             RivuletOpenTelemetryConstants.MetricDescriptions.FailuresTotal);
 
-        _throttleEventsGauge = CreateMetricGauge(
+        _ = CreateMetricGauge(
             RivuletOpenTelemetryConstants.MetricNames.ThrottleEvents,
             eventSource.GetThrottleEvents,
             RivuletOpenTelemetryConstants.MetricUnits.Events,
             RivuletOpenTelemetryConstants.MetricDescriptions.ThrottleEvents);
 
-        _drainEventsGauge = CreateMetricGauge(
+        _ = CreateMetricGauge(
             RivuletOpenTelemetryConstants.MetricNames.DrainEvents,
             eventSource.GetDrainEvents,
             RivuletOpenTelemetryConstants.MetricUnits.Events,
             RivuletOpenTelemetryConstants.MetricDescriptions.DrainEvents);
 
-        _errorRateGauge = CreateMetricGauge(
+        _ = CreateMetricGauge(
             RivuletOpenTelemetryConstants.MetricNames.ErrorRate,
             () =>
             {
@@ -112,17 +112,4 @@ public sealed class RivuletMetricsExporter : IDisposable
     )
         where T : struct =>
         Meter.CreateObservableGauge(name, measurement, unit, description);
-
-    /// <summary>
-    ///     <see cref="Dispose" />
-    /// </summary>
-    // ReSharper disable NotAccessedField.Local
-    private readonly ObservableGauge<long> _itemsStartedGauge;
-    private readonly ObservableGauge<long> _itemsCompletedGauge;
-    private readonly ObservableGauge<long> _totalRetriesGauge;
-    private readonly ObservableGauge<long> _totalFailuresGauge;
-    private readonly ObservableGauge<long> _throttleEventsGauge;
-    private readonly ObservableGauge<long> _drainEventsGauge;
-    private readonly ObservableGauge<double> _errorRateGauge;
-    // ReSharper restore NotAccessedField.Local
 }

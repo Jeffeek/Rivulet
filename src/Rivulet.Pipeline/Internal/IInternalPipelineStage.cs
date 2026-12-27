@@ -11,12 +11,6 @@ internal interface IInternalPipelineStage
     string Name { get; }
 
     /// <summary>
-    /// Gets the stage options.
-    /// </summary>
-    // ReSharper disable once UnusedMemberInSuper.Global - Used through interface in Pipeline.cs
-    StageOptions Options { get; }
-
-    /// <summary>
     /// Executes the stage with object-typed input and output for internal chaining.
     /// </summary>
     IAsyncEnumerable<object> ExecuteUntypedAsync(

@@ -48,7 +48,6 @@ public sealed class PollyRaceRow
     public bool IsWarn => Bar1Kind is "retry" or "fail" || Bar2Kind is "retry" or "fail";
 }
 
-// ReSharper disable once MemberCanBeInternal
 public sealed partial class PollyViewModel : DemoViewModelBase
 {
     private const double TimelineWidth = 470;
@@ -189,7 +188,6 @@ public sealed partial class PollyViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
     }
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnIntegrationModeChanged(string value) => NotifyComputed();
     partial void OnRetryCountChanged(int value) => NotifyComputed();
     partial void OnTimeoutSecondsChanged(int value) => NotifyComputed();
@@ -203,8 +201,6 @@ public sealed partial class PollyViewModel : DemoViewModelBase
     partial void OnHedgedWinsChanged(int value) => NotifyComputed();
     partial void OnRetriesChanged(int value) => NotifyComputed();
     partial void OnErrorsChanged(int value) => NotifyComputed();
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     protected override void OnReset()
     {

@@ -30,7 +30,6 @@ public sealed class ErrorHandlingTests
     [Fact]
     public async Task FailFast_SelectParallelStreamAsync_ThrowsOnFirstError()
     {
-        var source = Enumerable.Range(1, 100).ToAsyncEnumerable();
         var options = new ParallelOptionsRivulet { ErrorMode = ErrorMode.FailFast, MaxDegreeOfParallelism = 10 };
 
         await Assert.ThrowsAnyAsync<Exception>(Act);
@@ -38,7 +37,7 @@ public sealed class ErrorHandlingTests
 
         async Task Act()
         {
-            // ReSharper disable once PossibleMultipleEnumeration
+            var source = Enumerable.Range(1, 100).ToAsyncEnumerable();
             await foreach (var _ in source.SelectParallelStreamAsync(static async (x, ct) =>
                                {
                                    await Task.Delay(10, ct);
@@ -285,7 +284,6 @@ public sealed class ErrorHandlingTests
     [Fact]
     public async Task OnErrorAsync_SelectParallelStreamAsync_BestEffort_ReturnsFalse_CancelsWork()
     {
-        var source = Enumerable.Range(1, 100).ToAsyncEnumerable();
         var errorCaught = false;
         var processedCount = 0;
         var options = new ParallelOptionsRivulet
@@ -308,7 +306,7 @@ public sealed class ErrorHandlingTests
 
         async Task Act()
         {
-            // ReSharper disable once PossibleMultipleEnumeration
+            var source = Enumerable.Range(1, 100).ToAsyncEnumerable();
             await foreach (var _ in source.SelectParallelStreamAsync(async (x, ct) =>
                                {
                                    Interlocked.Increment(ref processedCount);
@@ -325,7 +323,6 @@ public sealed class ErrorHandlingTests
     [Fact]
     public async Task OnErrorAsync_SelectParallelStreamAsync_CollectAndContinue_ReturnsFalse_CancelsWork()
     {
-        var source = Enumerable.Range(1, 100).ToAsyncEnumerable();
         var errorCaught = false;
         var processedCount = 0;
         var options = new ParallelOptionsRivulet
@@ -352,7 +349,7 @@ public sealed class ErrorHandlingTests
 
         async Task Act()
         {
-            // ReSharper disable once PossibleMultipleEnumeration
+            var source = Enumerable.Range(1, 100).ToAsyncEnumerable();
             await foreach (var _ in source.SelectParallelStreamAsync(async (x, ct) =>
                                {
                                    Interlocked.Increment(ref processedCount);

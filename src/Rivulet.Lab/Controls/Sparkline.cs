@@ -97,8 +97,7 @@ public sealed class Sparkline : Control
         var brush = Stroke ?? Brushes.Cyan;
         var pen = new Pen(brush, 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
         if (Baseline is not null)
-            // ReSharper disable once RedundantArgumentDefaultValue
-            context.DrawLine(new Pen(Baseline, 1), new Point(0, h - 0.5), new Point(w, h - 0.5));
+            context.DrawLine(new Pen(Baseline), new Point(0, h - 0.5), new Point(w, h - 0.5));
 
         var min = values[0];
         var max = min;

@@ -38,19 +38,58 @@ public sealed record DemoStageSnapshot(
     int QueueDepth
 );
 
-// ReSharper disable BadListLineBreaks
-public sealed record DemoStageErrorSnapshot(string Stage, int Index, int Attempt, string ExceptionType, string Message, DateTime Timestamp);
+public sealed record DemoStageErrorSnapshot(
+    string Stage,
+    int Index,
+    int Attempt,
+    string ExceptionType,
+    string Message,
+    DateTime Timestamp
+);
 
-public sealed record DemoFileSnapshot(string Path, bool Active, bool Completed, bool Failed, long Bytes, long? Records, double ElapsedMs, DateTime StartedAt);
+public sealed record DemoFileSnapshot(
+    string Path,
+    bool Active,
+    bool Completed,
+    bool Failed,
+    long Bytes,
+    long? Records,
+    double ElapsedMs,
+    DateTime StartedAt
+);
 
-public sealed record DemoHttpAttemptSnapshot(string Path, int Attempt, int StatusCode, string? RetryAfter, double ElapsedMs, DateTime Timestamp);
+public sealed record DemoHttpAttemptSnapshot(
+    string Path,
+    int Attempt,
+    int StatusCode,
+    string? RetryAfter,
+    double ElapsedMs,
+    DateTime Timestamp
+);
 
-public sealed record DemoDownloadSnapshot(string Path, long Bytes, long? TotalBytes, bool Resumed, long ResumeOffset, bool Completed);
+public sealed record DemoDownloadSnapshot(
+    string Path,
+    long Bytes,
+    long? TotalBytes,
+    bool Resumed,
+    long ResumeOffset,
+    bool Completed
+);
 
-public sealed record DemoPollyAttemptSnapshot(int Item, int Attempt, double StartOffsetMs, double DurationMs, string Outcome, string Detail);
+public sealed record DemoPollyAttemptSnapshot(
+    int Item,
+    int Attempt,
+    double StartOffsetMs,
+    double DurationMs,
+    string Outcome,
+    string Detail
+);
 
-public sealed record DemoOtelEventSnapshot(string Name, double OffsetMs, IReadOnlyList<KeyValuePair<string, string>> Tags);
-// ReSharper restore BadListLineBreaks
+public sealed record DemoOtelEventSnapshot(
+    string Name,
+    double OffsetMs,
+    IReadOnlyList<KeyValuePair<string, string>> Tags
+);
 
 public sealed record DemoOtelSpanSnapshot(
     string Name,

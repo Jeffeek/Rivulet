@@ -1,8 +1,5 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Rivulet.Pipeline.Tests;
 
-[SuppressMessage("ReSharper", "ArgumentsStyleLiteral")]
 public sealed class CancellationTests
 {
     [Fact]

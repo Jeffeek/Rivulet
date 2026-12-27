@@ -2,9 +2,6 @@ using Rivulet.Core;
 using Rivulet.Core.Resilience;
 using Rivulet.Pipeline;
 
-// ReSharper disable ArgumentsStyleLiteral
-// ReSharper disable ArgumentsStyleStringLiteral
-
 Console.WriteLine("=== Rivulet.Pipeline Sample ===\n");
 
 // ============================================================================
@@ -41,12 +38,9 @@ var concurrencyPipeline = PipelineBuilder.Create<string>("ConcurrencyDemo")
             ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 8 }
         },
         name: "FetchUrls")
-    .SelectParallel(static (content, _) =>
-        {
-            // Simulate CPU-bound parsing (lower concurrency)
-            // ReSharper disable once ConvertToLambdaExpression
-            return ValueTask.FromResult(content.Length);
-        },
+    .SelectParallel(
+        // Simulate CPU-bound parsing (lower concurrency)
+        static (content, _) => ValueTask.FromResult(content.Length),
         new StageOptions
         {
             ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 4 }

@@ -1,8 +1,6 @@
 using Microsoft.Data.SqlClient;
 using Rivulet.Core;
 
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-
 Console.WriteLine("=== Rivulet.Sql Sample ===\n");
 Console.WriteLine("NOTE: Configure connection string before running!\n");
 

@@ -5,7 +5,6 @@ using Rivulet.Base.Tests;
 
 namespace Rivulet.Http.Tests;
 
-// ReSharper disable once MemberCanBeFileLocal
 public sealed class HttpClientFactoryExtensionsTests
 {
     private static IHttpClientFactory CreateTestFactory(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler)

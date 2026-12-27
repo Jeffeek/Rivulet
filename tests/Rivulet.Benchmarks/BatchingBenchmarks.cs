@@ -8,7 +8,6 @@ namespace Rivulet.Benchmarks;
     MarkdownExporter
 ]
 // ReSharper disable once ClassCanBeSealed.Global
-// ReSharper disable once MemberCanBeFileLocal
 public class BatchingBenchmarks
 {
     private const int ItemCount = 5000;

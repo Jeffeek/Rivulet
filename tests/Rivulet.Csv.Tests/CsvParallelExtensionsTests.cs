@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using CsvHelper;
 using Rivulet.Base.Tests;
 using Rivulet.Core;
@@ -491,10 +490,7 @@ public sealed partial class CsvParallelExtensionsTests : TempDirectoryFixture
         recordsWritten.ShouldBe(1);
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class Product
     {
         public int Id { get; set; }
@@ -502,22 +498,14 @@ public sealed partial class CsvParallelExtensionsTests : TempDirectoryFixture
         public decimal Price { get; set; }
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "PropertyCanBeMadeInitOnly.Local"),
-        SuppressMessage("ReSharper", "ClassNeverInstantiated.Local"),
-        SuppressMessage("ReSharper", "UnusedMember.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class Customer
     {
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
     }
 
-    [
-        CsvRecord,
-        SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local")
-    ]
+    [CsvRecord]
     internal sealed partial class EnrichedProduct
     {
         public int Id { get; set; }

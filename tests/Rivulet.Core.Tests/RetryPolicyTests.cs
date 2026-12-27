@@ -1,10 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Rivulet.Core.Tests;
 
-[SuppressMessage("ReSharper", "AccessToDisposedClosure")]
 public sealed class RetryPolicyTests
 {
     [Fact]

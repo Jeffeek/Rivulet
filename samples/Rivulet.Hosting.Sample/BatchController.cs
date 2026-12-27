@@ -6,21 +6,20 @@ using Rivulet.Core;
 namespace Rivulet.Hosting.Sample;
 
 // Properties are accessed via JSON serialization when returned from API endpoints
-// ReSharper disable once MemberCanBeFileLocal
 [
-    SuppressMessage("ReSharper", "MemberCanBeInternal"),
     SuppressMessage("ReSharper", "NotAccessedPositionalProperty.Global")
 ]
-public sealed record FetchResult(
+internal sealed record FetchResult(
     string Url,
     int StatusCode,
     bool Success,
     string? Error = null
 );
 
-[ApiController, Route("api/[controller]"), SuppressMessage("ReSharper", "ArrangeObjectCreationWhenTypeNotEvident")]
+[ApiController, Route("api/[controller]")]
 public class BatchController(
     IOptions<ParallelOptionsRivulet> options,
+    IHttpClientFactory httpClientFactory,
     ILogger<BatchController> logger
 ) : ControllerBase
 {
@@ -61,8 +60,7 @@ public class BatchController(
 
         logger.LogInformation("Fetching {Count} URLs", urls.Length);
 
-        // ReSharper disable once ShortLivedHttpClient
-        using var httpClient = new HttpClient();
+        using var httpClient = httpClientFactory.CreateClient();
 
         var fetchOptions = new ParallelOptionsRivulet
         {

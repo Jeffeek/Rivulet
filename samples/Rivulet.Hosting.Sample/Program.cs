@@ -3,12 +3,11 @@ using Rivulet.Diagnostics;
 using Rivulet.Hosting;
 using Rivulet.Hosting.Sample;
 
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container
 builder.Services.AddControllers();
+builder.Services.AddHttpClient();
 
 // Configure Rivulet from appsettings.json
 builder.Services.AddRivulet(builder.Configuration);

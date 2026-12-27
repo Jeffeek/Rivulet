@@ -48,8 +48,8 @@ internal static class SqlValidationHelper
     /// <summary>
     ///     Validates common bulk operation parameters.
     /// </summary>
-    internal static void ValidateCommonBulkParameters<TItem, TConnection>(
-        IEnumerable<TItem> source,
+    internal static void ValidateCommonBulkParameters<TConnection>(
+        object? source,
         Func<TConnection> connectionFactory,
         string tableName,
         int batchSize

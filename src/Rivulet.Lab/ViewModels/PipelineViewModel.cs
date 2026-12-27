@@ -7,7 +7,6 @@ using Rivulet.Lab.Services;
 
 namespace Rivulet.Lab.ViewModels;
 
-// ReSharper disable once MemberCanBeInternal
 public sealed partial class PipelineViewModel : DemoViewModelBase
 {
     private int _renderedStageErrors;
@@ -235,7 +234,6 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
     [RelayCommand]
     private void ToggleResilience() => IsResilienceExpanded = !IsResilienceExpanded;
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnPipelineRetriesChanged(int value)
     {
         OnPropertyChanged(nameof(ResilienceSummary));
@@ -276,8 +274,6 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
 
         NotifyComputed();
     }
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     protected override void OnReset()
     {
@@ -470,7 +466,6 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(SelectedStageBackpressureText));
     }
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnCompletedChanged(int value) => NotifyComputed();
     partial void OnThroughputChanged(double value) => NotifyComputed();
     partial void OnBufferCountChanged(int value) => NotifyComputed();
@@ -484,8 +479,6 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
 
     partial void OnErrorsChanged(int value) => NotifyComputed();
     partial void OnEtaTextChanged(string value) => NotifyComputed();
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     private void NotifyComputed()
     {

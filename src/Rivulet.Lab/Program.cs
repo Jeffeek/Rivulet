@@ -8,8 +8,7 @@ internal static class Program
     public static void Main(string[] args) => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
 
     // The Avalonia previewer looks this up by name.
-    // ReSharper disable once MemberCanBePrivate.Global
-    public static AppBuilder BuildAvaloniaApp() =>
+    private static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .LogToTrace();

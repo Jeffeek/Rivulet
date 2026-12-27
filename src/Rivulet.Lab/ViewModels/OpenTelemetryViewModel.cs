@@ -387,7 +387,6 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(WorkersCaption));
     }
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnConcurrencyChanged(int value) => NotifyComputed();
 
     partial void OnOperationChanged(string value)
@@ -416,8 +415,6 @@ public sealed partial class OpenTelemetryViewModel : DemoViewModelBase
         UpdateTraces(Monitor);
         NotifyComputed();
     }
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     protected override Task RunLibraryDemoAsync(CancellationToken ct) =>
         RunMonitoredAsync((token, monitor) => DemoExecutor.RunOpenTelemetryAsync(

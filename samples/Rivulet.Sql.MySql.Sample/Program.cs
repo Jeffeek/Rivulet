@@ -2,10 +2,6 @@ using MySqlConnector;
 using Rivulet.Core;
 using Rivulet.Sql.MySql;
 
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-// ReSharper disable ArgumentsStyleLiteral
-// ReSharper disable ArgumentsStyleStringLiteral
-
 Console.WriteLine("=== Rivulet.Sql.MySql Sample ===\n");
 Console.WriteLine("NOTE: Configure connection string before running!\n");
 

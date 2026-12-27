@@ -467,7 +467,6 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
         OnPropertyChanged(nameof(CodeSnippet));
     }
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnCompletedChanged(int value) => NotifyComputed();
     partial void OnErrorsChanged(int value) => NotifyComputed();
     partial void OnRetriesChanged(int value) => NotifyComputed();
@@ -581,7 +580,6 @@ internal sealed partial class CoreViewModel : DemoViewModelBase
             break;
         }
     }
-    // ReSharper restore UnusedParameterInPartialMethod
 
     [RelayCommand]
     private void ToggleSection(string section)

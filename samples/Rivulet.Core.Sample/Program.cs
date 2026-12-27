@@ -1,7 +1,5 @@
 using Rivulet.Core;
 
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-
 Console.WriteLine("=== Rivulet.Core Sample ===\n");
 
 // Sample 1: SelectParallelAsync - Process items and collect results

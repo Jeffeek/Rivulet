@@ -99,14 +99,11 @@ public sealed class ComprehensiveCoverageTests
 
     private sealed class TestRivuletEventListener : RivuletEventListenerBase
     {
-        // ReSharper disable once CollectionNeverQueried.Local
-        private List<string> ReceivedMetrics { get; } = [];
-
         protected override void OnCounterReceived(
             string name,
             string displayName,
             double value,
             string displayUnits
-        ) => ReceivedMetrics.Add(name);
+        ) { }
     }
 }

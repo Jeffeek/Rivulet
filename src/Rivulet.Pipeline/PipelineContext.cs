@@ -112,8 +112,7 @@ internal sealed class StageMetrics(string stageName, int stageIndex)
     private long _itemsIn;
     private long _itemsOut;
 
-    // ReSharper disable once MemberCanBePrivate.Global
-    public string StageName { get; } = stageName;
+    private string StageName { get; } = stageName;
     public int StageIndex { get; } = stageIndex;
 
     public void Start() => _stopwatch.Start();

@@ -1031,9 +1031,6 @@ public sealed class MetricsTests
         tracker.IncrementItemsCompleted();
         tracker.SetActiveWorkers(8);
         tracker.SetQueueDepth(100);
-
-        // ReSharper disable once DisposeOnUsingVariable
-        await tracker.DisposeAsync();
     }
 
     [Fact]
@@ -1342,9 +1339,5 @@ public sealed class MetricsTests
         // Call all set methods
         tracker.SetActiveWorkers(10);
         tracker.SetQueueDepth(50);
-
-        // Call dispose - using statement handles this but also call explicitly
-        // ReSharper disable once DisposeOnUsingVariable
-        await tracker.DisposeAsync();
     }
 }

@@ -3,9 +3,6 @@ using Rivulet.Core;
 using Rivulet.Testing;
 
 // ReSharper disable AccessToDisposedClosure
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-// ReSharper disable ArgumentsStyleLiteral
-// ReSharper disable ArgumentsStyleOther
 
 Console.WriteLine("=== Rivulet.Testing Sample ===\n");
 

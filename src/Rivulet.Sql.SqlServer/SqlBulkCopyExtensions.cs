@@ -1,5 +1,4 @@
 using System.Data;
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.Data.SqlClient;
 using Rivulet.Core;
 using Rivulet.Sql.Internal;
@@ -10,7 +9,6 @@ namespace Rivulet.Sql.SqlServer;
 ///     Extension methods for SQL Server-specific bulk operations using SqlBulkCopy.
 ///     Provides 10-100x performance improvement over standard batched inserts.
 /// </summary>
-[SuppressMessage("ReSharper", "MemberCanBeInternal")]
 public static class SqlBulkCopyExtensions
 {
     /// <typeparam name="TSource">The type of items to insert</typeparam>
@@ -49,7 +47,6 @@ public static class SqlBulkCopyExtensions
             bulkCopyTimeout,
             static (bulkCopy, dataTable) =>
             {
-                // ReSharper disable once AccessToDisposedClosure
                 foreach (DataColumn column in dataTable.Columns)
                     bulkCopy.ColumnMappings.Add(column.ColumnName, column.ColumnName);
             },
@@ -118,14 +115,12 @@ public static class SqlBulkCopyExtensions
         CancellationToken cancellationToken
     )
     {
-        // ReSharper disable once PossibleMultipleEnumeration
         SqlValidationHelper.ValidateCommonBulkParameters(source, connectionFactory, destinationTable, batchSize);
         ArgumentNullException.ThrowIfNull(mapToDataTable);
         SqlValidationHelper.ValidateTimeout(bulkCopyTimeout, nameof(bulkCopyTimeout));
 
         options ??= new();
 
-        // ReSharper disable once PossibleMultipleEnumeration
         return source
             .Chunk(batchSize)
             .ForEachParallelAsync(async (batch, ct) =>
@@ -138,8 +133,7 @@ public static class SqlBulkCopyExtensions
                         batchSize,
                         bulkCopyTimeout,
                         dataTable,
-                        // ReSharper disable once AccessToDisposedClosure
-                        bc => configureColumnMappings(bc, dataTable),
+                        configureColumnMappings,
                         ct).ConfigureAwait(false);
                 },
                 options,
@@ -156,7 +150,7 @@ public static class SqlBulkCopyExtensions
         int batchSize,
         int bulkCopyTimeout,
         DataTable dataTable,
-        Action<SqlBulkCopy> configureColumnMappings,
+        Action<SqlBulkCopy, DataTable> configureColumnMappings,
         CancellationToken ct
     )
     {
@@ -173,7 +167,7 @@ public static class SqlBulkCopyExtensions
                 batchSize,
                 bulkCopyTimeout);
 
-            configureColumnMappings(bulkCopy);
+            configureColumnMappings(bulkCopy, dataTable);
 
             try
             {

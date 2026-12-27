@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Rivulet.Base.Tests;
 using Rivulet.Core.Observability;
 
@@ -8,7 +7,6 @@ namespace Rivulet.Core.Tests;
 ///     Tests for internal ProgressTracker behavior that requires direct access.
 ///     These tests access internal members via InternalsVisibleTo.
 /// </summary>
-[SuppressMessage("ReSharper", "AccessToDisposedClosure")]
 public sealed class ProgressTrackerInternalTests
 {
     [Fact]

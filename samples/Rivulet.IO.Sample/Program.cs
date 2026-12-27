@@ -2,9 +2,6 @@ using Rivulet.Core;
 using Rivulet.Core.Observability;
 using Rivulet.IO;
 
-// ReSharper disable ArgumentsStyleLiteral
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-
 Console.WriteLine("=== Rivulet.IO Sample ===\n");
 
 // Setup sample directories

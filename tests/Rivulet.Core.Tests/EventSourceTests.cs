@@ -121,10 +121,6 @@ public sealed class EventSourceTests
 
     private sealed class TestEventListener : EventListener
     {
-        // ReSharper disable once RedundantOverriddenMember
-        protected override void OnEventSourceCreated(EventSource eventSource) =>
-            base.OnEventSourceCreated(eventSource);
-
         protected override void OnEventWritten(EventWrittenEventArgs eventData)
         {
             // No-op, just need to listen

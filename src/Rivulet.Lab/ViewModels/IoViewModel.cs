@@ -20,7 +20,6 @@ public sealed class IoFileRow(string name) : FileStateRow(name);
 
 public sealed class IoWorkerRow(string name) : WorkerLaneRow(name);
 
-// ReSharper disable once MemberCanBeInternal
 public sealed partial class IoViewModel : DemoViewModelBase
 {
     private int _renderedErrors;
@@ -164,7 +163,6 @@ public sealed partial class IoViewModel : DemoViewModelBase
     [RelayCommand]
     private void SetOperation(string op) => Operation = op;
 
-    // ReSharper disable UnusedParameterInPartialMethod
     partial void OnOperationChanged(string value)
     {
         OnPropertyChanged(nameof(IsRead));
@@ -238,8 +236,6 @@ public sealed partial class IoViewModel : DemoViewModelBase
     partial void OnRetriesChanged(int value) => OnPropertyChanged(nameof(CodeSnippet));
     partial void OnCreateDirectoriesChanged(bool value) => OnPropertyChanged(nameof(CodeSnippet));
     partial void OnOverwriteExistingChanged(bool value) => OnPropertyChanged(nameof(CodeSnippet));
-
-    // ReSharper restore UnusedParameterInPartialMethod
 
     protected override void OnReset()
     {

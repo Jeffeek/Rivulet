@@ -11,7 +11,6 @@ namespace Rivulet.Benchmarks;
     MarkdownExporter
 ]
 // ReSharper disable once ClassCanBeSealed.Global
-// ReSharper disable once MemberCanBeFileLocal
 public class RealHttpIoBenchmarks
 {
     private const int ItemCount = 100;

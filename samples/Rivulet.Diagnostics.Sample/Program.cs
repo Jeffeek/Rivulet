@@ -2,8 +2,6 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Rivulet.Core;
 using Rivulet.Diagnostics;
 
-// ReSharper disable ArrangeObjectCreationWhenTypeNotEvident
-
 Console.WriteLine("=== Rivulet.Diagnostics Sample ===\n");
 
 // Sample 1: Console Listener - Real-time metrics output

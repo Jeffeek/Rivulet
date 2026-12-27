@@ -349,7 +349,6 @@ public sealed class CancellationAndTimeoutTests
     [Fact]
     public async Task SelectParallelStreamAsync_ConsumerCancellation_Cancels()
     {
-        var source = Enumerable.Range(1, 1000).ToAsyncEnumerable();
         using var cts = new CancellationTokenSource();
         var consumedCount = 0;
 
@@ -360,7 +359,7 @@ public sealed class CancellationAndTimeoutTests
 
         async Task Act()
         {
-            // ReSharper disable once PossibleMultipleEnumeration
+            var source = Enumerable.Range(1, 1000).ToAsyncEnumerable();
             await foreach (var _ in source.SelectParallelStreamAsync(static (x, _) => new ValueTask<int>(x * 2),
                                cancellationToken: cts.Token))
             {

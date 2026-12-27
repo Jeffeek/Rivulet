@@ -42,7 +42,6 @@ public static class MySqlBulkExtensions
             CancellationToken cancellationToken = default
         )
         {
-            // ReSharper disable once PossibleMultipleEnumeration
             SqlValidationHelper.ValidateCommonBulkParameters(source, connectionFactory, tableName, batchSize);
             SqlValidationHelper.ValidateArrayNotEmpty(columnNames, nameof(columnNames));
             ArgumentNullException.ThrowIfNull(fieldSeparator);
@@ -52,7 +51,6 @@ public static class MySqlBulkExtensions
 
             options ??= new();
 
-            // ReSharper disable once PossibleMultipleEnumeration
             return source
                 .Chunk(batchSize)
                 .ForEachParallelAsync(async (batch, ct) =>

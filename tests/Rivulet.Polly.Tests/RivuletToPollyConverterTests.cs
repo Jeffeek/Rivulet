@@ -403,7 +403,6 @@ public sealed class RivuletToPollyConverterTests
 
         var act = async () => await pipeline.ExecuteAsync(_ =>
         {
-            // ReSharper disable once AccessToModifiedClosure
             attemptCount++;
             throw new InvalidOperationException("Always fails");
         });
@@ -412,9 +411,8 @@ public sealed class RivuletToPollyConverterTests
         attemptCount.ShouldBe(3, "should attempt 3 times (1 initial + 2 retries)");
 
         // Run again to ensure previousDelay was reset
-        attemptCount = 0;
         await act.ShouldThrowAsync<InvalidOperationException>();
-        attemptCount.ShouldBe(3, "should attempt 3 times again after reset");
+        attemptCount.ShouldBe(6, "should attempt 3 more times after reset");
     }
 
     [Fact]
@@ -456,7 +454,6 @@ public sealed class RivuletToPollyConverterTests
 
         var act = async () => await pipeline.ExecuteAsync(_ =>
         {
-            // ReSharper disable once AccessToModifiedClosure
             attemptCount++;
             throw new InvalidOperationException("Always fails");
         });
@@ -465,9 +462,8 @@ public sealed class RivuletToPollyConverterTests
         attemptCount.ShouldBe(3, "should attempt 3 times (1 initial + 2 retries)");
 
         // Run again to ensure previousDelay was reset
-        attemptCount = 0;
         await act.ShouldThrowAsync<InvalidOperationException>();
-        attemptCount.ShouldBe(3, "should attempt 3 times again after reset");
+        attemptCount.ShouldBe(6, "should attempt 3 more times after reset");
     }
 
     [Fact]

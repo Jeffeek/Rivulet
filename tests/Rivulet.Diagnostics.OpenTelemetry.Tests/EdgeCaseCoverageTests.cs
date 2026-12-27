@@ -189,7 +189,6 @@ public sealed class EdgeCaseCoverageTests
     [Fact]
     public async Task WithOpenTelemetryTracing_ShouldHandleVeryLargeOperationCounts()
     {
-        // ReSharper disable once CollectionNeverQueried.Local
         var activities = new ConcurrentBag<Activity>();
 
         using var listener = new ActivityListener();

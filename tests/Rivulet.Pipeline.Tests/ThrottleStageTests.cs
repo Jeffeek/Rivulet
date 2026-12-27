@@ -1,12 +1,7 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Rivulet.Pipeline.Tests;
 
-[
-    SuppressMessage("ReSharper", "ArgumentsStyleLiteral"),
-    SuppressMessage("ReSharper", "ArgumentsStyleStringLiteral")
-]
 public sealed class ThrottleStageTests
 {
     [Fact]
