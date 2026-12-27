@@ -80,7 +80,7 @@ public sealed class RivuletConsoleListenerTests : IDisposable
                             cancellationToken: TestContext.Current.CancellationToken)
                         .ToListAsync(TestContext.Current.CancellationToken);
                 }
-                catch
+                catch (AggregateException)
                 {
                     // Expected
                 }

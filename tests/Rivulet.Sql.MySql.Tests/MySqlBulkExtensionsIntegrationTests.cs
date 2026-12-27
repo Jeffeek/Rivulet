@@ -265,4 +265,75 @@ public sealed class MySqlBulkExtensionsIntegrationTests(MySqlFixture fixture)
         // ForEachParallelAsync cancels the operation when an exception occurs
         await act.ShouldThrowAsync<Exception>();
     }
+
+    [Fact]
+    public async Task BulkInsertUsingMySqlBulkLoaderAsync_CancelledMidInsert_ShouldThrowOperationCanceledException()
+    {
+        // The table lock blocks the insert, so the cancellation always arrives while it is in flight.
+        await using var blocker = CreateConnection();
+        await blocker.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = blocker.CreateCommand();
+        command.CommandText = "LOCK TABLES TestTable WRITE";
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(2));
+        var marker = Guid.NewGuid().ToString("N");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new[] { $"1,A,{marker}" }.BulkInsertUsingMySqlBulkLoaderAsync(
+            CreateConnection,
+            "TestTable",
+            ["Id", "Name", "Email"],
+            cancellationToken: cts.Token));
+
+        // The rows are written to a temp file, which must not outlive the cancelled load.
+        new DirectoryInfo(Path.GetTempPath()).EnumerateFiles("tmp*.tmp")
+            .Where(static f => f.LastWriteTimeUtc > DateTime.UtcNow.AddMinutes(-1))
+            .Where(f => ContainsMarker(f.FullName))
+            .ShouldBeEmpty();
+        return;
+
+        bool ContainsMarker(string path)
+        {
+            try
+            {
+                return File.ReadAllText(path).Contains(marker);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false; // Belongs to another process or was just deleted.
+            }
+        }
+    }
+
+    [Fact]
+    public async Task BulkInsertFromFilesUsingMySqlBulkLoaderAsync_CancelledMidInsert_ShouldThrowOperationCanceledException()
+    {
+        var tempFile = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, "1,A,a@test.com\n", TestContext.Current.CancellationToken);
+
+            // The table lock blocks the insert, so the cancellation always arrives while it is in flight.
+            await using var blocker = CreateConnection();
+            await blocker.OpenAsync(TestContext.Current.CancellationToken);
+            await using var command = blocker.CreateCommand();
+            command.CommandText = "LOCK TABLES TestTable WRITE";
+            await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(2));
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new[] { tempFile }.BulkInsertFromFilesUsingMySqlBulkLoaderAsync(
+                CreateConnection,
+                "TestTable",
+                ["Id", "Name", "Email"],
+                cancellationToken: cts.Token));
+        }
+        finally
+        {
+            // Throws on Windows if the cancelled load left the file open.
+            File.Delete(tempFile);
+        }
+    }
 }

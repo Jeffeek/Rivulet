@@ -20,13 +20,13 @@ public class FileIoBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"rivulet-bench-{Guid.NewGuid():N}");
+        _tempDir = Path.Join(Path.GetTempPath(), $"rivulet-bench-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);
 
         _filePaths =
         [
             .. Enumerable.Range(1, ItemCount)
-                .Select(i => Path.Combine(_tempDir, $"item-{i}.json"))
+                .Select(i => Path.Join(_tempDir, $"item-{i}.json"))
         ];
 
         // Each file holds a small JSON payload (~80 bytes) — realistic for config or record files

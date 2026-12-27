@@ -286,7 +286,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
         {
             var e = errors[_renderedErrors++];
             var name = e.ItemIndex >= 0 && e.ItemIndex < TotalFiles ? FileName(e.ItemIndex + 1) : "—";
-            ErrorRows.Add(new IoErrorRow(Path.Combine(SourceDir, name), e.ExceptionType, e.Message));
+            ErrorRows.Add(new IoErrorRow(Path.Join(SourceDir, name), e.ExceptionType, e.Message));
         }
 
         Errors = errors.Count;
@@ -328,8 +328,8 @@ public sealed partial class IoViewModel : DemoViewModelBase
         {
             var name = Path.GetFileName(file.Path);
             var displayPath = Operation is "Read" or "Delete"
-                ? Path.Combine(SourceDir, name)
-                : Path.Combine(TargetDir, name);
+                ? Path.Join(SourceDir, name)
+                : Path.Join(TargetDir, name);
 
             if (failedNames.Contains(name))
             {
@@ -406,7 +406,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
                         ? "in flight"
                         : "queued";
             FileDetailRows.Add(new IoFileDetailRow(
-                Path.Combine(Operation is "Read" or "Delete" ? SourceDir : TargetDir, Path.GetFileName(file.Path)),
+                Path.Join(Operation is "Read" or "Delete" ? SourceDir : TargetDir, Path.GetFileName(file.Path)),
                 string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB", file.Bytes / 1024.0),
                 stage,
                 string.Format(CultureInfo.InvariantCulture, "{0:0} ms", file.ElapsedMs)));

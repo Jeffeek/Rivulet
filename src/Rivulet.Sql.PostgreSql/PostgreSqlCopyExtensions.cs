@@ -84,7 +84,7 @@ public static class PostgreSqlCopyExtensions
                         }
                     }
 #pragma warning disable CA1031 // Do not catch general exception types - wrapping all PostgreSQL exceptions with operation context
-                    catch (Exception ex)
+                    catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
 #pragma warning restore CA1031
                     {
                         throw SqlErrorHelper.WrapBulkOperationExceptionWithDetails(
@@ -219,7 +219,7 @@ public static class PostgreSqlCopyExtensions
                             foreach (var line in batch) await writer.WriteLineAsync(line).ConfigureAwait(false);
                         }
 #pragma warning disable CA1031 // Do not catch general exception types
-                        catch (Exception ex)
+                        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
 #pragma warning restore CA1031
                         {
                             throw SqlErrorHelper.WrapBulkOperationException(

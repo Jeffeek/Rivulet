@@ -146,7 +146,7 @@ public sealed class Sparkline : Control
             ctx.EndFigure(false);
         }
 
-        if (lastIndex <= 0 && !(frac > 0))
+        if (lastIndex <= 0 && frac <= 0)
             return;
 
         context.DrawGeometry(null, pen, geo);
