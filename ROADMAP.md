@@ -1,6 +1,6 @@
 # Rivulet Roadmap & Packages
 
-## Current Status (v3.0.0 - Released)
+## Current Status (v3.1.0 - Released)
 
 ### ✅ Implemented in Rivulet.Core v1.1.x
 - EventCounters + Metrics

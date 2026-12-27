@@ -57,7 +57,7 @@ app.MapGet("/",
     static () => Results.Ok(new
     {
         application = "Rivulet.Hosting.Sample",
-        version = "3.0.0",
+        version = "3.1.0",
         endpoints = new
         {
             healthReady = "/health/ready",
