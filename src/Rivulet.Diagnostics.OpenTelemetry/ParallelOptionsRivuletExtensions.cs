@@ -40,13 +40,13 @@ public static class ParallelOptionsRivuletExtensions
         var itemActivities = new ConcurrentDictionary<int, Activity>();
         var asyncLocalActivity = new AsyncLocal<Activity?>();
 
-        return new()
+        // MaxRetries is copied by the constructor, which keeps track of whether it was set explicitly.
+        return new(options)
         {
             MaxDegreeOfParallelism = options.MaxDegreeOfParallelism,
             PerItemTimeout = options.PerItemTimeout,
             ErrorMode = options.ErrorMode,
             IsTransient = options.IsTransient,
-            MaxRetries = options.MaxRetries,
             BaseDelay = options.BaseDelay,
             BackoffStrategy = options.BackoffStrategy,
             ChannelCapacity = options.ChannelCapacity,

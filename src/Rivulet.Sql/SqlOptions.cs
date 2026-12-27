@@ -17,6 +17,7 @@ public sealed class SqlOptions
     /// <summary>
     ///     Parallel execution options from Rivulet.Core.
     ///     If null, default options with SQL-specific retry logic will be used.
+    ///     Unless <see cref="ParallelOptionsRivulet.MaxRetries" /> is set, transient errors are retried 3 times; set it to 0 to disable retries.
     /// </summary>
     public ParallelOptionsRivulet? ParallelOptions { get; init; }
 
@@ -50,7 +51,7 @@ public sealed class SqlOptions
     internal ParallelOptionsRivulet GetMergedParallelOptions()
     {
         var baseOptions = ParallelOptions ?? new();
-        var maxRetries = baseOptions.MaxRetries > 0 ? baseOptions.MaxRetries : DefaultRetryCount;
+        var maxRetries = baseOptions.IsMaxRetriesSpecified ? baseOptions.MaxRetries : DefaultRetryCount;
         var perItemTimeout = baseOptions.PerItemTimeout ?? TimeSpan.FromSeconds(CommandTimeout + 5);
 
         return new(baseOptions)

@@ -27,7 +27,7 @@ internal abstract class PipelineStageBase<TIn, TOut>(string name, StageOptions o
 
         try
         {
-            await foreach (var result in ExecuteCoreAsync(input, parallelOptions, context, cancellationToken).ConfigureAwait(false))
+            await foreach (var result in ExecuteCoreAsync(CountInput(input, metrics), parallelOptions, context, cancellationToken).ConfigureAwait(false))
             {
                 metrics.IncrementItemsOut();
                 yield return result;
@@ -38,6 +38,16 @@ internal abstract class PipelineStageBase<TIn, TOut>(string name, StageOptions o
             metrics.Stop();
         }
     }
+
+    /// <summary>
+    /// Counts each item as it is read from <paramref name="input"/>.
+    /// </summary>
+    protected static IAsyncEnumerable<TIn> CountInput(IAsyncEnumerable<TIn> input, StageMetrics metrics) =>
+        input.Select(item =>
+        {
+            metrics.IncrementItemsIn();
+            return item;
+        });
 
     /// <summary>
     /// Core transformation logic for stages that use <see cref="ExecuteAsync"/> as-is.

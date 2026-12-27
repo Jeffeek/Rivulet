@@ -13,6 +13,8 @@ public sealed class MySqlFixture : IAsyncLifetime
 {
     private readonly MySqlContainer _container = new MySqlBuilder("mysql:9.7.4")
         .WithCommand("--local-infile=1") // Enable LOAD DATA LOCAL INFILE
+        // Target frameworks run in parallel processes; the label gives each its own container so they do not share TestTable.
+        .WithLabel("rivulet-tests-runtime", $"net{Environment.Version.Major}")
         .WithReuse(true)
         .Build();
 

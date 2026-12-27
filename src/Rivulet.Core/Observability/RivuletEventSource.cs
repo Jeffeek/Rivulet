@@ -4,9 +4,10 @@ namespace Rivulet.Core.Observability;
 
 /// <summary>
 ///     EventSource for exposing Rivulet.Core runtime metrics via EventCounters.
-///     Provides zero-cost monitoring when not actively listening.
+///     Provides low-overhead monitoring when not actively listening.
 /// </summary>
 /// <remarks>
+///     Provides low-overhead monitoring using lock-free atomic counters.
 ///     Metrics are exposed as EventCounters and can be monitored using:
 ///     - dotnet-counters: dotnet-counters monitor --process-id [PID] --counters Rivulet.Core
 ///     - Application Insights
@@ -167,6 +168,19 @@ internal sealed class RivuletEventSource : EventSource
     ///     Gets the current drain event count.
     /// </summary>
     public long GetDrainEvents() => Interlocked.Read(ref _drainEvents);
+
+    /// <summary>
+    ///     Sets all counters back to zero. The counters are process-wide, so this affects every listener.
+    /// </summary>
+    internal void ResetCounters()
+    {
+        Interlocked.Exchange(ref _itemsStarted, 0);
+        Interlocked.Exchange(ref _itemsCompleted, 0);
+        Interlocked.Exchange(ref _totalRetries, 0);
+        Interlocked.Exchange(ref _totalFailures, 0);
+        Interlocked.Exchange(ref _throttleEvents, 0);
+        Interlocked.Exchange(ref _drainEvents, 0);
+    }
 
     protected override void Dispose(bool disposing)
     {

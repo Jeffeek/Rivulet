@@ -24,14 +24,8 @@ internal sealed class FilterStage<T>(
                                cancellationToken)
                            .ConfigureAwait(false))
         {
-            var metrics = context.GetStageMetrics(Name);
-            metrics.IncrementItemsIn();
-
-            if (!keep)
-                continue;
-
-            metrics.IncrementItemsOut();
-            yield return item;
+            if (keep)
+                yield return item;
         }
     }
 }

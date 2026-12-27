@@ -16,6 +16,7 @@ public sealed class HttpOptions
     /// <summary>
     ///     Gets the parallel processing options for controlling concurrency, retries, and error handling.
     ///     If null, defaults are used.
+    ///     Unless <see cref="ParallelOptionsRivulet.MaxRetries" /> is set, transient errors are retried 3 times; set it to 0 to disable retries.
     /// </summary>
     public ParallelOptionsRivulet? ParallelOptions { get; init; }
 
@@ -98,7 +99,7 @@ public sealed class HttpOptions
             OnThrottleAsync = baseOptions.OnThrottleAsync,
             OnDrainAsync = baseOptions.OnDrainAsync,
             IsTransient = HttpIsTransient,
-            MaxRetries = baseOptions.MaxRetries > 0 ? baseOptions.MaxRetries : DefaultRetryCount,
+            MaxRetries = baseOptions.IsMaxRetriesSpecified ? baseOptions.MaxRetries : DefaultRetryCount,
             BaseDelay = baseOptions.BaseDelay,
             BackoffStrategy = baseOptions.BackoffStrategy,
             ChannelCapacity = baseOptions.ChannelCapacity,

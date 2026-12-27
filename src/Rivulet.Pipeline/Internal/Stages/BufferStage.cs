@@ -32,6 +32,7 @@ internal sealed class BufferStage<T>(int capacity, string name)
                     {
                         metrics.IncrementItemsIn();
                         await channel.Writer.WriteAsync(item, cancellationToken).ConfigureAwait(false);
+                        context.ReportStageQueueDepth(Name, channel.Reader.Count);
                     }
                 }
                 finally
@@ -46,6 +47,7 @@ internal sealed class BufferStage<T>(int capacity, string name)
             await foreach (var item in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
                 metrics.IncrementItemsOut();
+                context.ReportStageQueueDepth(Name, channel.Reader.Count);
                 yield return item;
             }
 

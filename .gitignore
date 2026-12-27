@@ -373,6 +373,7 @@ test-packages/
 .smartcommit.config.json
 
 .invisible/
+/brag-output
 
 # MkDocs build output
 site/
@@ -384,3 +385,4 @@ docs/readthedocs/assets/
 
 # JetBrains Resharper
 /linter-reports
+/resharper-report.xml

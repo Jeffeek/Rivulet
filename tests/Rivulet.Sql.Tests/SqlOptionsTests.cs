@@ -128,13 +128,21 @@ public sealed class SqlOptionsTests
     }
 
     [Fact]
-    public void GetMergedParallelOptions_WithZeroMaxRetries_ShouldDefaultToThree()
+    public void GetMergedParallelOptions_WithZeroMaxRetries_ShouldDisableRetries()
     {
         var options = new SqlOptions { ParallelOptions = new() { MaxRetries = 0 } };
 
         var mergedOptions = options.GetMergedParallelOptions();
 
-        mergedOptions.MaxRetries.ShouldBe(SqlOptions.DefaultRetryCount);
+        mergedOptions.MaxRetries.ShouldBe(0);
+    }
+
+    [Fact]
+    public void GetMergedParallelOptions_WithUnsetMaxRetries_ShouldUseSqlDefault()
+    {
+        var options = new SqlOptions { ParallelOptions = new() { MaxDegreeOfParallelism = 2 } };
+
+        options.GetMergedParallelOptions().MaxRetries.ShouldBe(SqlOptions.DefaultRetryCount);
     }
 
     [
