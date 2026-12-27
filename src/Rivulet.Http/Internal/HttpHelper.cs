@@ -21,7 +21,7 @@ internal static class HttpHelper
             return;
 
         var header = response.Headers.RetryAfter;
-        var delay = header?.Delta ?? header?.Date - DateTimeOffset.UtcNow;
+        var delay = header?.Delta ?? (header?.Date - DateTimeOffset.UtcNow);
         if (delay is { } value)
             exception.Data[RetryAfterKey] = value > TimeSpan.Zero ? value : TimeSpan.Zero;
     }

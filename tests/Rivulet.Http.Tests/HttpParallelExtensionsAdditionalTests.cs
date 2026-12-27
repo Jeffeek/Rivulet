@@ -473,6 +473,7 @@ public sealed class HttpParallelExtensionsAdditionalTests
         {
             for (var i = 0; i < 3; i++)
             {
+                // ReSharper disable once AccessToDisposedClosure
                 using var client = await listener.AcceptTcpClientAsync(ct);
                 await using var stream = client.GetStream();
                 var buffer = new byte[8192];

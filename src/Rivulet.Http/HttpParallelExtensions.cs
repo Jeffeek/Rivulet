@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Net;
 using Rivulet.Core;
 using Rivulet.Http.Internal;
 

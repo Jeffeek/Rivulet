@@ -207,20 +207,20 @@ internal static class FileOperationHelper
     ///     Writes text to a file with lifecycle callbacks.
     /// </summary>
     /// <returns>The size of the written file in bytes.</returns>
-    internal static async ValueTask<long> WriteFileTextAsync(
+    internal static ValueTask<long> WriteFileTextAsync(
         string filePath,
         string content,
         FileOperationOptions options,
         CancellationToken cancellationToken
     ) =>
-        await ExecuteFileOperationAsync(
+        ExecuteFileOperationAsync(
             filePath,
-            async () =>
+            () =>
             {
                 EnsureDirectoryExists(filePath, options);
                 ValidateOverwrite(filePath, options);
 
-                return await WriteToFileAsync(filePath,
+                return WriteToFileAsync(filePath,
                     options,
                     async stream =>
                     {
@@ -231,10 +231,10 @@ internal static class FileOperationHelper
                         await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
 
                         return stream.Position;
-                    }).ConfigureAwait(false);
+                    });
             },
             options,
-            static length => new FileOperationResult { BytesProcessed = length }).ConfigureAwait(false);
+            static length => new FileOperationResult { BytesProcessed = length });
 
     /// <summary>
     ///     Writes bytes to a file with lifecycle callbacks.
@@ -247,12 +247,12 @@ internal static class FileOperationHelper
     ) =>
         await ExecuteFileOperationAsync(
             filePath,
-            async () =>
+            () =>
             {
                 EnsureDirectoryExists(filePath, options);
                 ValidateOverwrite(filePath, options);
 
-                return await WriteToFileAsync(filePath,
+                return WriteToFileAsync(filePath,
                     options,
                     async stream =>
                     {
@@ -260,7 +260,7 @@ internal static class FileOperationHelper
                         await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
 
                         return content.Length;
-                    }).ConfigureAwait(false);
+                    });
             },
             options,
             static length => new FileOperationResult { BytesProcessed = length }).ConfigureAwait(false);
@@ -289,11 +289,12 @@ internal static class FileOperationHelper
                     options,
                     async destStream =>
                     {
-                        await sourceStream.CopyToAsync(destStream, options.BufferSize, cancellationToken)
-                            .ConfigureAwait(false);
+                        // ReSharper disable AccessToDisposedClosure
+                        await sourceStream.CopyToAsync(destStream, options.BufferSize, cancellationToken).ConfigureAwait(false);
                         await destStream.FlushAsync(cancellationToken).ConfigureAwait(false);
 
                         return sourceStream.Length;
+                        // ReSharper restore AccessToDisposedClosure
                     }).ConfigureAwait(false);
             },
             options,
