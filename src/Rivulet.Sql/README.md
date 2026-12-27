@@ -4,6 +4,10 @@
 **Safe parallel SQL operations with connection pooling awareness and bulk operations.**
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/d7d8041c-06c8-4ce8-b138-2928928e699d
+
 Built on top of Rivulet.Core, this package provides SQL-aware parallel operators that automatically handle transient database failures, respect connection pooling limits, and support efficient bulk operations.
 
 ## Installation

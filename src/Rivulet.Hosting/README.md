@@ -4,6 +4,10 @@
 Integration package for using Rivulet with Microsoft.Extensions.Hosting, ASP.NET Core, and the .NET Generic Host.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/d3ff198c-a05e-4c94-9746-29fcf2685456
+
 <!-- KEY_FEATURES_START -->
 ## Features
 

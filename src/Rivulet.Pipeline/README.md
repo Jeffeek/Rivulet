@@ -4,6 +4,10 @@
 Multi-stage pipeline composition for Rivulet with fluent API, per-stage concurrency, backpressure management between stages, and streaming support.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/6553185d-c983-40cf-8a04-2163c6964bf2
+
 <!-- KEY_FEATURES_START -->
 ## Features
 

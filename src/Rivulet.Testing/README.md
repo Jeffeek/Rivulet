@@ -4,6 +4,10 @@
 Testing utilities for Rivulet parallel operations including virtual time, fake channels, and chaos injection.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/a1d47221-9628-4208-bdf1-644a7cb30a32
+
 <!-- KEY_FEATURES_START -->
 ## Features
 

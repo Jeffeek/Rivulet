@@ -4,6 +4,10 @@
 MySQL-specific optimizations for Rivulet.Sql using MySqlBulkLoader (LOAD DATA LOCAL INFILE) for fast bulk inserts.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/50c7a2fa-e881-4621-b21a-230ccbe65bd1
+
 <!-- KEY_FEATURES_START -->
 ## Features
 

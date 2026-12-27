@@ -4,6 +4,10 @@
 PostgreSQL-specific optimizations for Rivulet.Sql including COPY command integration for fast bulk inserts.
 <!-- DESCRIPTION_END -->
 
+**Watch the demo:**
+
+https://github.com/user-attachments/assets/59375047-1edc-4a8f-9537-414eacbca156
+
 <!-- KEY_FEATURES_START -->
 ## Features
 

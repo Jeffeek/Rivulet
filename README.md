@@ -1,6 +1,4 @@
-<div align="center">
-  <img src="assets/demonstration.gif" alt="Rivulet Demo" width="1280">
-</div>
+https://github.com/user-attachments/assets/e36dfa2b-b621-4dd0-8ea1-ba090f03d668
 
 <div align="center">
 
