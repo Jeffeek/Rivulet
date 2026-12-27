@@ -76,6 +76,22 @@ public sealed class DemoExecutorIoTests
 
     [
         Theory,
+        InlineData(true),
+        InlineData(false)
+    ]
+    public async Task RunIo_NarrowGlob_ReportsTheFailedFileByItsOwnIndex(bool atomic)
+    {
+        var monitor = new DemoRunMonitor();
+        var pattern = DemoSpec.IoFileName(DemoSpec.IoSharingFaultFile, ".json");
+
+        await Should.ThrowAsync<AggregateException>(() =>
+            DemoExecutor.RunIoAsync(Token, Default with { AtomicWrite = atomic, Retries = 0, GlobPattern = pattern }, monitor));
+
+        monitor.Errors.ShouldHaveSingleItem().ItemIndex.ShouldBe(DemoSpec.IoSharingFaultFile - 1);
+    }
+
+    [
+        Theory,
         InlineData("*.csv", 24, ".csv"),
         InlineData("*", 24, ".json"),
         InlineData("", 24, ".json"),

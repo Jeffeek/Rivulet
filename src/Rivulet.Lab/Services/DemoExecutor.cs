@@ -938,6 +938,15 @@ internal static class DemoExecutor
                 files.Add(path);
             }
 
+            // Hooks report positions in the processed list. Directory.GetFiles has no guaranteed order (sorted on NTFS, not on ext4)
+            // and the glob can skip files, so translate each position to the file's own index.
+            IReadOnlyList<string> inputs = o.Operation switch
+            {
+                "Read" or "Write" => files,
+                "Transform" when o.AtomicWrite => files.Where(f => MatchesPattern(Path.GetFileName(f), pattern)).ToList(),
+                _ => Directory.GetFiles(source, pattern)
+            };
+
             var options = new FileOperationOptions
             {
                 CreateDirectoriesIfNotExist = o.CreateDirectories,
@@ -965,22 +974,22 @@ internal static class DemoExecutor
                     IsTransient = static ex => ex is IOException or UnauthorizedAccessException,
                     OnStartItemAsync = index =>
                     {
-                        monitor.ItemStarted(index);
+                        monitor.ItemStarted(FileIndex(index));
                         return ValueTask.CompletedTask;
                     },
                     OnCompleteItemAsync = index =>
                     {
-                        monitor.ItemCompleted(index);
+                        monitor.ItemCompleted(FileIndex(index));
                         return ValueTask.CompletedTask;
                     },
                     OnRetryAsync = (index, attempt, ex) =>
                     {
-                        monitor.ItemRetried(index, attempt, ex);
+                        monitor.ItemRetried(FileIndex(index), attempt, ex);
                         return ValueTask.CompletedTask;
                     },
                     OnErrorAsync = (index, ex) =>
                     {
-                        monitor.ItemFailed(index, ex, ex is IOException or UnauthorizedAccessException);
+                        monitor.ItemFailed(FileIndex(index), ex, ex is IOException or UnauthorizedAccessException);
                         return ValueTask.FromResult(true);
                     }
                 }
@@ -1009,8 +1018,7 @@ internal static class DemoExecutor
                         if (o.CreateDirectories) Directory.CreateDirectory(destination);
                         else if (!Directory.Exists(destination)) throw new DirectoryNotFoundException($"Destination directory not found: {destination}");
 
-                        var matched = files.Where(f => MatchesPattern(Path.GetFileName(f), pattern)).ToList();
-                        _ = await matched.ProcessFilesParallelAsync(
+                        _ = await inputs.ProcessFilesParallelAsync(
                             async (path, token) =>
                             {
                                 if (path.EndsWith(DemoSpec.IoFileName(DemoSpec.IoSharingFaultFile, ext), StringComparison.OrdinalIgnoreCase) && failedOnce.TryAdd(path, 0))
@@ -1050,6 +1058,8 @@ internal static class DemoExecutor
 
                 break;
             }
+
+            int FileIndex(int position) => files.IndexOf(inputs[position]);
         }
         finally
         {
