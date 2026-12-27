@@ -169,6 +169,19 @@ internal sealed class RivuletEventSource : EventSource
     /// </summary>
     public long GetDrainEvents() => Interlocked.Read(ref _drainEvents);
 
+    /// <summary>
+    ///     Sets all counters back to zero. The counters are process-wide, so this affects every listener.
+    /// </summary>
+    internal void ResetCounters()
+    {
+        Interlocked.Exchange(ref _itemsStarted, 0);
+        Interlocked.Exchange(ref _itemsCompleted, 0);
+        Interlocked.Exchange(ref _totalRetries, 0);
+        Interlocked.Exchange(ref _totalFailures, 0);
+        Interlocked.Exchange(ref _throttleEvents, 0);
+        Interlocked.Exchange(ref _drainEvents, 0);
+    }
+
     protected override void Dispose(bool disposing)
     {
         _itemsStartedCounter.Dispose();

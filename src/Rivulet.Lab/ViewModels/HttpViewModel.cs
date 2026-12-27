@@ -89,8 +89,6 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     [ObservableProperty]
     private int _errors;
     [ObservableProperty]
-    private bool _hasErrors;
-    [ObservableProperty]
     private double _downloadProgress;
 
     public override string PackageKey => "Http";
@@ -114,6 +112,7 @@ public sealed partial class HttpViewModel : DemoViewModelBase
     public string PoolCaption => $"Pool · {Concurrency} connections";
     public string RetriedHint => string.IsNullOrWhiteSpace(RetriableStatuses) ? "none" : RetriableStatuses;
     public string ErrorHint => Errors > 0 ? (ErrorRows.FirstOrDefault()?.Exception.Replace("Exception", "", StringComparison.Ordinal) ?? "error") : "none";
+    public bool HasErrors => Errors > 0;
     public bool HasNoErrors => Errors == 0;
     public string ResumeBadgeText => EnableResume ? "Resume enabled" : "Resume disabled";
     public bool ResumeEnabled => EnableResume;
@@ -134,7 +133,7 @@ public sealed partial class HttpViewModel : DemoViewModelBase
         get
         {
             var statuses = string.Join(", ",
-                DemoExecutor.ParseStatusTokens(RetriableStatuses).Select(static t => t.EndsWith("00", StringComparison.OrdinalIgnoreCase) && t.StartsWith('5')
+                DemoExecutor.ParseStatusTokens(RetriableStatuses).Select(static t => t == "5xx"
                     ? "HttpStatusCode.ServiceUnavailable"
                     : int.TryParse(t, out var c)
                         ? $"((HttpStatusCode){c})"

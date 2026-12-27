@@ -4,7 +4,7 @@ public sealed partial class DemoRunMonitor
 {
     public void TestingItemsChanged(int processed)
     {
-        lock (_gate) _testingItems = processed;
+        lock (_gate) _testingItems = Math.Max(_testingItems, processed);
     }
 
     public void TestingFaultInjected()
@@ -26,13 +26,12 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public void TestingChannelCounts(int written, int read)
+    public void TestingChannelCounts(int written, int read, int buffered)
     {
         lock (_gate)
         {
-            _testingChannelWritten = written;
-            _testingChannelRead = read;
-            var buffered = Math.Max(0, written - read);
+            _testingChannelWritten = Math.Max(_testingChannelWritten, written);
+            _testingChannelRead = Math.Max(_testingChannelRead, read);
             if (buffered > _testingMaxBuffered) _testingMaxBuffered = buffered;
         }
     }

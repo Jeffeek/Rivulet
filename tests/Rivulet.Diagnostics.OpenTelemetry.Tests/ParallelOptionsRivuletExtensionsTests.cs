@@ -420,6 +420,17 @@ public sealed class ParallelOptionsRivuletExtensionsTests
     }
 
     [Fact]
+    public void WithOpenTelemetryTracing_ShouldKeepWhetherMaxRetriesWasSet()
+    {
+        new ParallelOptionsRivulet().WithOpenTelemetryTracing("Test").IsMaxRetriesSpecified.ShouldBeFalse();
+
+        var explicitZero = new ParallelOptionsRivulet { MaxRetries = 0 }.WithOpenTelemetryTracing("Test");
+        explicitZero.IsMaxRetriesSpecified.ShouldBeTrue();
+
+        new ParallelOptionsRivulet { MaxRetries = 4 }.WithOpenTelemetryTracing("Test").MaxRetries.ShouldBe(4);
+    }
+
+    [Fact]
     public void WithOpenTelemetryTracing_WithoutListener_ShouldNotThrow()
     {
         var items = Enumerable.Range(1, 5);

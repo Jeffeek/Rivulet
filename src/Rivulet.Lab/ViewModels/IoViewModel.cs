@@ -267,11 +267,11 @@ public sealed partial class IoViewModel : DemoViewModelBase
     {
         GlobRows.Clear();
         for (var i = 0; i < TotalFiles; i++)
-            GlobRows.Add(new IoFileRow(FileName(i)));
+            GlobRows.Add(new IoFileRow(FileName(i + 1)));
         WorkerRows.Clear();
         var shown = Math.Min(Math.Max(1, Concurrency), 6);
         for (var i = 0; i < shown; i++) WorkerRows.Add(new IoWorkerRow($"W{i + 1}"));
-        UpdateRows([]);
+        UpdateRows([], []);
     }
 
     protected override void OnStarted()
@@ -304,32 +304,34 @@ public sealed partial class IoViewModel : DemoViewModelBase
         var seconds = monitor.Elapsed.TotalSeconds;
         Throughput = seconds > 0.05 ? _bytesProcessed / (1024.0 * 1024.0) / seconds : 0;
 
-        Transformed = CountCompletedLogicalFiles(files);
-        UpdateRows(files);
-        LogFileActivity(files);
+        // The file hook reports every failed attempt; an item is in the error list only once its retries are used up.
+        var failedNames = errors.Select(e => FileName(e.ItemIndex + 1)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Transformed = CountCompletedLogicalFiles(files, failedNames);
+        UpdateRows(files, failedNames);
+        LogFileActivity(files, failedNames);
 
         if (monitor.IsCompleted)
         {
             ActiveWorkers = 0;
-            UpdateRows(files);
+            UpdateRows(files, failedNames);
             FinishRun();
         }
     }
 
-    private int CountCompletedLogicalFiles(IReadOnlyList<DemoFileSnapshot> files)
+    private int CountCompletedLogicalFiles(IReadOnlyList<DemoFileSnapshot> files, HashSet<string> failedNames)
     {
         var count = 0;
         for (var i = 0; i < TotalFiles; i++)
         {
             var name = FileName(i + 1);
-            if (files.Any(f => string.Equals(Path.GetFileName(f.Path), name, StringComparison.OrdinalIgnoreCase) && (f.Completed || f.Failed)))
+            if (failedNames.Contains(name) || files.Any(f => string.Equals(Path.GetFileName(f.Path), name, StringComparison.OrdinalIgnoreCase) && f is { Completed: true, Failed: false }))
                 count++;
         }
 
         return count;
     }
 
-    private void LogFileActivity(IReadOnlyList<DemoFileSnapshot> files)
+    private void LogFileActivity(IReadOnlyList<DemoFileSnapshot> files, HashSet<string> failedNames)
     {
         foreach (var file in files)
         {
@@ -338,13 +340,13 @@ public sealed partial class IoViewModel : DemoViewModelBase
                 ? Path.Combine(SourceDir, name)
                 : Path.Combine(TargetDir, name);
 
-            if (file.Failed && _loggedFailures.Add(file.Path))
+            if (failedNames.Contains(name))
             {
-                AddOutput($"{displayPath} ← failed after {Retries} retries");
+                if (_loggedFailures.Add(name)) AddOutput($"{displayPath} ← failed after {Retries} retries");
                 continue;
             }
 
-            if (!file.Completed || !_loggedFiles.Add(file.Path))
+            if (!file.Completed || file.Failed || !_loggedFiles.Add(file.Path))
                 continue;
 
             var size = string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB", file.Bytes / 1024.0);
@@ -360,7 +362,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
         while (OutputRows.Count > 20) OutputRows.RemoveAt(OutputRows.Count - 1);
     }
 
-    private void UpdateRows(IReadOnlyList<DemoFileSnapshot> files)
+    private void UpdateRows(IReadOnlyList<DemoFileSnapshot> files, HashSet<string> failedNames)
     {
         for (var i = 0; i < GlobRows.Count; i++)
         {
@@ -369,9 +371,9 @@ public sealed partial class IoViewModel : DemoViewModelBase
             var matches = files
                 .Where(f => string.Equals(Path.GetFileName(f.Path), name, StringComparison.OrdinalIgnoreCase))
                 .ToList();
-            var failed = matches.Any(static f => f.Failed);
-            var done = matches.Any(static f => f.Completed);
-            var active = matches.Any(static f => f.Active);
+            var failed = failedNames.Contains(name);
+            var done = matches.Any(static f => f is { Completed: true, Failed: false });
+            var active = matches.Any(static f => f.Active || f.Failed);
             row.IsDone = done || failed;
             row.IsActive = active && !row.IsDone;
             row.IsQueued = !row.IsDone && !row.IsActive;
@@ -406,7 +408,7 @@ public sealed partial class IoViewModel : DemoViewModelBase
         foreach (var file in files.OrderByDescending(static f => f.StartedAt).Take(2))
         {
             var stage = file.Failed
-                ? "failed"
+                ? failedNames.Contains(Path.GetFileName(file.Path)) ? "failed" : "retrying"
                 : file.Completed ? OperationVerb + "ed"
                 : file.Active ? "in flight"
                 : "queued";

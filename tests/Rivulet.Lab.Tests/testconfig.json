@@ -1,0 +1,11 @@
+{
+  "codeCoverage": {
+    "Configuration": {
+      "CodeCoverage": {
+        "Sources": {
+          "Exclude": [ ".*\\.axaml$" ]
+        }
+      }
+    }
+  }
+}

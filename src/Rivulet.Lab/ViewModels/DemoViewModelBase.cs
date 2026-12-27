@@ -17,6 +17,7 @@ public abstract partial class DemoViewModelBase : ObservableObject
     private readonly DispatcherTimer _timer;
     private readonly Stopwatch _clock = new();
     private CancellationTokenSource? _runCts;
+    private bool _runEndedBeforeTick;
 
     /// <summary>Live state populated by <see cref="DemoExecutor" /> from the real library run.</summary>
     protected DemoRunMonitor? Monitor { get; private set; }
@@ -83,12 +84,8 @@ public abstract partial class DemoViewModelBase : ObservableObject
     /// <summary>Called when the screen becomes visible.</summary>
     public void Activate()
     {
-        if (IsRunning && !IsPaused)
-        {
-            _clock.Start();
-            _timer.Start();
-            StartLibraryExercise();
-        }
+        // Leaving the screen canceled the library run and it cannot be resumed, so begin a fresh one.
+        if (IsFlowing) Start();
 
         OnActivated();
     }
@@ -129,6 +126,13 @@ public abstract partial class DemoViewModelBase : ObservableObject
     {
         if (!IsRunning) return;
 
+        if (IsPaused && _runCts is null)
+        {
+            // The run was canceled by leaving the screen while paused.
+            Start();
+            return;
+        }
+
         IsPaused = !IsPaused;
         if (IsPaused)
         {
@@ -152,6 +156,7 @@ public abstract partial class DemoViewModelBase : ObservableObject
         CancelRun();
         IsPaused = false;
         IsRunning = false;
+        Monitor = null;
         OnReset();
     }
 
@@ -176,9 +181,14 @@ public abstract partial class DemoViewModelBase : ObservableObject
         StartLibraryExercise();
     }
 
-    /// <summary>Stops a run that reached its natural end without clearing the stats.</summary>
+    /// <summary>
+    ///     Stops a run that reached its natural end without clearing the stats. A run that ended while the current
+    ///     tick was reading the monitor finishes on the next tick, so the final totals are never stale.
+    /// </summary>
     protected void FinishRun()
     {
+        if (!_runEndedBeforeTick) return;
+
         _clock.Stop();
         _timer.Stop();
         CancelRun();
@@ -206,9 +216,9 @@ public abstract partial class DemoViewModelBase : ObservableObject
         {
             await run(cancellationToken, monitor).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException || cancellationToken.IsCancellationRequested)
         {
-            // Stop / navigation canceled the demo run.
+            // Stop / navigation canceled the demo run; collecting error modes wrap the cancellation in an AggregateException.
         }
         catch (Exception ex)
         {
@@ -229,6 +239,7 @@ public abstract partial class DemoViewModelBase : ObservableObject
         if (!IsRunning || IsPaused)
             return;
 
+        _runEndedBeforeTick = Monitor is not { IsCompleted: false };
         OnTick();
     }
 

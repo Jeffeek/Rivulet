@@ -255,6 +255,43 @@ public sealed class PipelineExecutionTests
         capturedResult.ItemsPerSecond.ShouldBeGreaterThan(0);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExecuteAsync_EveryStage_CountsItemsInAndOutOnce(bool flushTimeout)
+    {
+        TimeSpan? timeout = flushTimeout ? TimeSpan.FromMinutes(1) : null;
+        PipelineResult? result = null;
+
+        var pipeline = PipelineBuilder.Create<int>(new PipelineOptions
+            {
+                OnPipelineCompleteAsync = (_, r) =>
+                {
+                    result = r;
+                    return ValueTask.CompletedTask;
+                }
+            })
+            .SelectParallel(static x => x, name: "Select")
+            .WhereParallel(static x => x % 2 == 0, name: "Where")
+            .SelectManyParallel(static x => new[] { x, x }, name: "SelectMany")
+            .Tap(static _ => { }, name: "Tap")
+            .Batch(4, timeout, "Batch")
+            .BatchSelectParallel(2, static (batches, _) => ValueTask.FromResult(batches.Count), timeout, name: "BatchSelect")
+            .Buffer(2, "Buffer")
+            .Throttle(1000, name: "Throttle")
+            .Build();
+
+        await pipeline.ExecuteAsync(Enumerable.Range(1, 10), TestContext.Current.CancellationToken);
+
+        result.ShouldNotBeNull();
+        result.StageResults.Select(static s => (s.StageName, s.ItemsIn, s.ItemsOut)).ShouldBe(
+        [
+            ("Select", 10, 10), ("Where", 10, 5), ("SelectMany", 5, 10), ("Tap", 10, 10),
+            ("Batch", 10, 3), ("BatchSelect", 3, 2), ("Buffer", 2, 2), ("Throttle", 2, 2)
+        ]);
+        (result.ItemsProcessed, result.ItemsCompleted).ShouldBe((10, 2));
+    }
+
     [Fact]
     public async Task ExecuteAsync_WithStageOptions_RespectsPerStageConfig()
     {

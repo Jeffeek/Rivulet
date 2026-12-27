@@ -133,7 +133,7 @@ public static class MotionService
             return;
 
         var translate = GetTranslate(control);
-        RunThen(BuildKeyframes(durationMs, delay, TranslateTransform.YProperty, offsetY, 0d), translate, TranslateTransform.YProperty, control, () => translate.Y = 0);
+        RunThen(BuildKeyframes(durationMs, delay, TranslateTransform.YProperty, offsetY, 0d), control, TranslateTransform.YProperty, control, () => translate.Y = 0);
     }
 
     public static void Flash(Control? control, double from = 0.4, int durationMs = FlashMs)
@@ -170,7 +170,7 @@ public static class MotionService
                 new KeyFrame { Cue = new Cue(1), Setters = { new Setter(TranslateTransform.XProperty, 0d) } }
             }
         };
-        RunThen(anim, translate, TranslateTransform.XProperty, control, () => translate.X = 0);
+        RunThen(anim, control, TranslateTransform.XProperty, control, () => translate.X = 0);
     }
 
     public static void GrowX(Control? control, int durationMs = GrowMs, int delayMs = 0)
@@ -192,7 +192,7 @@ public static class MotionService
                 new KeyFrame { Cue = new Cue(1), Setters = { new Setter(ScaleTransform.ScaleXProperty, 1d) } }
             }
         };
-        RunThen(anim, scale, ScaleTransform.ScaleXProperty, control, () => scale.ScaleX = 1);
+        RunThen(anim, control, ScaleTransform.ScaleXProperty, control, () => scale.ScaleX = 1);
     }
 
     public static void PulseOnce(Control? control, int delayMs = 0, int durationMs = PulseMs)
@@ -370,24 +370,25 @@ public static class MotionService
         control.DetachedFromVisualTree += (_, _) => CancelForOwner(control);
     }
 
-    /// <summary>Cancels animations whose target control left the visual tree, so they never complete on detached state.</summary>
+    /// <summary>Cancels animations whose target control left the visual tree and puts the control back at rest.</summary>
     private static void CancelForOwner(Control owner)
     {
-        List<CancellationTokenSource> cancelled = [];
+        List<ActiveAnimation> cancelled = [];
         lock (Gate)
         {
             foreach (var key in Active.Where(kv => ReferenceEquals(kv.Value.Owner, owner)).Select(static kv => kv.Key).ToList())
             {
-                cancelled.Add(Active[key].Cancellation);
+                cancelled.Add(Active[key]);
                 Active.Remove(key);
             }
         }
 
-        foreach (var cancellation in cancelled)
+        foreach (var animation in cancelled)
         {
             try
             {
-                cancellation.Cancel();
+                animation.Cancellation.Cancel();
+                animation.Restore?.Invoke();
             }
             catch
             {

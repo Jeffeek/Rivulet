@@ -128,7 +128,9 @@ public partial class HostingViewModel : DemoViewModelBase
     public ObservableCollection<string> HostLog { get; } = [];
 
     public string CodeSnippet => CodeText.Lines(
-        $"builder.Configuration.Sources.Add({ConfigurationSource});",
+        ConfigurationSource == "environment variables"
+            ? "builder.Configuration.AddEnvironmentVariables();"
+            : $"builder.Configuration.AddJsonFile(\"{ConfigurationSource}\", optional: true, reloadOnChange: {(ReloadOnChange ? "true" : "false")});",
         $"builder.Services.AddRivulet(\"{NamedProfile}\", builder.Configuration);",
         "builder.Services.AddHostedService<DataProcessorWorker>();",
         "builder.Services.AddHealthChecks().AddCheck<RivuletHealthCheck>(\"rivulet\");",

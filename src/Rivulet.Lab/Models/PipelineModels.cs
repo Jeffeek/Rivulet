@@ -50,7 +50,7 @@ public sealed partial class StageItem(string name,
     public string AvgLatencyText => string.Format(System.Globalization.CultureInfo.InvariantCulture, "Avg latency: {0:0.0} ms ·", AvgLatencyMs);
     public string P95Text => string.Format(System.Globalization.CultureInfo.InvariantCulture, "p95: {0:0} ms", P95Ms);
     public string BufferAfterText => $"{BufferedAfter}/{BufferCapacityAfter}";
-    public string BatchFormingText => $"#{Math.Max(1, InCount / Math.Max(1, Concurrency))} ({InCount % Math.Max(1, Concurrency)}/{Concurrency})";
+    public string BatchFormingText => $"#{(InCount / Math.Max(1, Concurrency)) + 1} ({InCount % Math.Max(1, Concurrency)}/{Concurrency})";
     public bool ShowBatchForming => IsBatch && IsActive;
 
     // ReSharper disable once UnusedParameterInPartialMethod

@@ -153,7 +153,7 @@ public sealed partial class PollyViewModel : DemoViewModelBase
             {
                 "Hedging" => CodeText.Lines(
                     "var results = await items.SelectParallelWithHedgingAsync(",
-                    $"    FetchAsync, maxHedgedAttempts: {MaxAttempts},",
+                    $"    FetchAsync, maxHedgedAttempts: {MaxAttempts - 1},",
                     $"    hedgingDelay: TimeSpan.FromMilliseconds({HedgingDelayMs}), options: {options}, cancellationToken: ct);"),
                 "Result retry" => CodeText.Lines(
                     "var results = await items.SelectParallelWithResultRetryAsync(",
@@ -255,7 +255,7 @@ public sealed partial class PollyViewModel : DemoViewModelBase
         ActiveAttempts = monitor.PollyActiveAttempts;
         Retries = attempts.Count(static a => a.Attempt > 1);
         Errors = monitor.ErrorCount + monitor.Fallbacks;
-        HedgedWins = CountHedgedWins(attempts);
+        HedgedWins = IsHedging ? CountHedgedWins(attempts) : 0;
 
         while (_renderedAttempts < attempts.Count)
         {

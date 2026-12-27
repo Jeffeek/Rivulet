@@ -119,7 +119,7 @@ public sealed partial class TestingViewModel : DemoViewModelBase
         $"var delay = time.CreateDelay(TimeSpan.FromSeconds({VirtualDelaySeconds}));",
         $"time.AdvanceTime(TimeSpan.FromSeconds({VirtualDelaySeconds}));",
         "await delay;",
-        $"var chaos = new ChaosInjector(failureRate: {Math.Clamp(ChaosEnabled ? FailureRatePercent / 100.0 : 0, 0, 1):0.##}, artificialDelay: TimeSpan.FromMilliseconds({ArtificialDelayMs}));",
+        $"var chaos = new ChaosInjector(failureRate: {Math.Clamp(ChaosEnabled ? FailureRatePercent / 100.0 : 0, 0, 1).ToString("0.##", CultureInfo.InvariantCulture)}, artificialDelay: TimeSpan.FromMilliseconds({ArtificialDelayMs}));",
         "var asserter = new ConcurrencyAsserter();",
         "await items.SelectParallelAsync(async (i, ct) =>",
         "{",

@@ -178,7 +178,7 @@ public sealed partial class AppearanceViewModel : ObservableObject, IDisposable
 
     private static bool IsValidHex(string value) =>
         value is ['#', _, _, _, _, _, _] &&
-        int.TryParse(value.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _);
+        int.TryParse(value.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _);
 
     [RelayCommand]
     private void SetMode(string mode)

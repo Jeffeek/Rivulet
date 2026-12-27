@@ -46,17 +46,26 @@ namespace Rivulet.Lab.Services;
 ]
 internal sealed partial class LabCsvOrder
 {
+    // Indexes let the reader map columns when the files have no header.
+    [CsvColumn(Index = 0)]
     public int Id { get; set; }
+    [CsvColumn(Index = 1)]
     public string Name { get; set; } = string.Empty;
+    [CsvColumn(Index = 2)]
     public decimal Amount { get; set; }
 }
 
 [CsvRecord]
 internal sealed partial class LabCsvEnriched
 {
+    [CsvColumn(Index = 0)]
     public int Id { get; set; }
+    [CsvColumn(Index = 1)]
     public string Name { get; set; } = string.Empty;
+    [CsvColumn(Index = 2)]
     public decimal Amount { get; set; }
+    // The source files have no segment; multi-type parsing reads them as this type too.
+    [CsvColumn(Index = 3, Optional = true)]
     public string Segment { get; set; } = string.Empty;
 }
 
@@ -95,9 +104,9 @@ public static class DemoExecutor
                 // ReSharper restore BadListLineBreaks
             }).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException || cancellationToken.IsCancellationRequested)
         {
-            // Stop / navigation canceled the demo run.
+            // Stop / navigation canceled the demo run; collecting error modes wrap the cancellation in an AggregateException.
         }
         catch (Exception ex)
         {
@@ -410,7 +419,12 @@ public static class DemoExecutor
                 var sb = new StringBuilder();
                 if (o.Header) sb.Append("Id,Name,Amount\n");
                 for (var r = 1; r <= DemoSpec.CsvRowsPerFile; r++)
-                    sb.Append(CultureInfo.InvariantCulture, $"{(i * DemoSpec.CsvRowsPerFile) + r},Customer {i + 1}-{r},{r * 10.5m}\n");
+                {
+                    // Quoted, because the decimal separator is a comma in some cultures.
+                    sb.Append(culture, $"{(i * DemoSpec.CsvRowsPerFile) + r},Customer {i + 1}-{r},\"{r * 10.5m}\"\n");
+                }
+
+
                 if (i == DemoSpec.CsvFileCount - 1)
                 {
                     // One genuinely malformed row so the error-handling paths are exercised by real failures.
@@ -426,7 +440,9 @@ public static class DemoExecutor
                 MaxDegreeOfParallelism = DemoLimits.Clamp(o.Concurrency, DemoLimits.MinConcurrency, DemoLimits.ArrayConcurrencyMax),
                 MaxRetries = DemoLimits.Clamp(o.Retries, 0, DemoLimits.MaxRetries),
                 OrderedOutput = o.Ordered,
-                ErrorMode = o.ErrorMode,
+                // CollectAndContinue throws after the last file and drops the parsed records, which Parse and Write still
+                // need. OnErrorAsync records the same errors either way.
+                ErrorMode = o.ErrorMode == ErrorMode.CollectAndContinue && o.Mode is "Parse" or "Write" ? ErrorMode.BestEffort : o.ErrorMode,
                 IsTransient = static ex => ex is IOException or TimeoutException,
                 OnStartItemAsync = index =>
                 {
@@ -581,7 +597,7 @@ public static class DemoExecutor
             if (path.Contains("items/3", StringComparison.Ordinal))
             {
                 server.Given(Request.Create().WithPath(path).UsingGet())
-                    .InScenario("item-3").WhenStateIs("Started").WillSetStateTo("Retried")
+                    .InScenario("item-3").WillSetStateTo("Retried")
                     .RespondWith(Response.Create().WithStatusCode(429).WithHeader("Retry-After", DemoSpec.HttpRetryAfterSeconds429.ToString(CultureInfo.InvariantCulture)).WithBody("{\"error\":\"rate limited\"}"));
                 server.Given(Request.Create().WithPath(path).UsingGet())
                     .InScenario("item-3").WhenStateIs("Retried")
@@ -590,7 +606,7 @@ public static class DemoExecutor
             else if (path.Contains("items/4", StringComparison.Ordinal))
             {
                 server.Given(Request.Create().WithPath(path).UsingGet())
-                    .InScenario("item-4").WhenStateIs("Started").WillSetStateTo("Retried")
+                    .InScenario("item-4").WillSetStateTo("Retried")
                     .RespondWith(Response.Create().WithStatusCode(503).WithHeader("Retry-After", DemoSpec.HttpRetryAfterSeconds503.ToString(CultureInfo.InvariantCulture)).WithBody("{\"error\":\"unavailable\"}"));
                 server.Given(Request.Create().WithPath(path).UsingGet())
                     .InScenario("item-4").WhenStateIs("Retried")
@@ -633,7 +649,8 @@ public static class DemoExecutor
                     TokensPerSecond = DemoLimits.Clamp(o.RateLimit, DemoLimits.RateLimitMin, DemoLimits.RateLimitMax),
                     BurstCapacity = DemoLimits.Clamp(o.RateLimit, DemoLimits.RateLimitMin, DemoLimits.RateLimitMax)
                 },
-                IsTransient = static ex => ex is HttpRequestException,
+                // Status codes are judged by RetriableStatusCodes; only connection failures are always transient.
+                IsTransient = static ex => ex is HttpRequestException { StatusCode: null },
                 OnStartItemAsync = index =>
                 {
                     monitor.ItemStarted(index);
@@ -765,6 +782,7 @@ public static class DemoExecutor
                     if (startDigits.Length > 0 && int.TryParse(new string(startDigits), out var from) && int.TryParse(rangePart, out var to) && to >= from)
                     {
                         var head = prefix[..suffixStart];
+                        if (!head.StartsWith('/')) head = "/" + head;
                         for (var i = from; i <= to; i++)
                             result.Add($"{head}{i}");
                         continue;
@@ -786,7 +804,7 @@ public static class DemoExecutor
     internal static IEnumerable<string> ParseStatusTokens(string? text) =>
         (text ?? string.Empty)
         .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-        .Select(static raw => raw.ToLowerInvariant().Replace("xx", "00"));
+        .Select(static raw => raw.ToLowerInvariant());
 
     internal static HashSet<HttpStatusCode> ParseStatusCodes(string? text)
     {
@@ -795,13 +813,13 @@ public static class DemoExecutor
         {
             switch (token)
             {
-                case "5xx" or "500":
+                case "5xx":
                 {
                     for (var c = 500; c <= 599; c++)
                         set.Add((HttpStatusCode)c);
                     break;
                 }
-                case "4xx" or "400":
+                case "4xx":
                 {
                     for (var c = 400; c <= 499; c++)
                         set.Add((HttpStatusCode)c);
@@ -883,7 +901,7 @@ public static class DemoExecutor
         var invalid = Path.GetInvalidFileNameChars();
         return string.Join('/',
             cleaned.Split('/').Select(seg => new string(seg.Where(c => !invalid.Contains(c) && c != '.').ToArray()))
-                .Where(static seg => seg.Length > 0)) is { Length: > 0 } safe
+                .Select(static seg => seg.Trim()).Where(static seg => seg.Length > 0)) is { Length: > 0 } safe
             ? safe
             : "downloads";
     }
@@ -1080,6 +1098,8 @@ public static class DemoExecutor
             OnCompleteItemAsync = index =>
             {
                 monitor.ItemCompleted(index);
+                // Every command writes one row; counting here keeps the total when a failed command makes the call throw.
+                if (o.Mode == "Commands") monitor.AddRowsMaterialized(1);
                 return ValueTask.CompletedTask;
             },
             OnRetryAsync = (index, attempt, ex) =>
@@ -1125,10 +1145,9 @@ public static class DemoExecutor
             case "Commands":
             {
                 var commands = Enumerable.Range(1, DemoSpec.SqlStatementCount).Select(i => o.UseTransaction
-                    ? $"INSERT INTO {table} (Id, CustomerId, Total) VALUES ({1000 + i}, {(i % 5) + 1}, {i * 1.5}) ON CONFLICT(Id) DO UPDATE SET Total = excluded.Total"
-                    : $"INSERT INTO {table} (Id, CustomerId, Total) VALUES ({(i == 20 ? 1 : 1000 + i)}, {(i % 5) + 1}, {i * 1.5})").ToList();
-                var affected = await commands.ExecuteCommandsParallelAsync(Factory, sqlOptions, ct).ConfigureAwait(false);
-                monitor.SetRowsMaterialized(affected.Sum());
+                    ? string.Create(CultureInfo.InvariantCulture, $"INSERT INTO {table} (Id, CustomerId, Total) VALUES ({1000 + i}, {(i % 5) + 1}, {i * 1.5}) ON CONFLICT(Id) DO UPDATE SET Total = excluded.Total")
+                    : string.Create(CultureInfo.InvariantCulture, $"INSERT INTO {table} (Id, CustomerId, Total) VALUES ({(i == 20 ? 1 : 1000 + i)}, {(i % 5) + 1}, {i * 1.5})")).ToList();
+                _ = await commands.ExecuteCommandsParallelAsync(Factory, sqlOptions, ct).ConfigureAwait(false);
                 break;
             }
             default:
@@ -1406,38 +1425,44 @@ public static class DemoExecutor
         switch (o.IntegrationMode)
         {
             case "Hedging":
-                _ = await items.SelectParallelWithHedgingAsync(
-                    Track(SlowFetch),
-                    DemoLimits.Clamp(o.MaxAttempts, DemoLimits.PollyMaxAttemptsMin, DemoLimits.PollyMaxAttemptsMax),
-                    hedgeDelay,
-                    parallelOptions,
-                    ct).ConfigureAwait(false);
-            break;
+            {
+                // Polly counts hedged attempts in addition to the original one.
+                var hedgedAttempts = DemoLimits.Clamp(o.MaxAttempts, DemoLimits.PollyMaxAttemptsMin, DemoLimits.PollyMaxAttemptsMax) - 1;
+                _ = hedgedAttempts > 0
+                    ? await items.SelectParallelWithHedgingAsync(Track(SlowFetch), hedgedAttempts, hedgeDelay, parallelOptions, ct).ConfigureAwait(false)
+                    : await items.SelectParallelAsync(Track(SlowFetch), parallelOptions, ct).ConfigureAwait(false);
+                break;
+            }
             case "Result retry":
             {
                 var n = 0;
                 var retryCode = o.ResultRetry switch { "HTTP 503" => 503, "TimeoutException" => 408, _ => 429 };
-                _ = await items.SelectParallelWithResultRetryAsync(
-                    Track(async (_, token) =>
-                    {
-                        await Task.Delay(DemoSpec.PollyResultWorkDelayMs, token).ConfigureAwait(false);
-                        return Interlocked.Increment(ref n) % 4 == 0 ? retryCode : 200;
-                    }),
-                    r => o.ResultRetry == "Any transient error" ? r != 200 : r == retryCode,
-                    DemoLimits.Clamp(o.RetryCount, 0, DemoLimits.PollyRetryCountMax),
-                    TimeSpan.FromMilliseconds(DemoSpec.PollyRetryDelayMs),
-                    parallelOptions,
-                    ct).ConfigureAwait(false);
+                var fetch = Track(async (_, token) =>
+                {
+                    await Task.Delay(DemoSpec.PollyResultWorkDelayMs, token).ConfigureAwait(false);
+                    return Interlocked.Increment(ref n) % 4 == 0 ? retryCode : 200;
+                });
+                _ = parallelOptions.MaxRetries > 0
+                    ? await items.SelectParallelWithResultRetryAsync(
+                        fetch,
+                        r => o.ResultRetry == "Any transient error" ? r != 200 : r == retryCode,
+                        parallelOptions.MaxRetries,
+                        TimeSpan.FromMilliseconds(DemoSpec.PollyRetryDelayMs),
+                        parallelOptions,
+                        ct).ConfigureAwait(false)
+                    : await items.SelectParallelAsync(fetch, parallelOptions, ct).ConfigureAwait(false);
                 break;
             }
             case "Convert to Polly":
             {
+                // The converted retry strategy handles only what IsTransient accepts.
+                var retryOptions = new ParallelOptionsRivulet(parallelOptions) { IsTransient = static ex => ex is IOException };
                 var pipeline = o.ConversionMethod switch
                 {
                     "ToPollyTimeoutPipeline" => timeout.ToPollyTimeoutPipeline(),
                     "ToPollyCircuitBreakerPipeline" => new CircuitBreakerOptions { FailureThreshold = 5, OpenTimeout = timeout }.ToPollyCircuitBreakerPipeline(),
-                    "ToPollyPipeline" => new ParallelOptionsRivulet(parallelOptions) { PerItemTimeout = timeout, CircuitBreaker = new CircuitBreakerOptions { FailureThreshold = 5, OpenTimeout = timeout } }.ToPollyPipeline(),
-                    _ => parallelOptions.ToPollyRetryPipeline()
+                    "ToPollyPipeline" => new ParallelOptionsRivulet(retryOptions) { PerItemTimeout = timeout, CircuitBreaker = new CircuitBreakerOptions { FailureThreshold = 5, OpenTimeout = timeout } }.ToPollyPipeline(),
+                    _ => retryOptions.ToPollyRetryPipeline()
                 };
                 _ = await items.SelectParallelWithPolicyAsync(
                     Track(async (i, token) =>
@@ -1455,15 +1480,18 @@ public static class DemoExecutor
             }
             default:
             {
-                var pipeline = new ResiliencePipelineBuilder()
-                    .AddRetry(new global::Polly.Retry.RetryStrategyOptions
+                var builder = new ResiliencePipelineBuilder();
+                if (parallelOptions.MaxRetries > 0)
+                {
+                    builder.AddRetry(new global::Polly.Retry.RetryStrategyOptions
                     {
-                        MaxRetryAttempts = DemoLimits.Clamp(o.RetryCount, 0, DemoLimits.PollyRetryCountMax),
+                        MaxRetryAttempts = parallelOptions.MaxRetries,
                         Delay = TimeSpan.FromMilliseconds(DemoSpec.PollyRetryDelayMs),
                         ShouldHandle = new PredicateBuilder().Handle<Exception>()
-                    })
-                    .AddTimeout(timeout)
-                    .Build();
+                    });
+                }
+
+                var pipeline = builder.AddTimeout(timeout).Build();
                 _ = await items.SelectParallelWithPolicyAsync(
                     Track(async (i, token) =>
                     {
@@ -1710,6 +1738,9 @@ public static class DemoExecutor
         await using var provider = services.BuildServiceProvider();
 #pragma warning restore CA2007
 
+        // The counters are process-wide; without a reset the health check would report failures from earlier demos.
+        RivuletEventSource.Log.ResetCounters();
+
         // Resolve the exporter before the worker starts so EventCounters are enabled while the host runs.
         _ = provider.GetRequiredService<PrometheusExporter>();
 
@@ -1911,7 +1942,7 @@ public static class DemoExecutor
                 for (var i = 0; i < writes; i++)
                 {
                     await channel.WriteAsync(i, ct).ConfigureAwait(false);
-                    monitor.TestingChannelCounts(channel.WriteCount, channel.ReadCount);
+                    monitor.TestingChannelCounts(channel.WriteCount, channel.ReadCount, channel.Reader.Count);
                 }
 
                 channel.Complete();
@@ -1919,8 +1950,12 @@ public static class DemoExecutor
             ct);
         var reader = Task.Run(async () =>
             {
-                await foreach (var _ in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
-                    monitor.TestingChannelCounts(channel.WriteCount, channel.ReadCount);
+                // Read through the fake channel: its ReadCount does not see reads made on the inner reader.
+                while (await channel.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
+                {
+                    _ = await channel.ReadAsync(ct).ConfigureAwait(false);
+                    monitor.TestingChannelCounts(channel.WriteCount, channel.ReadCount, channel.Reader.Count);
+                }
             },
             ct);
         // ReSharper restore AccessToDisposedClosure

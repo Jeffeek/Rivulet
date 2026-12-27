@@ -40,6 +40,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Rivulet.Lab.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AvaloniaResource Include="../../assets/PackageVectors/*.svg"
                       Exclude="../../assets/PackageVectors/_.svg"
                       Link="Assets/PackageVectors/%(Filename)%(Extension)" />

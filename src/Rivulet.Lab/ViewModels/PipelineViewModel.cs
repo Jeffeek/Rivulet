@@ -149,12 +149,14 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
     private static int ActiveWorkersFor(StageItem stage) =>
         stage.IsActive ? stage.Concurrency : 0;
 
+    private static bool IsBatchType(string stageType) => stageType is "Batch" or "BatchSelectParallel";
+
     private void RestoreStages(IEnumerable<(string Name, string Type, int Concurrency, bool IsBottleneck)> specs)
     {
         Stages.Clear();
         foreach (var (name, type, concurrency, bottleneck) in specs)
         {
-            Stages.Add(new StageItem(name, type, concurrency, isBottleneck: bottleneck, isBatch: type == "Batch")
+            Stages.Add(new StageItem(name, type, concurrency, isBottleneck: bottleneck, isBatch: IsBatchType(type))
             {
                 SelectCommand = SelectStageCommand
             });
@@ -224,7 +226,7 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
             "SelectParallel" or "WhereParallel" or "SelectManyParallel" => 4,
             _ => 1
         };
-        var stage = new StageItem(name, stageType, concurrency, isBottleneck: false, isBatch: stageType == "Batch")
+        var stage = new StageItem(name, stageType, concurrency, isBottleneck: false, isBatch: IsBatchType(stageType))
         {
             SelectCommand = SelectStageCommand
         };
@@ -366,8 +368,10 @@ public sealed partial class PipelineViewModel : DemoViewModelBase
         Errors = stageErrors.Count;
 
         var lastSnapshot = Stages.Count > 0 ? snapshots.GetValueOrDefault(Stages[^1].Name) : null;
-        Completed = Math.Min(Total, (int)(lastSnapshot?.ItemsOut ?? 0));
-        Throughput = lastSnapshot?.Throughput ?? 0;
+        // Every batch stage folds its size of upstream items into one output.
+        var itemsPerOutput = Stages.Where(static s => s.IsBatch).Aggregate(1, static (product, s) => product * Math.Max(1, s.Concurrency));
+        Completed = (int)Math.Min(Total, (lastSnapshot?.ItemsOut ?? 0) * itemsPerOutput);
+        Throughput = (lastSnapshot?.Throughput ?? 0) * itemsPerOutput;
         var elapsed = monitor.Elapsed.TotalSeconds;
         ElapsedText = TimeSpan.FromSeconds(elapsed).ToString(TimeFormats.Elapsed, CultureInfo.InvariantCulture);
         var left = Math.Max(0, Total - Completed);

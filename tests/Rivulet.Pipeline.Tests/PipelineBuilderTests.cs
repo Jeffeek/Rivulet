@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Rivulet.Core;
 using Rivulet.Core.Resilience;
+using Rivulet.Pipeline.Results;
 
 namespace Rivulet.Pipeline.Tests;
 
@@ -249,6 +250,27 @@ public sealed class PipelineBuilderTests
 
         results.ShouldBe(new[] { 3, 6, 9, 12, 15 });
         pipeline.StageCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task AddStage_CustomStage_CountsItemsInAndOut()
+    {
+        PipelineResult? result = null;
+        var pipeline = PipelineBuilder.Create<int>(new PipelineOptions
+            {
+                OnPipelineCompleteAsync = (_, r) =>
+                {
+                    result = r;
+                    return ValueTask.CompletedTask;
+                }
+            })
+            .AddStage(new TestMultiplyStage(3))
+            .Build();
+
+        await pipeline.ExecuteAsync([1, 2, 3], TestContext.Current.CancellationToken);
+
+        result.ShouldNotBeNull();
+        (result.ItemsProcessed, result.ItemsCompleted).ShouldBe((3, 3));
     }
 
     [Fact]

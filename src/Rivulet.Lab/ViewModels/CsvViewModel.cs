@@ -146,7 +146,7 @@ public sealed partial class CsvViewModel : DemoViewModelBase
 
     public IReadOnlyList<string> Cultures { get; } = [DemoSpec.DefaultCsvCulture, "en-US", "de-DE", "fr-FR"];
     public IReadOnlyList<string> Encodings { get; } = [DemoSpec.DefaultCsvEncoding, "UTF-8 BOM", "ASCII", "Latin1"];
-    public IReadOnlyList<string> ErrorModes { get; } = ["CollectAndContinue", "FailFast", "BestEffort"];
+    public IReadOnlyList<ErrorMode> ErrorModes { get; } = [.. Enum.GetValues<ErrorMode>()];
 
     public ObservableCollection<string> InputFiles { get; } =
         [.. Enumerable.Range(1, DemoSpec.CsvFileCount).Select(static i => DemoSpec.CsvInputFileName(i))];
@@ -286,11 +286,12 @@ public sealed partial class CsvViewModel : DemoViewModelBase
     private void UpdateOutputRows(DemoRunMonitor? monitor)
     {
         var expected = IsParse ? 1 : InputFiles.Count;
-        if (OutputRows.Count != expected)
+        var firstName = IsParse ? "In-memory parsed records" : DemoSpec.CsvOutputFileName(IsTransform ? "enriched" : "copy", 1);
+        if (OutputRows.Count != expected || OutputRows[0].Name != firstName)
         {
             OutputRows.Clear();
             if (IsParse)
-                OutputRows.Add(new CsvOutputRow("In-memory parsed records"));
+                OutputRows.Add(new CsvOutputRow(firstName));
             else
                 for (var i = 0; i < InputFiles.Count; i++)
                     OutputRows.Add(new CsvOutputRow(DemoSpec.CsvOutputFileName(IsTransform ? "enriched" : "copy", i + 1)));

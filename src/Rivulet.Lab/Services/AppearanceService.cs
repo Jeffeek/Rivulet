@@ -14,7 +14,8 @@ public sealed class AppearanceService
 {
     public static AppearanceService Instance { get; } = new();
 
-    private static readonly string SettingsPath = Path.Combine(
+    /// <summary>Preferences file; tests redirect it so they never touch the user's real settings.</summary>
+    internal static string SettingsPath { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "RivuletLab",
         "appearance.json"

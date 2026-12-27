@@ -147,7 +147,7 @@ public sealed partial class SqlViewModel : DemoViewModelBase
     public ObservableCollection<SqlStatementRow> LaneRows { get; } = [];
     public IReadOnlyList<string> Providers { get; } = ["SQLite", "SQL Server", "PostgreSQL", "MySQL"];
     public IReadOnlyList<string> IsolationLevels { get; } = ["ReadCommitted", "ReadUncommitted", "RepeatableRead", "Serializable"];
-    public IReadOnlyList<string> ErrorModes { get; } = ["CollectAndContinue", "FailFast", "BestEffort"];
+    public IReadOnlyList<ErrorMode> ErrorModes { get; } = [.. Enum.GetValues<ErrorMode>()];
 
     public string CodeSnippet
     {
@@ -894,7 +894,7 @@ public sealed partial class PostgreSqlViewModel : DemoViewModelBase
     {
         MappingRows.Clear();
         var (_, cols) = ParseTable();
-        IEnumerable<string> sourceCols = cols.Count >= 3 ? cols : TableSpec.DefaultColumns;
+        IEnumerable<string> sourceCols = cols.Count > 0 ? cols : TableSpec.DefaultColumns;
         foreach (var c in sourceCols)
             MappingRows.Add(new MappingRow($"source.{c}", $"{TargetTable}.{c}"));
     }
@@ -1178,7 +1178,7 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
     {
         MappingRows.Clear();
         var (_, cols) = ParseTable();
-        IEnumerable<string> sourceCols = cols.Count >= 3 ? cols : TableSpec.DefaultColumns;
+        IEnumerable<string> sourceCols = cols.Count > 0 ? cols : TableSpec.DefaultColumns;
         foreach (var c in sourceCols)
             MappingRows.Add(new MappingRow($"csv.{c}", $"{TargetTable}.{c}"));
     }
@@ -1228,11 +1228,11 @@ public sealed partial class MySqlViewModel : DemoViewModelBase
         {
             const int fileCount = DemoSpec.MySqlFileCount;
             var rowsPerFile = TotalRows / fileCount;
-            var batchesPerFile = (int)Math.Ceiling(rowsPerFile / (double)Math.Max(1, BatchSize));
             for (var f = 1; f <= fileCount; f++)
             {
-                var first = (f - 1) * batchesPerFile;
-                var last = Math.Min(TotalBatches, f * batchesPerFile);
+                // Batches that hold rows of this file; neighboring files share a batch when the sizes do not line up.
+                var first = (f - 1) * rowsPerFile / Math.Max(1, BatchSize);
+                var last = Math.Min(TotalBatches, (int)Math.Ceiling(f * rowsPerFile / (double)Math.Max(1, BatchSize)));
                 var failed = Enumerable.Range(first, Math.Max(0, last - first))
                     .Any(i => monitor?.Errors.Any(e => e.ItemIndex == i) == true);
                 var completed = Enumerable.Range(first, Math.Max(0, last - first))

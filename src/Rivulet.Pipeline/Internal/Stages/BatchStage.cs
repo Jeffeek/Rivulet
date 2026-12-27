@@ -17,6 +17,9 @@ internal sealed class BatchStage<T>(int batchSize, TimeSpan? flushTimeout, strin
         var metrics = context.TryGetStageMetrics(Name);
         metrics?.Start();
 
+        if (metrics is not null)
+            input = CountInput(input, metrics);
+
         try
         {
             if (flushTimeout.HasValue)

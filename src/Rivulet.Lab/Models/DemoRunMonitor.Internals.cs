@@ -102,7 +102,7 @@ public sealed partial class DemoRunMonitor
         foreach (var path in _fileOrder)
         {
             var f = _files[path];
-            var elapsed = f.EndTicks != 0
+            var elapsed = f is { StartTicks: not 0, EndTicks: not 0 }
                 ? Stopwatch.GetElapsedTime(f.StartTicks, f.EndTicks).TotalMilliseconds
                 : f.StartTicks != 0
                     ? Stopwatch.GetElapsedTime(f.StartTicks, now).TotalMilliseconds

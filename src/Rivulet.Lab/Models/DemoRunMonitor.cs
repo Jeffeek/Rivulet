@@ -134,6 +134,15 @@ public sealed partial class DemoRunMonitor
     private TokenBucket? _tokenBucket;
     private int _inputQueueDepth;
 
+    // Totals reported by library snapshots. Kept apart from the hook counters, because a snapshot can already include
+    // an item whose hook has not run yet.
+    private int _reportedStarted;
+    private int _reportedCompleted;
+    private int _reportedErrors;
+    private int _reportedRetries;
+    private int _reportedThrottles;
+    private int _reportedDrains;
+
     public TimeSpan Elapsed
     {
         get
@@ -166,14 +175,14 @@ public sealed partial class DemoRunMonitor
         }
     }
 
-    public int Started => Snapshot(() => _started);
-    public int Completed => Snapshot(() => _completed);
+    public int Started => Snapshot(() => Math.Max(_started, _reportedStarted));
+    public int Completed => Snapshot(() => Math.Max(_completed, _reportedCompleted));
     public int Active => Snapshot(() => _active);
     public int MaxActive => Snapshot(() => _maxActive);
-    public int ErrorCount => Snapshot(() => _errorsCount);
-    public int Retries => Snapshot(() => _retries);
-    public int Throttles => Snapshot(() => _throttles);
-    public int DrainEvents => Snapshot(() => _drains);
+    public int ErrorCount => Snapshot(() => Math.Max(_errorsCount, _reportedErrors));
+    public int Retries => Snapshot(() => Math.Max(_retries, _reportedRetries));
+    public int Throttles => Snapshot(() => Math.Max(_throttles, _reportedThrottles));
+    public int DrainEvents => Snapshot(() => Math.Max(_drains, _reportedDrains));
     public int Fallbacks => Snapshot(() => _fallbacks);
     public double Throughput => ComputeThroughput();
     public double AverageLatencyMs => ComputeAverageLatency();

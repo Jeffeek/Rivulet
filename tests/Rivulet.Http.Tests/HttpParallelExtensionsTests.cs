@@ -229,6 +229,28 @@ public sealed class HttpParallelExtensionsTests
         callbackStatus.ShouldBe(HttpStatusCode.InternalServerError);
     }
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(2, 3)]
+    public async Task GetParallelAsync_WithTransientError_ShouldSendOneRequestPlusRetries(int maxRetries, int expectedRequests)
+    {
+        var requests = 0;
+        using var httpClient = CreateTestClient((_, _) =>
+        {
+            Interlocked.Increment(ref requests);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        });
+
+        var options = new HttpOptions
+        {
+            ParallelOptions = new() { ErrorMode = ErrorMode.BestEffort, MaxRetries = maxRetries, BaseDelay = TimeSpan.FromMilliseconds(1) }
+        };
+
+        await new[] { new Uri("http://test.local/error") }.GetParallelAsync(httpClient, options, TestContext.Current.CancellationToken);
+
+        requests.ShouldBe(expectedRequests);
+    }
+
     [Fact]
     public async Task GetParallelAsync_WithCancellation_ShouldThrowOperationCanceledException()
     {

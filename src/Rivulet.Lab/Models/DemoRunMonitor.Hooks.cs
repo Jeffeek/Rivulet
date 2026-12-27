@@ -20,6 +20,7 @@ public sealed partial class DemoRunMonitor
             else
             {
                 state.StartTicks = now;
+                state.Attempts = 1;
                 state.Retrying = false;
                 state.Finished = false;
                 state.Failed = false;
@@ -160,8 +161,8 @@ public sealed partial class DemoRunMonitor
     {
         lock (_gate)
         {
-            _started = Math.Max(_started, snapshot.ItemsStarted);
-            _completed = Math.Max(_completed, snapshot.ItemsCompleted);
+            _reportedStarted = Math.Max(_reportedStarted, snapshot.ItemsStarted);
+            _reportedCompleted = Math.Max(_reportedCompleted, snapshot.ItemsCompleted);
         }
     }
 
@@ -169,10 +170,10 @@ public sealed partial class DemoRunMonitor
     {
         lock (_gate)
         {
-            _retries = Math.Max(_retries, (int)Math.Min(int.MaxValue, snapshot.TotalRetries));
-            _errorsCount = Math.Max(_errorsCount, (int)Math.Min(int.MaxValue, snapshot.TotalFailures));
-            _throttles = Math.Max(_throttles, (int)Math.Min(int.MaxValue, snapshot.ThrottleEvents));
-            _drains = Math.Max(_drains, (int)Math.Min(int.MaxValue, snapshot.DrainEvents));
+            _reportedRetries = Math.Max(_reportedRetries, (int)Math.Min(int.MaxValue, snapshot.TotalRetries));
+            _reportedErrors = Math.Max(_reportedErrors, (int)Math.Min(int.MaxValue, snapshot.TotalFailures));
+            _reportedThrottles = Math.Max(_reportedThrottles, (int)Math.Min(int.MaxValue, snapshot.ThrottleEvents));
+            _reportedDrains = Math.Max(_reportedDrains, (int)Math.Min(int.MaxValue, snapshot.DrainEvents));
             _inputQueueDepth = Math.Max(0, snapshot.QueueDepth);
         }
     }
@@ -213,6 +214,7 @@ public sealed partial class DemoRunMonitor
             else
             {
                 item.StartTicks = now;
+                item.Attempts = 1;
                 item.Retrying = false;
                 item.Finished = false;
                 item.Failed = false;

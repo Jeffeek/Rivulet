@@ -224,6 +224,11 @@ public sealed class ParallelOptionsRivulet
     }
 
     /// <summary>
+    ///     Gets whether <see cref="MaxRetries" /> was set explicitly, so packages with their own default can honor an explicit 0.
+    /// </summary>
+    internal bool IsMaxRetriesSpecified => (_specifiedFields & SpecifiedProperty.MaxRetries) != 0;
+
+    /// <summary>
     ///     Gets the base delay for backoff between retry attempts.
     ///     The actual delay calculation depends on the <see cref="BackoffStrategy" />.
     ///     Defaults to 100 milliseconds.
