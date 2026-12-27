@@ -25,7 +25,7 @@ internal static class Ui
     internal static void RedirectSettings()
     {
         var directory = Directory.CreateTempSubdirectory("RivuletLabTests-").FullName;
-        AppearanceService.SettingsPath = Path.Combine(directory, "appearance.json");
+        AppearanceService.SettingsPath = Path.Join(directory, "appearance.json");
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Directory.Delete(directory, true);
     }
 

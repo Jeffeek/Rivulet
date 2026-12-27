@@ -11,8 +11,8 @@ public sealed class DemoExecutorDiagnosticsTests : IDisposable
     {
         Items = 20,
         Console = false,
-        FilePath = Path.Combine(_root, "metrics.log"),
-        JsonPath = Path.Combine(_root, "nested", "metrics.json")
+        FilePath = Path.Join(_root, "metrics.log"),
+        JsonPath = Path.Join(_root, "nested", "metrics.json")
     };
 
     public void Dispose() => Directory.Delete(_root, true);
@@ -99,19 +99,19 @@ public sealed class DemoExecutorDiagnosticsTests : IDisposable
     [Fact]
     public async Task Run_RelativeAndBlankPaths_ResolveUnderLabTemp()
     {
-        var baseDir = Path.Combine(AppContext.BaseDirectory, "lab-temp", "diagnostics");
+        var baseDir = Path.Join(AppContext.BaseDirectory, "lab-temp", "diagnostics");
         var folder = $"test-{Guid.NewGuid():N}";
         try
         {
             await Run(Options with { FilePath = $"  {folder}/relative.log  ", JsonPath = " " });
 
-            File.Exists(Path.Combine(baseDir, folder, "relative.log")).ShouldBeTrue();
-            File.Exists(Path.Combine(baseDir, DemoSpec.DefaultMetricsJsonPath)).ShouldBeTrue();
+            File.Exists(Path.Join(baseDir, folder, "relative.log")).ShouldBeTrue();
+            File.Exists(Path.Join(baseDir, DemoSpec.DefaultMetricsJsonPath)).ShouldBeTrue();
         }
         finally
         {
-            if (Directory.Exists(Path.Combine(baseDir, folder))) Directory.Delete(Path.Combine(baseDir, folder), true);
-            File.Delete(Path.Combine(baseDir, DemoSpec.DefaultMetricsJsonPath));
+            if (Directory.Exists(Path.Join(baseDir, folder))) Directory.Delete(Path.Join(baseDir, folder), true);
+            File.Delete(Path.Join(baseDir, DemoSpec.DefaultMetricsJsonPath));
         }
     }
 

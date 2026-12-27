@@ -102,13 +102,13 @@ public sealed class AppearanceServiceTests
     public Task Update_UnwritablePath_StillAppliesAndNotifies() => Ui.Run(static () =>
     {
         var original = AppearanceService.SettingsPath;
-        var blocker = Path.Combine(Path.GetTempPath(), $"RivuletLabTests-blocker-{Guid.NewGuid():N}");
+        var blocker = Path.Join(Path.GetTempPath(), $"RivuletLabTests-blocker-{Guid.NewGuid():N}");
         File.WriteAllText(blocker, "a file where a directory is needed");
         var changes = 0;
         Service.Changed += OnChanged;
         try
         {
-            AppearanceService.SettingsPath = Path.Combine(blocker, "appearance.json");
+            AppearanceService.SettingsPath = Path.Join(blocker, "appearance.json");
 
             Service.Update(static s => s.Mode = ThemeMode.Light);
 
