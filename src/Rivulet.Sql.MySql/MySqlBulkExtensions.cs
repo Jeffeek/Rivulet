@@ -74,6 +74,7 @@ public static class MySqlBulkExtensions
         ///     with access to the temp directory. Files are deleted after use, but data may persist on disk
         ///     until overwritten. Consider encryption or memory-based alternatives for sensitive data.
         /// </remarks>
+        // ReSharper disable once MemberCanBeInternal
         public Task BulkInsertUsingMySqlBulkLoaderAsync(
             Func<MySqlConnection> connectionFactory,
             string tableName,
