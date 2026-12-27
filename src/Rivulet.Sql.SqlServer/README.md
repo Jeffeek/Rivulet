@@ -111,6 +111,15 @@ await users.BulkInsertUsingSqlBulkCopyAsync(
 );
 ```
 
+### Cancellation and Timeouts
+
+Cancelling the token stops a running bulk insert with an `OperationCanceledException`.
+
+There is one exception: while the insert waits for a lock that another transaction holds on the table, `Microsoft.Data.SqlClient` does not react to the token. The call then ends only when it gets the lock or when `bulkCopyTimeout` (default: 30 seconds) expires, and a timeout throws an `InvalidOperationException` with the `SqlException` inside.
+
+- Lower `bulkCopyTimeout` if you need cancellation to take effect sooner on contended tables.
+- Avoid `bulkCopyTimeout: 0`. It means no limit, so a cancelled insert can wait for as long as the lock is held.
+
 ## Performance
 
 ### Comparison: Standard Insert vs SqlBulkCopy

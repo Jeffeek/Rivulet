@@ -34,6 +34,13 @@ jobs:
       with:
         languages: csharp
         queries: security-and-quality
+        # Both rules mostly flag source-generated code in obj/, and paths-ignore does not apply to compiled languages.
+        config: |
+          query-filters:
+            - exclude:
+                id:
+                  - cs/catch-of-all-exceptions
+                  - cs/missed-ternary-operator
 
     - name: Setup .NET 10.0.x and 11.0.x
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0

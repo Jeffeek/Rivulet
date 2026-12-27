@@ -330,5 +330,50 @@ public sealed class PostgreSqlCopyExtensionsIntegrationTests(PostgreSqlFixture f
         await act.ShouldThrowAsync<Exception>();
     }
 
+    [Fact]
+    public async Task BulkInsertUsingCopyAsync_CancelledMidInsert_ShouldThrowOperationCanceledException()
+    {
+        // The table lock blocks the insert, so the cancellation always arrives while it is in flight.
+        await using var blocker = CreateConnection();
+        await blocker.OpenAsync(TestContext.Current.CancellationToken);
+        await using var transaction = await blocker.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await using var command = blocker.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "LOCK TABLE \"TestTable\" IN ACCESS EXCLUSIVE MODE";
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(2));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new[] { new TestRecord(1, "A", "a@test.com") }.BulkInsertUsingCopyAsync(
+            CreateConnection,
+            "TestTable",
+            ["Id", "Name", "Email"],
+            MapToRow,
+            cancellationToken: cts.Token));
+    }
+
+    [Fact]
+    public async Task BulkInsertUsingCopyTextAsync_CancelledMidInsert_ShouldThrowOperationCanceledException()
+    {
+        // The table lock blocks the insert, so the cancellation always arrives while it is in flight.
+        await using var blocker = CreateConnection();
+        await blocker.OpenAsync(TestContext.Current.CancellationToken);
+        await using var transaction = await blocker.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        await using var command = blocker.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "LOCK TABLE \"TestTable\" IN ACCESS EXCLUSIVE MODE";
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(2));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new[] { "1\tA\ta@test.com" }.BulkInsertUsingCopyTextAsync(
+            CreateConnection,
+            "TestTable",
+            ["Id", "Name", "Email"],
+            cancellationToken: cts.Token));
+    }
+
     private sealed record TestRecord(int Id, string Name, string Email);
 }

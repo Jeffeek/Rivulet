@@ -174,7 +174,7 @@ public static class SqlBulkCopyExtensions
                 await bulkCopy.WriteToServerAsync(dataTable, ct).ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // Do not catch general exception types - wrapping all SQL exceptions with operation context
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
 #pragma warning restore CA1031
             {
                 throw SqlErrorHelper.WrapBulkOperationException(
@@ -245,7 +245,7 @@ public static class SqlBulkCopyExtensions
                             await bulkCopy.WriteToServerAsync(reader, ct).ConfigureAwait(false);
                         }
 #pragma warning disable CA1031 // Do not catch general exception types
-                        catch (Exception ex)
+                        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
 #pragma warning restore CA1031
                         {
                             throw new InvalidOperationException(
