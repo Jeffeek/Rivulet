@@ -72,7 +72,7 @@ public sealed class MotionServiceTests
                     break;
                 }
 
-                await Ui.WaitUntil(() => Math.Abs(control.Opacity - 1) < 0.001);
+                await Ui.WaitUntil(() => control.Opacity.IsCloseTo(1));
                 control.RenderTransform.ShouldBeNull();
             });
     });
@@ -88,7 +88,7 @@ public sealed class MotionServiceTests
                 MotionService.PlayEnter(control, 20);
                 var translate = control.RenderTransform.ShouldBeOfType<TranslateTransform>();
 
-                return Ui.WaitUntil(() => Math.Abs(control.Opacity - 1) < 0.001 && translate.Y == 0);
+                return Ui.WaitUntil(() => control.Opacity.IsCloseTo(1) && translate.Y == 0);
             });
     });
 
@@ -231,12 +231,12 @@ public sealed class MotionServiceTests
                 control.Opacity = 0.2;
 
                 Ui.DisableMotion();
-                await Ui.WaitUntil(() => Math.Abs(control.Opacity - 1) < 0.001);
+                await Ui.WaitUntil(() => control.Opacity.IsCloseTo(1));
 
                 AppearanceService.Instance.Update(static s => s.ReduceMotion = false);
                 control.Opacity = 0.3;
                 MotionService.PulseOnce(control);
-                await Ui.WaitUntil(() => Math.Abs(control.Opacity - 1) < 0.001);
+                await Ui.WaitUntil(() => control.Opacity.IsCloseTo(1));
             });
     });
 
@@ -257,7 +257,7 @@ public sealed class MotionServiceTests
                 // Would be skipped as overlapping if the pending run were still registered.
                 control.Opacity = 0.3;
                 MotionService.PulseOnce(control);
-                return Ui.WaitUntil(() => Math.Abs(control.Opacity - 1) < 0.001);
+                return Ui.WaitUntil(() => control.Opacity.IsCloseTo(1));
             });
     });
 
@@ -305,7 +305,7 @@ public sealed class MotionServiceTests
                 var scale = control.RenderTransform.ShouldBeOfType<ScaleTransform>();
                 scale.ScaleX.ShouldBe(0);
 
-                return Ui.WaitUntil(() => Math.Abs(scale.ScaleX - 1) < 0.001);
+                return Ui.WaitUntil(() => scale.ScaleX.IsCloseTo(1));
             });
     });
 

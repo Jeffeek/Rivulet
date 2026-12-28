@@ -183,7 +183,7 @@ public sealed class MainWindowTests
 
             // The enter animation attaches a slide transform and fades back to full opacity.
             PageHost(window).RenderTransform.ShouldBeOfType<TranslateTransform>();
-            await Ui.WaitUntil(() => Math.Abs(PageHost(window).Opacity - 1) < 0.001);
+            await Ui.WaitUntil(() => PageHost(window).Opacity.IsCloseTo(1));
         }
         finally
         {

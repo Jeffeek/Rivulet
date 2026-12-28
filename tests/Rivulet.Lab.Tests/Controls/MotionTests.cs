@@ -144,7 +144,7 @@ public sealed class MotionTests
                 dims.ShouldBe(0);
 
                 text.Text = "2";
-                await Ui.WaitUntil(() => dims > 0 && Math.Abs(text.Opacity - 1) < 0.001);
+                await Ui.WaitUntil(() => dims > 0 && text.Opacity.IsCloseTo(1));
                 text.RenderTransform.ShouldBeNull();
 
                 Motion.SetFlashOnChange(text, false);
@@ -184,6 +184,6 @@ public sealed class MotionTests
         {
             if (e.Property == Visual.OpacityProperty && control.Opacity < 1) dipped = true;
         };
-        return () => dipped && Math.Abs(control.Opacity - 1) < 0.001;
+        return () => dipped && control.Opacity.IsCloseTo(1);
     }
 }

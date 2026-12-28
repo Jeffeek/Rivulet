@@ -97,7 +97,7 @@ public sealed class PollyViewModelTests
 
         vm.RaceRows.Select(static r => r.Item).ShouldBe(Enumerable.Range(1, 16).Select(static i => $"#{i} · /items/{i}"));
         vm.RaceRows.ShouldAllBe(r => r.Caption.StartsWith($"{mode} · ") && r.Bar1Left >= 0 && r.Bar1Width >= 60);
-        vm.RaceRows.ShouldAllBe(static r => Math.Abs(r.Bar1TextLeft - (r.Bar1Left + 8)) < 0.001 && Math.Abs(r.Bar2TextLeft - (r.Bar2Left + 8)) < 0.001);
+        vm.RaceRows.ShouldAllBe(static r => r.Bar1TextLeft.IsCloseTo(r.Bar1Left + 8) && r.Bar2TextLeft.IsCloseTo(r.Bar2Left + 8));
     });
 
     [

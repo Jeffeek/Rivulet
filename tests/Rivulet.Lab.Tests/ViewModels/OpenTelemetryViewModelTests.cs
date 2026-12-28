@@ -108,8 +108,8 @@ public sealed class OpenTelemetryViewModelTests
         var root = vm.SpanRows[0];
         root.IsRootRow.ShouldBeTrue();
         root.Top.ShouldBe(8);
-        vm.SpanRows.Skip(1).ShouldAllBe(static r => !r.IsRoot && Math.Abs(r.Top - 7) < 0.001 && r.Left >= 0 && r.Width >= 3);
-        vm.SpanRows.ShouldAllBe(static r => Math.Abs(r.StatusLeft - (r.Left + r.Width + 6)) < 0.001 && Math.Abs(r.MarkerTextLeft - (r.MarkerLeft + 12)) < 0.001);
+        vm.SpanRows.Skip(1).ShouldAllBe(static r => !r.IsRoot && r.Top.IsCloseTo(7) && r.Left >= 0 && r.Width >= 3);
+        vm.SpanRows.ShouldAllBe(static r => r.StatusLeft.IsCloseTo(r.Left + r.Width + 6) && r.MarkerTextLeft.IsCloseTo(r.MarkerLeft + 12));
         vm.MoreSpansText.ShouldBe("  +4 more child spans");
         vm.SpanTags.ShouldContain(static t => t.Key == "rivulet.error.transient" && t.IsError);
         vm.SpanTags.ShouldContain(new OtelTagRow("export.target", vm.ExportTarget, false));

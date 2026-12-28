@@ -52,7 +52,7 @@ public sealed class WorkbenchHeaderTests
                 pause.Command.ShouldNotBeNull().Execute(null);
                 vm.IsPaused.ShouldBeTrue();
 
-                await Ui.WaitUntil(() => dims() > 0 && Math.Abs(pause.Opacity - 1) < 0.001);
+                await Ui.WaitUntil(() => dims() > 0 && pause.Opacity.IsCloseTo(1));
                 vm.ResetCommand.Execute(null);
             });
     });
