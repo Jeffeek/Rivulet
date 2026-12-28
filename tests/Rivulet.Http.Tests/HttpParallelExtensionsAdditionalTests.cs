@@ -427,6 +427,31 @@ public sealed class HttpParallelExtensionsAdditionalTests
         callbacks.ShouldBe(Enumerable.Repeat<HttpStatusCode?>(status, attempts));
     }
 
+    [Theory, InlineData(HttpStatusCode.InternalServerError), InlineData(HttpStatusCode.NotFound)]
+    public async Task GetParallelAsync_WithFailedResponse_ShouldDisposeResponse(HttpStatusCode status)
+    {
+        using var content = new DisposeTrackingContent();
+        // ReSharper disable once AccessToDisposedClosure
+        using var httpClient = CreateTestClient((_, _) => Task.FromResult(new HttpResponseMessage(status) { Content = content }));
+
+        await Should.ThrowAsync<HttpRequestException>(() => new[] { new Uri("http://test.local/") }.GetParallelAsync(
+            httpClient,
+            new() { ParallelOptions = new() { MaxRetries = 0 } }));
+
+        content.IsDisposed.ShouldBeTrue();
+    }
+
+    private sealed class DisposeTrackingContent() : StringContent("error")
+    {
+        public bool IsDisposed { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            IsDisposed = true;
+            base.Dispose(disposing);
+        }
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public async Task DownloadParallelAsync_WhenConnectionDrops_ShouldResumeByDefault(bool reset)
     {

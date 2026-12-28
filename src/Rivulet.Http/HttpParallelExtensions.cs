@@ -235,7 +235,6 @@ public static class HttpParallelExtensions
             // Throw to trigger retry logic if status code is retriable
             if (options.RetriableStatusCodes.Contains(response.StatusCode))
             {
-                response.Dispose();
                 throw new HttpRequestException(
                     $"HTTP request failed with status code {(int)response.StatusCode} ({response.StatusCode})",
                     null,
@@ -250,7 +249,10 @@ public static class HttpParallelExtensions
         catch (HttpRequestException ex)
         {
             if (response is not null)
+            {
                 HttpHelper.AttachRetryAfter(ex, response, options);
+                response.Dispose();
+            }
 
             if (options.OnHttpErrorAsync is not null)
                 await options.OnHttpErrorAsync(uri, ex.StatusCode, ex).ConfigureAwait(false);

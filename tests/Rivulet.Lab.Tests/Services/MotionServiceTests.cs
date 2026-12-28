@@ -88,7 +88,7 @@ public sealed class MotionServiceTests
                 MotionService.PlayEnter(control, 20);
                 var translate = control.RenderTransform.ShouldBeOfType<TranslateTransform>();
 
-                return Ui.WaitUntil(() => control.Opacity.IsCloseTo(1) && translate.Y == 0);
+                return Ui.WaitUntil(() => control.Opacity.IsCloseTo(1) && translate.Y.IsCloseTo(0));
             });
     });
 
