@@ -388,4 +388,31 @@ public sealed class DirectoryParallelExtensionsTests : TempDirectoryFixture
         rootContent.ShouldBe("Root content");
         nestedContent.ShouldBe("Nested content");
     }
+
+    [Fact]
+    public async Task ProcessFilesParallelAsync_WhenProcessFuncDeletesFile_ShouldSucceedAndReportZeroBytes()
+    {
+        var path = Path.Join(TestDirectory, "consumed.txt");
+        await File.WriteAllTextAsync(path, "content", TestContext.Current.CancellationToken);
+        long? reported = null;
+        var options = new FileOperationOptions
+        {
+            OnFileCompleteAsync = (_, result) =>
+            {
+                reported = result.BytesProcessed;
+                return ValueTask.CompletedTask;
+            }
+        };
+
+        var results = await new[] { path }.ProcessFilesParallelAsync(static (file, _) =>
+            {
+                File.Delete(file);
+                return ValueTask.FromResult(1);
+            },
+            options,
+            TestContext.Current.CancellationToken);
+
+        results.ShouldBe([1]);
+        reported.ShouldBe(0);
+    }
 }

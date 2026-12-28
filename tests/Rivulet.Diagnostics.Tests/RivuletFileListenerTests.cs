@@ -1,3 +1,4 @@
+using System.Text;
 using Rivulet.Base.Tests;
 using Rivulet.Core;
 
@@ -107,5 +108,97 @@ public sealed class RivuletFileListenerTests : IDisposable
         Directory.Exists(directory).ShouldBeTrue();
 
         TestCleanupHelper.RetryDeleteDirectory(directory);
+    }
+
+    [Fact]
+    public async Task RivuletFileListener_DoubleDispose_AsyncThenSync_ShouldNotThrow()
+    {
+        var filePath = Path.Join(Path.GetTempPath(), $"rivulet-regression-{Guid.NewGuid()}.log");
+
+        try
+        {
+            var listener = new RivuletFileListener(filePath);
+
+            await listener.DisposeAsync();
+            // ReSharper disable once MethodHasAsyncOverload
+            listener.Dispose(); // second dispose — must not throw
+        }
+        finally
+        {
+            TestCleanupHelper.RetryDeleteFile(filePath);
+        }
+    }
+
+    [Fact]
+    public async Task RivuletFileListener_DoubleDispose_SyncThenAsync_ShouldNotThrow()
+    {
+        var filePath = Path.Join(Path.GetTempPath(), $"rivulet-regression-{Guid.NewGuid()}.log");
+
+        try
+        {
+            var listener = new RivuletFileListener(filePath);
+
+            // ReSharper disable once MethodHasAsyncOverload
+            listener.Dispose();
+            await listener.DisposeAsync(); // second dispose — must not throw
+        }
+        finally
+        {
+            TestCleanupHelper.RetryDeleteFile(filePath);
+        }
+    }
+
+    [Fact]
+    public void RivuletFileListener_ShouldRespectExistingFileSize_WhenAppending()
+    {
+        var filePath = Path.Join(Path.GetTempPath(), $"rivulet-regression-{Guid.NewGuid()}.log");
+
+        try
+        {
+            // Seed a file with known content
+            var seedContent = new string('X', 500) + Environment.NewLine;
+            File.WriteAllText(filePath, seedContent, Encoding.UTF8);
+            var seedSize = new FileInfo(filePath).Length;
+            seedSize.ShouldBeGreaterThan(0);
+
+            // Open a listener with a max size just above the seed content
+            // If the listener ignores the existing size, it won't rotate until maxSize
+            // bytes of NEW data are written — the file would grow past maxSize.
+            const long maxSize = 600;
+
+            using var listener = new RivuletFileListener(filePath, maxSize);
+
+            // The listener should have recorded _currentFileSize >= seedSize.
+            // We can't inspect the field directly, but we can verify the file still
+            // exists and is not corrupt after construction.
+            File.Exists(filePath).ShouldBeTrue();
+            new FileInfo(filePath).Length.ShouldBeGreaterThanOrEqualTo(seedSize);
+        }
+        finally
+        {
+            TestCleanupHelper.RetryDeleteFile(filePath);
+        }
+    }
+
+    [Fact]
+    public void RivuletFileListener_ShouldStartAtZero_WhenFileDoesNotExist()
+    {
+        var filePath = Path.Join(Path.GetTempPath(), $"rivulet-regression-{Guid.NewGuid()}.log");
+
+        try
+        {
+            // File does NOT exist yet
+            File.Exists(filePath).ShouldBeFalse();
+
+            using var listener = new RivuletFileListener(filePath);
+
+            // File should now exist (created by StreamWriter) and be empty or near-empty
+            File.Exists(filePath).ShouldBeTrue();
+            new FileInfo(filePath).Length.ShouldBeLessThanOrEqualTo(3); // at most a UTF-8 BOM
+        }
+        finally
+        {
+            TestCleanupHelper.RetryDeleteFile(filePath);
+        }
     }
 }

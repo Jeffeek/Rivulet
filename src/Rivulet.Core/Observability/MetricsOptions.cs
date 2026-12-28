@@ -8,6 +8,8 @@ public sealed class MetricsOptions
     /// <summary>
     ///     Gets the interval at which metrics snapshots are sampled and reported.
     ///     Defaults to 10 seconds to balance observability with overhead.
+    ///     Must be greater than zero, or <see cref="Timeout.InfiniteTimeSpan" />; otherwise the operation throws
+    ///     <see cref="ArgumentException" />.
     /// </summary>
     /// <remarks>
     ///     Shorter intervals provide more real-time visibility but increase overhead.
@@ -34,6 +36,12 @@ public sealed class MetricsOptions
     ///     Initializes a new instance of the <see cref="MetricsOptions"/> class with default values.
     /// </summary>
     public MetricsOptions() { }
+
+    internal void Validate()
+    {
+        if (SampleInterval <= TimeSpan.Zero && SampleInterval != Timeout.InfiniteTimeSpan)
+            throw new ArgumentException("SampleInterval must be greater than zero or Timeout.InfiniteTimeSpan.", nameof(SampleInterval));
+    }
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="MetricsOptions"/> class by copying values from another instance.

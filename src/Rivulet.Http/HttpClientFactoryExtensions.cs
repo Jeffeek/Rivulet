@@ -43,6 +43,12 @@ public static class HttpClientFactoryExtensions
         /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
         /// <returns>A task representing the asynchronous operation, containing a list of HTTP response messages.</returns>
         /// <exception cref="ArgumentNullException">Thrown when uris or httpClientFactory is null.</exception>
+        /// <remarks>
+        ///     The content of the returned responses is not read yet, so each response holds its connection until it is read
+        ///     or disposed. A handler whose <c>MaxConnectionsPerServer</c> is lower than the number of URIs per server
+        ///     therefore stalls until the request times out. Raise the limit, or use <c>GetStringParallelAsync</c> or
+        ///     <c>GetByteArrayParallelAsync</c>.
+        /// </remarks>
         public Task<List<HttpResponseMessage>> GetParallelAsync(
             IHttpClientFactory httpClientFactory,
             string? clientName = null,

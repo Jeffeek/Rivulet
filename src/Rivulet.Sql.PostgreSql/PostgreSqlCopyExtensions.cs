@@ -218,10 +218,35 @@ public static class PostgreSqlCopyExtensions
 
                         try
                         {
-#pragma warning disable CA2007 // ConfigureAwait not applicable to await using declarations
-                            await using var writer = await connection.BeginTextImportAsync(copyCommand, ct);
-#pragma warning restore CA2007
-                            foreach (var line in batch) await writer.WriteLineAsync(line).ConfigureAwait(false);
+                            // Not "await using": disposing a text COPY writer commits what was written so far.
+                            var writer = await connection.BeginTextImportAsync(copyCommand, ct).ConfigureAwait(false);
+                            try
+                            {
+                                foreach (var line in batch)
+                                {
+                                    ct.ThrowIfCancellationRequested();
+                                    await writer.WriteLineAsync(line).ConfigureAwait(false);
+                                }
+                            }
+                            catch
+                            {
+                                try
+                                {
+                                    await writer.CancelAsync().ConfigureAwait(false);
+                                    // Throws, as the COPY has ended and the writer still holds buffered text.
+                                    await writer.DisposeAsync().ConfigureAwait(false);
+                                }
+#pragma warning disable CA1031 // The cleanup must not hide the original error
+                                catch
+#pragma warning restore CA1031
+                                {
+                                    // Nothing left to do: the server discards an unfinished COPY when the connection closes.
+                                }
+
+                                throw;
+                            }
+
+                            await writer.DisposeAsync().ConfigureAwait(false);
                         }
 #pragma warning disable CA1031 // Do not catch general exception types
                         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)

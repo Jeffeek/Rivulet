@@ -31,6 +31,8 @@ public sealed class BulkOperationOptions
     /// <summary>
     ///     Callback invoked after a batch completes successfully.
     ///     Provides the batch items, batch number, and affected row count.
+    ///     The batch is already written at this point: if the callback throws, its exception is surfaced according to the
+    ///     error mode, but the batch is not rolled back or retried and <see cref="OnBatchErrorAsync" /> is not invoked.
     /// </summary>
     public Func<IReadOnlyList<object>, int, int, ValueTask>? OnBatchCompleteAsync { get; init; }
 

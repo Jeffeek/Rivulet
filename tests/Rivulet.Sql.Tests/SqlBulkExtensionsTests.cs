@@ -511,8 +511,98 @@ public sealed class SqlBulkExtensionsTests
         executeNonQueryCalled.ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task BulkInsertAsync_WithAutoManageConnectionFalse_ShouldLeaveSharedConnectionOpen()
+    {
+        await using var connection = new TestDbConnection(executeNonQueryFunc: static _ => 1);
+        connection.Open();
+
+        var result = await new[] { 1, 2 }.BulkInsertAsync(
+            () => connection,
+            static (_, _, _) => ValueTask.CompletedTask,
+            new()
+            {
+                BatchSize = 1,
+                SqlOptions = new() { AutoManageConnection = false, ParallelOptions = new() { MaxDegreeOfParallelism = 1 } }
+            },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        result.ShouldBe(2);
+        connection.State.ShouldBe(ConnectionState.Open);
+    }
+
+    [
+        Theory,
+        InlineData(true),
+        InlineData(false)
+    ]
+    public async Task BulkInsertAsync_WhenBatchCompleteCallbackThrows_ShouldNotRetryRollbackOrReportBatchError(bool useTransaction)
+    {
+        var executions = 0;
+        var batchErrors = 0;
+        TestDbTransaction? transaction = null;
+        var failure = new TimeoutException("callback failed");
+
+        var thrown = await Assert.ThrowsAsync<TimeoutException>(() => new[] { 1 }.BulkInsertAsync(
+            () => new TestDbConnection(executeNonQueryFunc: cmd =>
+            {
+                transaction = cmd.Transaction as TestDbTransaction;
+                return ++executions;
+            }),
+            static (_, _, _) => ValueTask.CompletedTask,
+            new()
+            {
+                UseTransaction = useTransaction,
+                SqlOptions = new() { ParallelOptions = new() { IsTransient = static _ => true, BaseDelay = TimeSpan.FromMilliseconds(1) } },
+                OnBatchCompleteAsync = (_, _, _) => throw failure,
+                OnBatchErrorAsync = (_, _, _) =>
+                {
+                    batchErrors++;
+                    return ValueTask.CompletedTask;
+                }
+            },
+            TestContext.Current.CancellationToken));
+
+        thrown.ShouldBeSameAs(failure);
+        executions.ShouldBe(1);
+        batchErrors.ShouldBe(0);
+        transaction?.IsRolledBack.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task BulkInsertAsync_WhenRollbackThrows_ShouldKeepOriginalExceptionAndRetry()
+    {
+        var attempts = 0;
+        var failure = new TimeoutException("insert failed");
+        Exception? reported = null;
+
+        var result = await new[] { 1 }.BulkInsertAsync(
+            () => new NonDbConnectionMock(static () => { },
+                () => ++attempts == 1 ? throw failure : 1,
+                new FailingRollbackTransaction()),
+            static (_, _, _) => ValueTask.CompletedTask,
+            new()
+            {
+                SqlOptions = new() { ParallelOptions = new() { BaseDelay = TimeSpan.FromMilliseconds(1) } },
+                OnBatchErrorAsync = (_, _, ex) =>
+                {
+                    reported = ex;
+                    return ValueTask.CompletedTask;
+                }
+            },
+            TestContext.Current.CancellationToken);
+
+        result.ShouldBe(1);
+        attempts.ShouldBe(2);
+        reported.ShouldBeSameAs(failure);
+    }
+
     // Mock IDbConnection that does NOT extend DbConnection
-    private sealed class NonDbConnectionMock(Action onOpen, Func<int> executeNonQueryFunc) : IDbConnection
+    private sealed class NonDbConnectionMock(
+        Action onOpen,
+        Func<int> executeNonQueryFunc,
+        IDbTransaction? transaction = null
+    ) : IDbConnection
     {
         [AllowNull]
         public string ConnectionString { get; set; } = string.Empty;
@@ -529,8 +619,8 @@ public sealed class SqlBulkExtensionsTests
 
         public void Close() => State = ConnectionState.Closed;
 
-        public IDbTransaction BeginTransaction() => new NonDbTransactionMock();
-        public IDbTransaction BeginTransaction(IsolationLevel il) => new NonDbTransactionMock();
+        public IDbTransaction BeginTransaction() => transaction ?? new NonDbTransactionMock();
+        public IDbTransaction BeginTransaction(IsolationLevel il) => BeginTransaction();
         public void ChangeDatabase(string databaseName) { }
 
         public IDbCommand CreateCommand() => new NonDbCommandMock(executeNonQueryFunc);
@@ -567,6 +657,15 @@ public sealed class SqlBulkExtensionsTests
         public IsolationLevel IsolationLevel => IsolationLevel.ReadCommitted;
         public void Commit() { }
         public void Rollback() { }
+        public void Dispose() { }
+    }
+
+    private sealed class FailingRollbackTransaction : IDbTransaction
+    {
+        public IDbConnection? Connection => null;
+        public IsolationLevel IsolationLevel => IsolationLevel.ReadCommitted;
+        public void Commit() { }
+        public void Rollback() => throw new InvalidOperationException("Transaction already ended");
         public void Dispose() { }
     }
 

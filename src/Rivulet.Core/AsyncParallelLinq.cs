@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
+using Rivulet.Core.Internal;
 using Rivulet.Core.Observability;
 using Rivulet.Core.Resilience;
 
@@ -97,9 +98,12 @@ public static class AsyncParallelLinq
                 },
                 token);
 
+            var operationId = new object();
             var workers = Enumerable.Range(0, effectiveMaxWorkers)
                 .Select(_ => Task.Run(async () =>
                     {
+                        OperationIdContext.Current.Value = operationId;
+
                         await foreach (var (idx, item) in channel.Reader.ReadAllAsync(token).ConfigureAwait(false))
                         {
                             if (options.Metrics is not null)
@@ -193,6 +197,7 @@ public static class AsyncParallelLinq
     /// </param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>An async enumerable that yields transformed results as they complete.</returns>
+    /// <exception cref="AggregateException">Thrown when <c>ErrorMode.CollectAndContinue</c> is used and one or more items or the source failed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the operation is cancelled via the cancellation token.</exception>
     [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
     public static async IAsyncEnumerable<TResult> SelectParallelStreamAsync<TSource, TResult>(
@@ -215,7 +220,7 @@ public static class AsyncParallelLinq
             var sharedFirstRealError = new StrongBox<Exception?>(null);
 
             var input = CreateBoundedInputChannel<(int idx, TSource item)>(options.ChannelCapacity);
-            var output = Channel.CreateBounded<(int idx, TResult result)>(
+            var output = Channel.CreateBounded<(int idx, TResult result, bool failed)>(
                 new BoundedChannelOptions(options.ChannelCapacity)
                 {
                     SingleReader = true,
@@ -261,15 +266,18 @@ public static class AsyncParallelLinq
                 },
                 token);
 
+            var operationId = new object();
             var workers = Enumerable.Range(0, effectiveMaxWorkers)
                 .Select(_ => Task.Run(async () =>
                     {
+                        OperationIdContext.Current.Value = operationId;
+
                         await foreach (var (idx, item) in input.Reader.ReadAllAsync(token).ConfigureAwait(false))
                         {
                             if (options.Metrics is not null)
                                 infrastructure.MetricsTracker.SetQueueDepth(input.Reader.Count);
 
-                            await ExecuteWorkerLoopBodyAsync(
+                            var succeeded = await ExecuteWorkerLoopBodyAsync(
                                     item,
                                     idx,
                                     taskSelector,
@@ -279,8 +287,13 @@ public static class AsyncParallelLinq
                                     errors,
                                     sharedFirstRealError,
                                     token,
-                                    (result, ct) => output.Writer.WriteAsync((idx, result), ct))
+                                    (result, ct) => output.Writer.WriteAsync((idx, result, false), ct))
                                 .ConfigureAwait(false);
+
+                            // A failed item must still advance the reorder cursor, or every later result stays buffered.
+                            // Skipped once cancelled, so that the marker write cannot add an error of its own.
+                            if (!succeeded && options.OrderedOutput && !token.IsCancellationRequested)
+                                await output.Writer.WriteAsync((idx, default!, true), token).ConfigureAwait(false);
                         }
                     },
                     token))
@@ -297,7 +310,7 @@ public static class AsyncParallelLinq
                         output.Writer.TryComplete();
                     }
                 },
-                token);
+                CancellationToken.None);
 
             // True only while suspended at a yield: if the finally runs then, the consumer stopped early (break, throw, dispose).
             var abandoned = false;
@@ -305,36 +318,38 @@ public static class AsyncParallelLinq
             {
                 if (options.OrderedOutput)
                 {
-                    var buffer = new Dictionary<int, TResult>(options.ChannelCapacity);
+                    var buffer = new Dictionary<int, (TResult result, bool failed)>(options.ChannelCapacity);
                     var nextIndex = 0;
 
-                    await foreach (var (idx, result) in output.Reader.ReadAllAsync(token).ConfigureAwait(false))
+                    await foreach (var (idx, result, failed) in output.Reader.ReadAllAsync(token).ConfigureAwait(false))
                     {
                         token.ThrowIfCancellationRequested();
 
-                        buffer[idx] = result;
+                        buffer[idx] = (result, failed);
 
-                        while (buffer.Remove(nextIndex, out var orderedResult))
+                        while (buffer.Remove(nextIndex, out var next))
                         {
+                            nextIndex++;
+                            if (next.failed) continue;
+
                             abandoned = true;
-                            yield return orderedResult;
+                            yield return next.result;
 
                             abandoned = false;
-                            nextIndex++;
                         }
                     }
 
-                    foreach (var idx in buffer.Keys.OrderBy(static k => k))
+                    foreach (var idx in buffer.Keys.OrderBy(static k => k).Where(idx => !buffer[idx].failed))
                     {
                         abandoned = true;
-                        yield return buffer[idx];
+                        yield return buffer[idx].result;
 
                         abandoned = false;
                     }
                 }
                 else
                 {
-                    await foreach (var (_, result) in output.Reader.ReadAllAsync(token).ConfigureAwait(false))
+                    await foreach (var (_, result, _) in output.Reader.ReadAllAsync(token).ConfigureAwait(false))
                     {
                         token.ThrowIfCancellationRequested();
                         abandoned = true;
@@ -376,6 +391,10 @@ public static class AsyncParallelLinq
                     // Determine how to handle errors based on error mode
                     case ErrorMode.CollectAndContinue:
                     {
+                        // Cancelled with no item errors: report the cancellation itself, as SelectParallelAsync does.
+                        if (errors.IsEmpty && taskException is OperationCanceledException && token.IsCancellationRequested)
+                            ExceptionDispatchInfo.Capture(taskException).Throw();
+
                         // Collect all errors (worker + source) and throw AggregateException
                         if (taskException != null || !errors.IsEmpty)
                         {
@@ -600,10 +619,11 @@ public static class AsyncParallelLinq
                     {
                         // Manual enumeration keeps one pending MoveNextAsync across timer wake-ups, so a stalled source
                         // still gets its partial batch flushed, without losing or re-reading an item.
-                        var enumerator = source.GetAsyncEnumerator(token);
+                        IAsyncEnumerator<TSource>? enumerator = null;
                         Task<bool>? moveNext = null;
                         try
                         {
+                            enumerator = source.GetAsyncEnumerator(token);
                             var flushTimer = Task.Delay(timeout, token);
 
                             while (true)
@@ -652,15 +672,35 @@ public static class AsyncParallelLinq
 #pragma warning restore CA1031
                             }
 
-                            await enumerator.DisposeAsync().ConfigureAwait(false);
+                            if (enumerator is not null)
+                                await enumerator.DisposeAsync().ConfigureAwait(false);
                         }
                     },
                     token);
 
-                await foreach (var batchResult in channel.Reader.ReadAllAsync(token).ConfigureAwait(false))
-                    yield return batchResult;
+                try
+                {
+                    await foreach (var batchResult in channel.Reader.ReadAllAsync(token).ConfigureAwait(false))
+                        yield return batchResult;
 
-                await producer.ConfigureAwait(false);
+                    // Source errors surface here.
+                    await producer.ConfigureAwait(false);
+                }
+                finally
+                {
+                    // The consumer may leave early: stop the producer, which would otherwise block on the full channel forever.
+                    await cts.CancelAsync().ConfigureAwait(false);
+                    try
+                    {
+                        await producer.ConfigureAwait(false);
+                    }
+#pragma warning disable CA1031 // Do not catch general exception types - already propagated above, or nobody is left to observe it
+                    catch (Exception)
+                    {
+                        // ignored
+                    }
+#pragma warning restore CA1031
+                }
             }
         }
         else
@@ -728,8 +768,9 @@ public static class AsyncParallelLinq
 
     /// <summary>
     ///     Executes a single item through the worker loop: acquire controller, process, handle result, handle errors, release.
+    ///     Returns false if the item failed.
     /// </summary>
-    private static async Task ExecuteWorkerLoopBodyAsync<TSource, TResult>(
+    private static async Task<bool> ExecuteWorkerLoopBodyAsync<TSource, TResult>(
         TSource item,
         int idx,
         Func<TSource, CancellationToken, ValueTask<TResult>> taskSelector,
@@ -799,6 +840,8 @@ public static class AsyncParallelLinq
         {
             ReleaseAdaptiveController(infrastructure.AdaptiveController, acquiredAdaptive, startTime, success);
         }
+
+        return success;
     }
 
     /// <summary>
@@ -810,11 +853,10 @@ public static class AsyncParallelLinq
         CancellationToken token
     )
     {
-        var progressTracker = options.Progress is not null
-            ? new ProgressTracker(totalItems, options.Progress, token)
-            : null;
-
-        var metricsTracker = MetricsTrackerBase.Create(options.Metrics, token);
+        // The trackers start background loops, so validate them first and create them last: nothing may throw afterwards.
+        options.Progress?.Validate();
+        if (options.Metrics?.OnMetricsSample is not null)
+            options.Metrics.Validate();
 
         var tokenBucket = options.RateLimit is not null
             ? new TokenBucket(options.RateLimit)
@@ -830,6 +872,12 @@ public static class AsyncParallelLinq
         var adaptiveController = options.AdaptiveConcurrency is not null
             ? new AdaptiveConcurrencyController(options.AdaptiveConcurrency)
             : null;
+
+        var progressTracker = options.Progress is not null
+            ? new ProgressTracker(totalItems, options.Progress, token)
+            : null;
+
+        var metricsTracker = MetricsTrackerBase.Create(options.Metrics, token);
 
         var effectiveMaxWorkers = options.AdaptiveConcurrency?.MaxConcurrency ?? options.MaxDegreeOfParallelism;
         metricsTracker.SetActiveWorkers(effectiveMaxWorkers);
@@ -856,7 +904,9 @@ public static class AsyncParallelLinq
         StrongBox<Exception?>? sharedFirstRealError = null
     )
     {
-        errors?.Add(ex);
+        // Only CollectAndContinue reads the list; collecting in other modes grows without bound on long streams.
+        if (options.ErrorMode == ErrorMode.CollectAndContinue)
+            errors?.Add(ex);
 
         if (sharedFirstRealError is not null && ex is not OperationCanceledException)
             Interlocked.CompareExchange(ref sharedFirstRealError.Value, ex, null);
@@ -866,7 +916,18 @@ public static class AsyncParallelLinq
 
         if (options.OnErrorAsync is not null)
         {
-            var cont = await options.OnErrorAsync(idx, ex).ConfigureAwait(false);
+            var cont = true;
+            try
+            {
+                cont = await options.OnErrorAsync(idx, ex).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // Do not catch general exception types - a failing callback must not kill the worker
+            catch (Exception callbackException)
+#pragma warning restore CA1031
+            {
+                RivuletEventSource.Log.CallbackFailed(nameof(ParallelOptionsRivulet.OnErrorAsync), callbackException.GetType().Name, callbackException.Message);
+            }
+
             if (!cont) await cts.CancelAsync().ConfigureAwait(false);
         }
 

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Rivulet.Base.Tests;
 using Rivulet.Core.Observability;
 
@@ -1141,5 +1142,185 @@ public sealed class BatchingTests
 
         results.Count.ShouldBe(3);
         attemptCounts[55].ShouldBe(2); // First batch retried once
+    }
+
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public Task BatchParallelStreamAsync_EarlyBreak_Completes(bool withBatchTimeout)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        return Run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        async Task Run()
+        {
+            await foreach (var _ in AsyncEnumerable.Range(0, 1_000).BatchParallelStreamAsync(
+                               10,
+                               static (batch, _) => ValueTask.FromResult(batch.Count),
+                               new() { MaxDegreeOfParallelism = 4, ChannelCapacity = 2 },
+                               withBatchTimeout ? TimeSpan.FromSeconds(1) : null,
+                               ct))
+                break;
+        }
+    }
+
+    [Fact]
+    public async Task BatchParallelStreamAsync_EarlyBreakWhileSourceStalls_CancelsPendingReadAndDisposesSource()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var sourceDisposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int[]? first = null;
+
+        // The timer flushes [1, 2, 3] while the next read is still pending; breaking then must cancel that read, not hang on it.
+        await Run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await sourceDisposed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        first.ShouldBe([1, 2, 3]);
+        return;
+
+        async Task Run()
+        {
+            await foreach (var batch in StallingSource(sourceDisposed, ct).BatchParallelStreamAsync(
+                               10,
+                               static (b, _) => ValueTask.FromResult(b.ToArray()),
+                               new() { MaxDegreeOfParallelism = 1 },
+                               TimeSpan.FromMilliseconds(50),
+                               ct))
+            {
+                first = batch;
+                break;
+            }
+        }
+
+        static async IAsyncEnumerable<int> StallingSource(TaskCompletionSource disposed, [EnumeratorCancellation] CancellationToken token = default)
+        {
+            try
+            {
+                yield return 1;
+                yield return 2;
+                yield return 3;
+
+                await Task.Delay(Timeout.Infinite, token);
+            }
+            finally
+            {
+                disposed.TrySetResult();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task BatchParallelStreamAsync_SourceStalls_TimeoutFlushesPartialBatchWithoutLosingItems()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var batches = new List<int[]>();
+
+        // The source only resumes after the consumer receives a batch, so without a timer-driven flush this never completes.
+        await Run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        batches[0].ShouldBe([1, 2, 3]);
+        batches.SelectMany(static b => b).ShouldBe(Enumerable.Range(1, 5));
+        return;
+
+        async Task Run()
+        {
+            await foreach (var batch in StallingSource(resume.Task, ct).BatchParallelStreamAsync(
+                               10,
+                               static (b, _) => ValueTask.FromResult(b.ToArray()),
+                               new() { MaxDegreeOfParallelism = 1, OrderedOutput = true },
+                               TimeSpan.FromMilliseconds(50),
+                               ct))
+            {
+                batches.Add(batch);
+                resume.TrySetResult();
+            }
+        }
+
+        static async IAsyncEnumerable<int> StallingSource(Task resume, [EnumeratorCancellation] CancellationToken token = default)
+        {
+            yield return 1;
+            yield return 2;
+            yield return 3;
+
+            await resume.WaitAsync(token);
+            yield return 4;
+            yield return 5;
+        }
+    }
+
+    [Fact]
+    public async Task BatchParallelStreamAsync_WithTimeout_PipelineFaults_StopsProducerAndDisposesSource()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var sourceDisposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            ChannelCapacity = 1,
+            OnThrottleAsync = static _ => throw new InvalidOperationException("throttle")
+        };
+
+        await Should.ThrowAsync<InvalidOperationException>(Run().WaitAsync(TimeSpan.FromSeconds(10), ct));
+        await sourceDisposed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        return;
+
+        async Task Run()
+        {
+            await foreach (var _ in Endless().BatchParallelStreamAsync(
+                               1,
+                               static async (batch, token) =>
+                               {
+                                   await Task.Delay(10, token);
+                                   return batch.Count;
+                               },
+                               options,
+                               TimeSpan.FromHours(1),
+                               ct)) { }
+        }
+
+        async IAsyncEnumerable<int> Endless([EnumeratorCancellation] CancellationToken token = default)
+        {
+            try
+            {
+                while (true)
+                {
+                    await Task.Yield();
+                    token.ThrowIfCancellationRequested();
+                    yield return 1;
+                }
+            }
+            finally
+            {
+                sourceDisposed.TrySetResult();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task BatchParallelStreamAsync_WithTimeout_GetAsyncEnumeratorThrows_ErrorReachesConsumer()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        await Should.ThrowAsync<NotSupportedException>(Run().WaitAsync(TimeSpan.FromSeconds(10), ct));
+        return;
+
+        async Task Run()
+        {
+            await foreach (var _ in new UnenumerableSource().BatchParallelStreamAsync(
+                               10,
+                               static (batch, _) => ValueTask.FromResult(batch.Count),
+                               batchTimeout: TimeSpan.FromSeconds(1),
+                               cancellationToken: ct)) { }
+        }
+    }
+
+    private sealed class UnenumerableSource : IAsyncEnumerable<int>
+    {
+        public IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("no enumerator");
     }
 }

@@ -561,4 +561,23 @@ public sealed class RateLimitingTests
         results.Count.ShouldBe(3);
         createdBucket.ShouldNotBeNull();
     }
+
+    [Fact]
+    public async Task TokenBucket_AcquireAsync_ReservesDebtAndRefundsOnCancel()
+    {
+        var bucket = new TokenBucket(new() { TokensPerSecond = 1, BurstCapacity = 1, TokensPerOperation = 1 });
+        bucket.TryAcquire().ShouldBeTrue();
+
+        using var cts = new CancellationTokenSource();
+        var waiters = Enumerable.Range(0, 10).Select(_ => bucket.AcquireAsync(cts.Token).AsTask()).ToArray();
+
+        // Each waiter holds a reservation (1 s apart at 1 token/s), so the queued debt shows as a negative balance.
+        bucket.GetAvailableTokens().ShouldBeLessThan(-5);
+
+        await cts.CancelAsync();
+        foreach (var waiter in waiters) await Should.ThrowAsync<TaskCanceledException>(waiter);
+
+        // Canceled waiters give their tokens back.
+        bucket.GetAvailableTokens().ShouldBeGreaterThan(-0.5);
+    }
 }

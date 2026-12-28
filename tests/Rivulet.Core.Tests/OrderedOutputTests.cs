@@ -270,4 +270,70 @@ public sealed class OrderedOutputTests
         startedItems.Count.ShouldBe(50);
         completedItems.Count.ShouldBe(50);
     }
+
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public async Task SelectParallelStreamAsync_OrderedOutput_MissingIndex_FlushesBufferedResultsInOrder(bool breakDuringFlush)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var results = new List<int>();
+
+        // Item 0 fails and is skipped: every later result is still yielded, in order.
+        await Run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        results.ShouldBe(breakDuringFlush ? new[] { 1 } : Enumerable.Range(1, 19).ToArray());
+        return;
+
+        async Task Run()
+        {
+            await foreach (var result in AsyncEnumerable.Range(0, 20).SelectParallelStreamAsync(
+                               static (i, _) => i == 0 ? throw new InvalidOperationException("item 0") : ValueTask.FromResult(i),
+                               new() { MaxDegreeOfParallelism = 4, OrderedOutput = true, ErrorMode = ErrorMode.BestEffort },
+                               ct))
+            {
+                results.Add(result);
+                if (breakDuringFlush) break;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task SelectParallelStreamAsync_OrderedOutput_FailedItem_DoesNotStallLaterResults()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var secondReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var results = new List<int>();
+
+        await Run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        results.ShouldBe([1, 2, 4]);
+        return;
+
+        async Task Run()
+        {
+            await foreach (var result in Source().SelectParallelStreamAsync(
+                               static (i, _) => i is 0 or 3 ? throw new InvalidOperationException("item") : ValueTask.FromResult(i),
+                               new() { MaxDegreeOfParallelism = 4, OrderedOutput = true, ErrorMode = ErrorMode.BestEffort },
+                               ct))
+            {
+                results.Add(result);
+                if (result == 2) secondReceived.TrySetResult();
+            }
+        }
+
+        // The source only ends once a result behind the failed item 0 has reached the consumer.
+        async IAsyncEnumerable<int> Source()
+        {
+            yield return 0;
+            yield return 1;
+            yield return 2;
+
+            await secondReceived.Task;
+            yield return 3;
+            yield return 4;
+        }
+    }
 }

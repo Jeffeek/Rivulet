@@ -392,6 +392,22 @@ public sealed class FileParallelExtensionsTests : TempDirectoryFixture
         Directory.GetFiles(TestDirectory).Length.ShouldBe(2);
     }
 
+    [Fact]
+    public async Task WriteAllText_WithoutOverwrite_WhenWriteFails_ShouldRemovePartialFileSoRetrySeesRealError()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var path = Path.Join(TestDirectory, "partial.txt");
+        var options = new FileOperationOptions
+        {
+            Encoding = Encoding.GetEncoding("us-ascii", EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback),
+            ParallelOptions = new() { MaxRetries = 1, BaseDelay = TimeSpan.FromMilliseconds(1), IsTransient = static _ => true }
+        };
+
+        await Should.ThrowAsync<EncoderFallbackException>(() => new[] { (path, "caf\u00e9") }.WriteAllTextParallelAsync(options, ct));
+
+        File.Exists(path).ShouldBeFalse();
+    }
+
     // StreamWriter asks for the encoder after the overwrite check, which lets the test create the target in between.
     private sealed class CallbackEncoding(Action onEncode) : UTF8Encoding
     {

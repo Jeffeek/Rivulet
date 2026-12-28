@@ -47,8 +47,18 @@ public static class DirectoryParallelExtensions
 
                         if (options.OnFileCompleteAsync == null) return result;
 
-                        var fileInfo = new FileInfo(filePath);
-                        var operationResult = new FileOperationResult { BytesProcessed = fileInfo.Length };
+                        // processFunc may have moved or deleted the file.
+                        long length;
+                        try
+                        {
+                            length = new FileInfo(filePath).Length;
+                        }
+                        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                        {
+                            length = 0;
+                        }
+
+                        var operationResult = new FileOperationResult { BytesProcessed = length };
                         await options.OnFileCompleteAsync(filePath, operationResult).ConfigureAwait(false);
 
                         return result;

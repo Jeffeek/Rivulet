@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using Rivulet.Core;
@@ -86,7 +87,14 @@ public static class SqlBulkExtensions
     )
     {
         var sqlOptions = options.SqlOptions ?? new SqlOptions();
-        var parallelOptions = sqlOptions.GetMergedParallelOptions();
+        var mergedOptions = sqlOptions.GetMergedParallelOptions();
+
+        // A batch whose OnBatchCompleteAsync threw is already committed: retrying it would write the rows twice.
+        var completeCallbackFailures = new ConcurrentDictionary<Exception, byte>();
+        var parallelOptions = new ParallelOptionsRivulet(mergedOptions)
+        {
+            IsTransient = ex => !completeCallbackFailures.ContainsKey(ex) && mergedOptions.IsTransient!(ex)
+        };
 
         var batches = items
             .Select(static (item, index) => (item, index))
@@ -103,6 +111,7 @@ public static class SqlBulkExtensions
                     commandBuilder,
                     options,
                     item.index,
+                    completeCallbackFailures,
                     ct),
                 parallelOptions,
                 cancellationToken)
@@ -118,65 +127,101 @@ public static class SqlBulkExtensions
         Func<IReadOnlyList<T>, IDbCommand, CancellationToken, ValueTask> commandBuilder,
         BulkOperationOptions options,
         int batchNumber,
+        ConcurrentDictionary<Exception, byte> completeCallbackFailures,
         CancellationToken cancellationToken
     )
     {
         if (options.OnBatchStartAsync != null)
             await options.OnBatchStartAsync(batch.Cast<object>().ToList(), batchNumber).ConfigureAwait(false);
 
+        var affectedRows = await WriteBatchAsync(
+                batch,
+                connectionFactory,
+                commandBuilder,
+                options,
+                batchNumber,
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        // Outside WriteBatchAsync: the batch is written, so nothing to roll back or to report as a batch error.
+        if (options.OnBatchCompleteAsync == null) return affectedRows;
+
+        try
+        {
+            await options.OnBatchCompleteAsync(batch.Cast<object>().ToList(), batchNumber, affectedRows)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            completeCallbackFailures.TryAdd(ex, 0);
+            throw;
+        }
+
+        return affectedRows;
+    }
+
+    private static async ValueTask<int> WriteBatchAsync<T>(
+        IReadOnlyList<T> batch,
+        Func<IDbConnection> connectionFactory,
+        Func<IReadOnlyList<T>, IDbCommand, CancellationToken, ValueTask> commandBuilder,
+        BulkOperationOptions options,
+        int batchNumber,
+        CancellationToken cancellationToken
+    )
+    {
         var connection = SqlConnectionHelper.CreateAndValidate(connectionFactory);
         var sqlOptions = options.SqlOptions ?? new SqlOptions();
 
-        using (connection)
+        try
         {
-            try
+            await SqlConnectionHelper.OpenConnectionIfNeededAsync(connection, sqlOptions, cancellationToken)
+                .ConfigureAwait(false);
+
+            var transaction = options.UseTransaction
+                ? connection.BeginTransaction(sqlOptions.IsolationLevel)
+                : null;
+
+            using (transaction)
             {
-                await SqlConnectionHelper.OpenConnectionIfNeededAsync(connection, sqlOptions, cancellationToken)
-                    .ConfigureAwait(false);
+                try
+                {
+                    using var command = connection.CreateCommand();
+                    command.CommandTimeout = sqlOptions.CommandTimeout;
 
-                var transaction = options.UseTransaction
-                    ? connection.BeginTransaction(sqlOptions.IsolationLevel)
-                    : null;
+                    if (transaction != null) command.Transaction = transaction;
 
-                using (transaction)
+                    await commandBuilder(batch, command, cancellationToken).ConfigureAwait(false);
+
+                    var affectedRows = await SqlConnectionHelper.ExecuteNonQueryAsync(command, cancellationToken)
+                        .ConfigureAwait(false);
+
+                    transaction?.Commit();
+
+                    return affectedRows;
+                }
+                catch (Exception ex)
                 {
                     try
                     {
-                        using var command = connection.CreateCommand();
-                        command.CommandTimeout = sqlOptions.CommandTimeout;
-
-                        if (transaction != null) command.Transaction = transaction;
-
-                        await commandBuilder(batch, command, cancellationToken).ConfigureAwait(false);
-
-                        var affectedRows = await SqlConnectionHelper.ExecuteNonQueryAsync(command, cancellationToken)
-                            .ConfigureAwait(false);
-
-                        transaction?.Commit();
-
-                        if (options.OnBatchCompleteAsync != null)
-                        {
-                            await options.OnBatchCompleteAsync(batch.Cast<object>().ToList(), batchNumber, affectedRows)
-                                .ConfigureAwait(false);
-                        }
-
-                        return affectedRows;
-                    }
-                    catch (Exception ex)
-                    {
                         transaction?.Rollback();
-
-                        if (options.OnBatchErrorAsync != null)
-                            await options.OnBatchErrorAsync(batch.Cast<object>().ToList(), batchNumber, ex).ConfigureAwait(false);
-
-                        throw;
                     }
+#pragma warning disable CA1031 // A failed rollback (dropped connection, ended transaction) must not hide the original error
+                    catch
+#pragma warning restore CA1031
+                    {
+                        // Disposing the transaction is all that is left to do.
+                    }
+
+                    if (options.OnBatchErrorAsync != null)
+                        await options.OnBatchErrorAsync(batch.Cast<object>().ToList(), batchNumber, ex).ConfigureAwait(false);
+
+                    throw;
                 }
             }
-            finally
-            {
-                SqlConnectionHelper.CloseConnectionIfNeeded(connection, sqlOptions);
-            }
+        }
+        finally
+        {
+            SqlConnectionHelper.ReleaseConnectionIfNeeded(connection, sqlOptions);
         }
     }
 }

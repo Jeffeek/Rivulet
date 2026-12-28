@@ -194,4 +194,52 @@ public sealed class RivuletStructuredLogListenerTests : IDisposable
         // Should not throw even though there's no file writer
         loggedLines.ShouldNotBeNull();
     }
+
+    [Fact]
+    public async Task RivuletStructuredLogListener_DoubleDispose_AsyncThenSync_ShouldNotThrow()
+    {
+        var filePath = Path.Join(Path.GetTempPath(), $"rivulet-regression-{Guid.NewGuid()}.json");
+
+        try
+        {
+            var listener = new RivuletStructuredLogListener(filePath);
+
+            await listener.DisposeAsync();
+            // ReSharper disable once MethodHasAsyncOverload
+            listener.Dispose(); // second dispose — must not throw
+        }
+        finally
+        {
+            TestCleanupHelper.RetryDeleteFile(filePath);
+        }
+    }
+
+    [Fact]
+    public async Task RivuletStructuredLogListener_DoubleDispose_SyncThenAsync_ShouldNotThrow()
+    {
+        var filePath = Path.Join(Path.GetTempPath(), $"rivulet-regression-{Guid.NewGuid()}.json");
+
+        try
+        {
+            var listener = new RivuletStructuredLogListener(filePath);
+
+            // ReSharper disable once MethodHasAsyncOverload
+            listener.Dispose();
+            await listener.DisposeAsync(); // second dispose — must not throw
+        }
+        finally
+        {
+            TestCleanupHelper.RetryDeleteFile(filePath);
+        }
+    }
+
+    [Fact]
+    public async Task RivuletStructuredLogListener_WithAction_DoubleDispose_ShouldNotThrow()
+    {
+        var listener = new RivuletStructuredLogListener(static _ => { });
+
+        await listener.DisposeAsync();
+        // ReSharper disable once MethodHasAsyncOverload
+        listener.Dispose(); // second dispose — must not throw
+    }
 }

@@ -267,4 +267,15 @@ public sealed class VirtualTimeProviderTests
         ex.ParamName.ShouldBe("duration");
         ex.Message.ShouldContain("Duration cannot be negative");
     }
+
+    [Fact]
+    public async Task Dispose_WithPendingDelay_CancelsIt()
+    {
+        var timeProvider = new VirtualTimeProvider();
+        var delay = timeProvider.CreateDelay(TimeSpan.FromHours(1));
+
+        timeProvider.Dispose();
+
+        await Should.ThrowAsync<TaskCanceledException>(delay.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+    }
 }

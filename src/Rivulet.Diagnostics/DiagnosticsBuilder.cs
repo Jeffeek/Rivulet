@@ -5,6 +5,8 @@ namespace Rivulet.Diagnostics;
 
 /// <summary>
 ///     Fluent builder for configuring Rivulet diagnostics.
+///     If adding a listener fails, the builder disposes the listeners added so far and rethrows.
+///     Adding to a disposed builder throws <see cref="ObjectDisposedException" />.
 /// </summary>
 /// <example>
 ///     <code>
@@ -20,7 +22,7 @@ namespace Rivulet.Diagnostics;
 ///         }
 ///     })
 ///     .Build();
-/// 
+///
 /// await Enumerable.Range(1, 100)
 ///     .SelectParallelAsync(async (x, ct) => await ProcessAsync(x, ct), new ParallelOptionsRivulet
 ///     {
@@ -65,21 +67,22 @@ public sealed class DiagnosticsBuilder : IDisposable, IAsyncDisposable
     /// </summary>
     public void Dispose()
     {
+        // Dispose outside the lock: an aggregator waits for its callback, which may itself call Dispose
         lock (_disposeLock)
         {
             if (_disposed) return;
 
             _disposed = true;
-
-            // Dispose synchronous listeners
-            ListenerCollectionDisposalHelper.DisposeAll(_listeners);
-            _listeners.Clear();
-
-            // For async listeners, we can only dispose them synchronously (not ideal but necessary for IDisposable)
-            // Users should prefer DisposeAsync for proper async disposal
-            ListenerCollectionDisposalHelper.DisposeAllAsyncBlocking(_asyncListeners);
-            _asyncListeners.Clear();
         }
+
+        // Dispose synchronous listeners
+        ListenerCollectionDisposalHelper.DisposeAll(_listeners);
+        _listeners.Clear();
+
+        // For async listeners, we can only dispose them synchronously (not ideal but necessary for IDisposable)
+        // Users should prefer DisposeAsync for proper async disposal
+        ListenerCollectionDisposalHelper.DisposeAllAsyncBlocking(_asyncListeners);
+        _asyncListeners.Clear();
     }
 
     /// <summary>
@@ -87,11 +90,8 @@ public sealed class DiagnosticsBuilder : IDisposable, IAsyncDisposable
     /// </summary>
     /// <param name="useColors">Whether to use console colors. Default is true.</param>
     /// <returns>The builder for chaining.</returns>
-    public DiagnosticsBuilder AddConsoleListener(bool useColors = true)
-    {
-        _listeners.Add(new RivuletConsoleListener(useColors));
-        return this;
-    }
+    public DiagnosticsBuilder AddConsoleListener(bool useColors = true) =>
+        Add(_listeners, () => new RivuletConsoleListener(useColors));
 
     /// <summary>
     ///     Adds a file listener to the diagnostics pipeline.
@@ -99,33 +99,24 @@ public sealed class DiagnosticsBuilder : IDisposable, IAsyncDisposable
     /// <param name="filePath">The path to the log file.</param>
     /// <param name="maxFileSizeBytes">Maximum file size before rotation. Default is 10MB.</param>
     /// <returns>The builder for chaining.</returns>
-    public DiagnosticsBuilder AddFileListener(string filePath, long maxFileSizeBytes = 10 * 1024 * 1024)
-    {
-        _asyncListeners.Add(new RivuletFileListener(filePath, maxFileSizeBytes));
-        return this;
-    }
+    public DiagnosticsBuilder AddFileListener(string filePath, long maxFileSizeBytes = 10 * 1024 * 1024) =>
+        Add(_asyncListeners, () => new RivuletFileListener(filePath, maxFileSizeBytes));
 
     /// <summary>
     ///     Adds a structured log listener to the diagnostics pipeline.
     /// </summary>
     /// <param name="filePath">The path to the JSON lines log file.</param>
     /// <returns>The builder for chaining.</returns>
-    public DiagnosticsBuilder AddStructuredLogListener(string filePath)
-    {
-        _asyncListeners.Add(new RivuletStructuredLogListener(filePath));
-        return this;
-    }
+    public DiagnosticsBuilder AddStructuredLogListener(string filePath) =>
+        Add(_asyncListeners, () => new RivuletStructuredLogListener(filePath));
 
     /// <summary>
     ///     Adds a structured log listener with a custom log action.
     /// </summary>
     /// <param name="logAction">Action to invoke with each JSON log line.</param>
     /// <returns>The builder for chaining.</returns>
-    public DiagnosticsBuilder AddStructuredLogListener(Action<string> logAction)
-    {
-        _asyncListeners.Add(new RivuletStructuredLogListener(logAction));
-        return this;
-    }
+    public DiagnosticsBuilder AddStructuredLogListener(Action<string> logAction) =>
+        Add(_asyncListeners, () => new RivuletStructuredLogListener(logAction));
 
     /// <summary>
     ///     Adds a metrics aggregator to the diagnostics pipeline.
@@ -136,13 +127,14 @@ public sealed class DiagnosticsBuilder : IDisposable, IAsyncDisposable
     public DiagnosticsBuilder AddMetricsAggregator(
         TimeSpan aggregationWindow,
         Action<IReadOnlyList<AggregatedMetrics>> onAggregation
-    )
-    {
-        var aggregator = new MetricsAggregator(aggregationWindow);
-        aggregator.OnAggregation += onAggregation;
-        _asyncListeners.Add(aggregator);
-        return this;
-    }
+    ) => Add(
+        _asyncListeners,
+        () =>
+        {
+            var aggregator = new MetricsAggregator(aggregationWindow);
+            aggregator.OnAggregation += onAggregation;
+            return aggregator;
+        });
 
     /// <summary>
     ///     Adds a Prometheus exporter to the diagnostics pipeline.
@@ -151,8 +143,9 @@ public sealed class DiagnosticsBuilder : IDisposable, IAsyncDisposable
     /// <returns>The builder for chaining.</returns>
     public DiagnosticsBuilder AddPrometheusExporter(out PrometheusExporter exporter)
     {
-        exporter = new();
-        _listeners.Add(exporter);
+        PrometheusExporter? created = null;
+        Add(_listeners, () => created = new PrometheusExporter());
+        exporter = created!;
         return this;
     }
 
@@ -162,15 +155,33 @@ public sealed class DiagnosticsBuilder : IDisposable, IAsyncDisposable
     /// <param name="exporter">The PrometheusExporter instance to use for retrieving metrics.</param>
     /// <param name="options">Optional health check options.</param>
     /// <returns>The builder for chaining.</returns>
-    public DiagnosticsBuilder AddHealthCheck(PrometheusExporter exporter, RivuletHealthCheckOptions? options = null)
-    {
-        _listeners.Add(new RivuletHealthCheck(exporter, options));
-        return this;
-    }
+    public DiagnosticsBuilder AddHealthCheck(PrometheusExporter exporter, RivuletHealthCheckOptions? options = null) =>
+        Add(_listeners, () => new RivuletHealthCheck(exporter, options));
 
     /// <summary>
     ///     Builds and returns the diagnostics configuration.
     /// </summary>
     /// <returns>The builder instance for disposal.</returns>
     public DiagnosticsBuilder Build() => this;
+
+    private DiagnosticsBuilder Add<T>(ICollection<T> listeners, Func<T> create)
+    {
+        try
+        {
+            // Creating under the lock keeps a listener from being added while DisposeAsync enumerates
+            lock (_disposeLock)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                listeners.Add(create());
+            }
+        }
+        catch
+        {
+            // In a "using var d = new DiagnosticsBuilder().AddX().AddY()" chain nobody else can dispose these
+            Dispose();
+            throw;
+        }
+
+        return this;
+    }
 }

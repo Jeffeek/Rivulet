@@ -669,4 +669,150 @@ public sealed class CircuitBreakerTests
                 t.Item2 == CircuitBreakerState.HalfOpen || t.Item2 == CircuitBreakerState.Closed);
         }
     }
+
+    [Fact]
+    public async Task CircuitBreaker_HalfOpen_LimitsConcurrentProbeRequests()
+    {
+        const int successThreshold = 2;
+        var cb = new CircuitBreaker(new CircuitBreakerOptions
+        {
+            FailureThreshold = 2,
+            SuccessThreshold = successThreshold,
+            OpenTimeout = TimeSpan.FromMilliseconds(100)
+        });
+
+        // Open the circuit
+        for (var i = 0; i < 2; i++)
+        {
+            try
+            {
+                await cb.ExecuteAsync<int>(
+                    static () => throw new InvalidOperationException("fail"),
+                    TestContext.Current.CancellationToken);
+            }
+            catch (InvalidOperationException) { }
+        }
+
+        cb.State.ShouldBe(CircuitBreakerState.Open);
+
+        // Wait for OpenTimeout to allow HalfOpen transition
+        await Task.Delay(150, TestContext.Current.CancellationToken);
+
+        // Now fire many concurrent requests — only SuccessThreshold should be allowed through
+        var allowedCount = 0;
+        var rejectedCount = 0;
+        var tasks = Enumerable.Range(0, 20).Select(async _ =>
+        {
+            try
+            {
+                await cb.ExecuteAsync(static async () =>
+                    {
+                        await Task.Delay(50, TestContext.Current.CancellationToken); // Hold the slot
+                        return 1;
+                    },
+                    TestContext.Current.CancellationToken);
+
+                Interlocked.Increment(ref allowedCount);
+            }
+            catch (CircuitBreakerOpenException)
+            {
+                Interlocked.Increment(ref rejectedCount);
+            }
+        }).ToArray();
+
+        await Task.WhenAll(tasks);
+
+        // Only SuccessThreshold requests should have been allowed through
+        allowedCount.ShouldBe(successThreshold);
+        rejectedCount.ShouldBe(20 - successThreshold);
+    }
+
+    [Fact]
+    public async Task CircuitBreaker_HalfOpen_PermitsRefreshedOnReopen()
+    {
+        var cb = new CircuitBreaker(new CircuitBreakerOptions
+        {
+            FailureThreshold = 1,
+            SuccessThreshold = 2,
+            OpenTimeout = TimeSpan.FromMilliseconds(50)
+        });
+
+        // Open the circuit
+        try
+        {
+            await cb.ExecuteAsync<int>(
+                static () => throw new InvalidOperationException("fail"),
+                TestContext.Current.CancellationToken);
+        }
+        catch (InvalidOperationException) { }
+
+        cb.State.ShouldBe(CircuitBreakerState.Open);
+
+        // Wait for HalfOpen
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        // First probe — fail it to re-open
+        try
+        {
+            await cb.ExecuteAsync<int>(
+                static () => throw new InvalidOperationException("probe fail"),
+                TestContext.Current.CancellationToken);
+        }
+        catch (InvalidOperationException) { }
+
+        cb.State.ShouldBe(CircuitBreakerState.Open);
+
+        // Wait for HalfOpen again
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        // Permits should be refreshed — should be able to probe again
+        var result = await cb.ExecuteAsync(static () => ValueTask.FromResult(42), TestContext.Current.CancellationToken);
+        result.ShouldBe(42);
+    }
+
+    [Fact]
+    public async Task CircuitBreaker_HalfOpen_ExhaustedPermits_ThrowsWithHalfOpenState()
+    {
+        var cb = new CircuitBreaker(new CircuitBreakerOptions
+        {
+            FailureThreshold = 2,
+            SuccessThreshold = 1,
+            OpenTimeout = TimeSpan.FromMilliseconds(50)
+        });
+
+        // Open the circuit
+        for (var i = 0; i < 2; i++)
+        {
+            try
+            {
+                await cb.ExecuteAsync<int>(
+                    static () => throw new InvalidOperationException("fail"),
+                    TestContext.Current.CancellationToken);
+            }
+            catch (InvalidOperationException) { }
+        }
+
+        // Wait for HalfOpen
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+
+        // Use the one permit (SuccessThreshold = 1)
+        // Hold it open with a long-running task so it doesn't close the circuit
+        var holdPermit = cb.ExecuteAsync(static async () =>
+            {
+                await Task.Delay(500, TestContext.Current.CancellationToken);
+                return 1;
+            },
+            TestContext.Current.CancellationToken);
+
+        // Additional request while permit is held should be rejected with HalfOpen state
+        var ex = await Should.ThrowAsync<CircuitBreakerOpenException>(async () =>
+            await cb.ExecuteAsync(
+                static () => ValueTask.FromResult(1),
+                TestContext.Current.CancellationToken));
+
+        ex.State.ShouldBe(CircuitBreakerState.HalfOpen);
+
+        // Clean up the held task
+        await holdPermit;
+    }
 }

@@ -18,6 +18,41 @@ public sealed class DemoExecutorSqlTests
         return monitor;
     }
 
+    [Fact]
+    public async Task InMemoryConnectionString_LastConnectionClosed_DropsTheDatabase()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var connectionString = DemoExecutor.InMemoryConnectionString($"rivulet-lab-test-{Guid.NewGuid():N}");
+
+        await using (var keeper = new SqliteConnection(connectionString))
+        {
+            await keeper.OpenAsync(ct);
+            await using var create = keeper.CreateCommand();
+            create.CommandText = "CREATE TABLE Kept (Id INTEGER)";
+            await create.ExecuteNonQueryAsync(ct);
+
+            // Workers come and go while the keeper holds the database open.
+            for (var i = 0; i < 2; i++)
+            {
+                await using var worker = new SqliteConnection(connectionString);
+                await worker.OpenAsync(ct);
+                (await TableCount(worker)).ShouldBe(1);
+            }
+        }
+
+        await using var later = new SqliteConnection(connectionString);
+        await later.OpenAsync(ct);
+        (await TableCount(later)).ShouldBe(0);
+        return;
+
+        async Task<long> TableCount(SqliteConnection connection)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'Kept'";
+            return (long)(await command.ExecuteScalarAsync(ct))!;
+        }
+    }
+
     [
         Theory,
         InlineData("SQLite", "ReadCommitted", 30),

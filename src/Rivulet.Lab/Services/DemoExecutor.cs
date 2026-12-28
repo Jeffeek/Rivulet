@@ -1066,11 +1066,14 @@ internal static class DemoExecutor
 
     // ── Generic SQL (real SQLite in-memory) ──────────────────────────────────
 
+    // Pooling=False: every run has its own database name, so a pooled connection would only keep a finished run's data alive.
+    internal static string InMemoryConnectionString(string dbName) => $"Data Source=file:{dbName}?mode=memory&cache=shared;Pooling=False";
+
     public static async Task RunSqlAsync(CancellationToken ct, SqlRunOptions o, DemoRunMonitor? monitor = null)
     {
         monitor ??= new DemoRunMonitor();
         var dbName = $"rivulet-lab-sql-{Guid.NewGuid():N}";
-        var connectionString = $"Data Source=file:{dbName}?mode=memory&cache=shared";
+        var connectionString = InMemoryConnectionString(dbName);
 #pragma warning disable CA2007
         await using var keeper = new SqliteConnection(connectionString);
 #pragma warning restore CA2007
@@ -1240,7 +1243,7 @@ internal static class DemoExecutor
         var total = Math.Max(1, o.TotalRows);
         var batches = (int)Math.Ceiling(total / (double)batchSize);
         var dbName = $"rivulet-lab-{provider.ToLowerInvariant()}-{Guid.NewGuid():N}";
-        var connectionString = $"Data Source=file:{dbName}?mode=memory&cache=shared";
+        var connectionString = InMemoryConnectionString(dbName);
 
 #pragma warning disable CA2007
         await using var keeper = new SqliteConnection(connectionString);

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Rivulet.Base.Tests;
@@ -239,5 +240,49 @@ public sealed class ParallelBackgroundServiceTests
 
         protected override ValueTask ProcessItemAsync(int item, CancellationToken cancellationToken) =>
             ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ItemTimeout_FaultsInsteadOfStoppingSilently()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var service = new StallingBackgroundService(
+            TestDataGenerators.GenerateItemsAsync(1),
+            new() { PerItemTimeout = TimeSpan.FromMilliseconds(20) });
+
+        await service.StartAsync(ct);
+
+        await Should.ThrowAsync<OperationCanceledException>(service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10), ct));
+    }
+
+    [Fact]
+    public async Task StopAsync_IdleServiceWithCollectAndContinue_EndsWithoutFault()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var service = new StallingBackgroundService(Idle(ct), new() { ErrorMode = ErrorMode.CollectAndContinue });
+
+        await service.StartAsync(ct);
+        await idle.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await service.StopAsync(ct);
+
+        await service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        return;
+
+        async IAsyncEnumerable<int> Idle([EnumeratorCancellation] CancellationToken token = default)
+        {
+            idle.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            yield break;
+        }
+    }
+
+    private sealed class StallingBackgroundService(IAsyncEnumerable<int> items, ParallelOptionsRivulet options)
+        : ParallelBackgroundService<int>(NullLogger<StallingBackgroundService>.Instance, options)
+    {
+        protected override IAsyncEnumerable<int> GetItemsAsync(CancellationToken cancellationToken) => items;
+
+        protected override async ValueTask ProcessItemAsync(int item, CancellationToken cancellationToken) =>
+            await Task.Delay(Timeout.Infinite, cancellationToken);
     }
 }

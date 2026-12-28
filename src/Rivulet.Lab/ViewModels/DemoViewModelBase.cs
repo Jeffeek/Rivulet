@@ -18,9 +18,18 @@ public abstract partial class DemoViewModelBase : ObservableObject
     private readonly Stopwatch _clock = new();
     private CancellationTokenSource? _runCts;
     private bool _runEndedBeforeTick;
+    private Task? _runTask;
 
     /// <summary>Live state populated by <see cref="DemoExecutor" /> from the real library run.</summary>
-    protected DemoRunMonitor? Monitor { get; private set; }
+    /// <remarks>Volatile: pool threads read it right after checking the run token, and Start() cancels before it assigns.</remarks>
+    protected DemoRunMonitor? Monitor
+    {
+        get => Volatile.Read(ref field);
+        private set => Volatile.Write(ref field, value);
+    }
+
+    /// <summary>Completes when every library run started by this screen, including canceled ones still cleaning up, has ended.</summary>
+    internal Task RunCompletion => _runTask ?? Task.CompletedTask;
 
     /// <summary>Creates a fresh live-state monitor for the upcoming run.</summary>
     protected void BeginRun() => Monitor = new DemoRunMonitor();
@@ -196,7 +205,9 @@ public abstract partial class DemoViewModelBase : ObservableObject
     private void StartLibraryExercise()
     {
         var token = RunToken;
-        _ = Task.Run(() => RunLibraryDemoAsync(token), CancellationToken.None);
+        var run = Task.Run(() => RunLibraryDemoAsync(token), CancellationToken.None);
+        // A restarted run can begin while the canceled one is still cleaning up; track both, never an ever-growing chain.
+        _runTask = _runTask is { IsCompleted: false } previous ? Task.WhenAll(previous, run) : run;
     }
 
     /// <summary>Runs the real library call bound to the current monitor and records completion/failure.</summary>
@@ -205,8 +216,10 @@ public abstract partial class DemoViewModelBase : ObservableObject
         CancellationToken cancellationToken
     )
     {
+        // Read the monitor before the token: Start() cancels the old token before it assigns the new monitor, so a
+        // canceled run can never go on to complete the next run's monitor.
         var monitor = Monitor;
-        if (monitor is null) return;
+        if (monitor is null || cancellationToken.IsCancellationRequested) return;
 
         try
         {

@@ -4,6 +4,7 @@ using CsvHelper;
 using Rivulet.Core;
 using Rivulet.Csv.Internal;
 using Rivulet.IO.Base;
+using Rivulet.IO.Internal;
 
 namespace Rivulet.Csv;
 
@@ -553,18 +554,15 @@ public static class CsvParallelExtensions
         if (options.OnFileStartAsync != null)
             await options.OnFileStartAsync(fileConfig.Path).ConfigureAwait(false);
 
-#pragma warning disable CA2000 // Dispose objects before losing scope - all resources properly disposed in finally block
-        Stream? stream = null;
-        CsvReader? csv = null;
-#pragma warning restore CA2000
         long recordCount = 0;
+        long bytesProcessed;
 
-        try
+#pragma warning disable CA2007 // ConfigureAwait not applicable to await using
+        await using (var stream = CsvOperationHelper.CreateReadStream(fileConfig.Path, options))
         {
-            stream = CsvOperationHelper.CreateReadStream(fileConfig.Path, options);
-
             var readerOptions = CreateReaderOptions(fileConfig, options);
-            csv = CsvReader.Create(stream, readerOptions, leaveOpen: false);
+            await using var csv = CsvReader.Create(stream, readerOptions, leaveOpen: false);
+#pragma warning restore CA2007
 
             var parallelism = fileConfig.Configuration?.CsvHelperParallelism
                               ?? options.FileConfiguration.CsvHelperParallelism;
@@ -588,23 +586,12 @@ public static class CsvParallelExtensions
                 }
             }
 
-            if (options.OnFileCompleteAsync == null)
-                yield break;
+            bytesProcessed = stream.Position;
+        }
 
-            var result = new FileOperationResult
-            {
-                BytesProcessed = stream.Position,
-                RecordCount = recordCount
-            };
-            await options.OnFileCompleteAsync(fileConfig.Path, result).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (csv != null)
-                await csv.DisposeAsync().ConfigureAwait(false);
-            if (stream != null)
-                await stream.DisposeAsync().ConfigureAwait(false);
-        }
+        // After disposal, so the callback can move or delete the file. Reached only when the enumeration completed.
+        if (options.OnFileCompleteAsync != null)
+            await options.OnFileCompleteAsync(fileConfig.Path, new() { BytesProcessed = bytesProcessed, RecordCount = recordCount }).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -703,31 +690,43 @@ public static class CsvParallelExtensions
                 CsvOperationHelper.EnsureDirectoryExists(write.Path, options);
                 CsvOperationHelper.ValidateOverwrite(write.Path, options);
 
-#pragma warning disable CA2007 // ConfigureAwait not applicable to await using
-                await using var stream = CsvOperationHelper.CreateWriteStream(write.Path, options);
-                await using var textWriter = new StreamWriter(stream, options.Encoding, leaveOpen: true);
-#pragma warning restore CA2007
-
+                // Before the stream is opened: a throwing callback must not truncate an existing file.
                 var writerOptions = CreateWriterOptions(write, options);
 
+                // Set once the stream exists: a CreateNew that failed because the file exists must not delete it.
+                var created = false;
+                try
+                {
 #pragma warning disable CA2007 // ConfigureAwait not applicable to await using
-                await using var csv = CsvWriter.Create(textWriter, writerOptions, leaveOpen: false);
+                    await using var stream = CsvOperationHelper.CreateWriteStream(write.Path, options);
+                    created = true;
+                    await using var textWriter = new StreamWriter(stream, options.Encoding, leaveOpen: true);
+                    await using var csv = CsvWriter.Create(textWriter, writerOptions, leaveOpen: false);
 #pragma warning restore CA2007
 
-                var parallelism = write.Configuration?.CsvHelperParallelism
-                                  ?? options.FileConfiguration.CsvHelperParallelism;
+                    var parallelism = write.Configuration?.CsvHelperParallelism
+                                      ?? options.FileConfiguration.CsvHelperParallelism;
 
-                if (parallelism.HasValue)
-                    await csv.ParallelWriteRecordsAsync(write.Records, parallelism.Value, cancellationToken).ConfigureAwait(false);
-                else
-                    await csv.WriteRecordsAsync(write.Records, cancellationToken).ConfigureAwait(false);
-                await textWriter.FlushAsync(cancellationToken).ConfigureAwait(false);
+                    if (parallelism.HasValue)
+                        await csv.ParallelWriteRecordsAsync(write.Records, parallelism.Value, cancellationToken).ConfigureAwait(false);
+                    else
+                        await csv.WriteRecordsAsync(write.Records, cancellationToken).ConfigureAwait(false);
 
-                return new FileOperationResult
+                    // Flushes the CsvWriter buffer to the destination too; Position would miss the buffered bytes.
+                    await csv.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+                    return new FileOperationResult
+                    {
+                        BytesProcessed = stream.Position,
+                        RecordCount = write.Records.Count
+                    };
+                }
+                // The locals above are disposed before this runs, so the file is closed when it is deleted.
+                catch when (created && !options.OverwriteExisting)
                 {
-                    BytesProcessed = stream.Position,
-                    RecordCount = write.Records.Count
-                };
+                    FileOperationHelper.TryDelete(write.Path);
+                    throw;
+                }
             },
             options);
 }

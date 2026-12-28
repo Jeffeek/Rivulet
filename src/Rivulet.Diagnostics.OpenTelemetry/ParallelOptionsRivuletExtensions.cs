@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Rivulet.Core;
+using Rivulet.Core.Internal;
 using Rivulet.Core.Resilience;
 
 namespace Rivulet.Diagnostics.OpenTelemetry;
@@ -37,7 +38,8 @@ public static class ParallelOptionsRivuletExtensions
         bool trackRetries
     )
     {
-        var itemActivities = new ConcurrentDictionary<int, Activity>();
+        // Keyed by operation and index: concurrent and nested operations may share one traced options instance.
+        var itemActivities = new ConcurrentDictionary<(object? Operation, int Index), Activity>();
         var asyncLocalActivity = new AsyncLocal<Activity?>();
 
         // MaxRetries is copied by the constructor, which keeps track of whether it was set explicitly.
@@ -59,23 +61,24 @@ public static class ParallelOptionsRivuletExtensions
             OnDrainAsync = options.OnDrainAsync,
             OnStartItemAsync = index =>
             {
-                if (!itemActivities.ContainsKey(index))
+                var key = ItemKey(index);
+                if (!itemActivities.ContainsKey(key))
                 {
                     var activity = RivuletActivitySource.StartItemActivity(operationName, index);
                     if (activity is null)
                         return options.OnStartItemAsync?.Invoke(index) ?? ValueTask.CompletedTask;
 
-                    itemActivities[index] = activity;
+                    itemActivities[key] = activity;
                     asyncLocalActivity.Value = activity;
                 }
                 else
-                    asyncLocalActivity.Value = itemActivities.GetValueOrDefault(index);
+                    asyncLocalActivity.Value = itemActivities.GetValueOrDefault(key);
 
                 return options.OnStartItemAsync?.Invoke(index) ?? ValueTask.CompletedTask;
             },
             OnCompleteItemAsync = index =>
             {
-                if (!itemActivities.TryRemove(index, out var activity))
+                if (!itemActivities.TryRemove(ItemKey(index), out var activity))
                     return options.OnCompleteItemAsync?.Invoke(index) ?? ValueTask.CompletedTask;
 
                 RivuletActivitySource.RecordSuccess(activity, 1);
@@ -88,7 +91,7 @@ public static class ParallelOptionsRivuletExtensions
             OnRetryAsync = trackRetries
                 ? (index, attemptNumber, exception) =>
                 {
-                    var activity = GetItemActivity(asyncLocalActivity, itemActivities, index);
+                    var activity = itemActivities.GetValueOrDefault(ItemKey(index));
                     if (activity is not null)
                         RivuletActivitySource.RecordRetry(activity, attemptNumber, exception);
 
@@ -97,9 +100,8 @@ public static class ParallelOptionsRivuletExtensions
                 : options.OnRetryAsync,
             OnErrorAsync = async (index, exception) =>
             {
-                var activity = GetItemActivity(asyncLocalActivity, itemActivities, index);
-
-                if (activity is null)
+                // Core calls OnErrorAsync only after the last attempt, so the span always ends here.
+                if (!itemActivities.TryRemove(ItemKey(index), out var activity))
                     return options.OnErrorAsync is null || await options.OnErrorAsync(index, exception).ConfigureAwait(false);
 
                 var previousActivity = Activity.Current;
@@ -107,12 +109,19 @@ public static class ParallelOptionsRivuletExtensions
                 {
                     Activity.Current = activity;
 
-                    var isTransient = options.IsTransient?.Invoke(exception) ?? false;
-                    RivuletActivitySource.RecordError(activity, exception, isTransient);
+                    var isTransient = false;
+                    try
+                    {
+                        isTransient = options.IsTransient?.Invoke(exception) ?? false;
+                    }
+#pragma warning disable CA1031 // Do not catch general exception types - Core also treats a throwing predicate as non-transient
+                    catch (Exception)
+                    {
+                        // ignored
+                    }
+#pragma warning restore CA1031
 
-                    // Core calls OnErrorAsync only after the last attempt, so the span always ends here.
-                    if (!itemActivities.TryRemove(index, out _))
-                        return options.OnErrorAsync is null || await options.OnErrorAsync(index, exception).ConfigureAwait(false);
+                    RivuletActivitySource.RecordError(activity, exception, isTransient);
 
                     try
                     {
@@ -139,7 +148,7 @@ public static class ParallelOptionsRivuletExtensions
 
     private static CircuitBreakerOptions? CreateCircuitBreakerOptions(
         CircuitBreakerOptions? sourceOptions,
-        ConcurrentDictionary<int, Activity> itemActivities,
+        ConcurrentDictionary<(object? Operation, int Index), Activity> itemActivities,
         AsyncLocal<Activity?> asyncLocalActivity
     )
     {
@@ -163,7 +172,7 @@ public static class ParallelOptionsRivuletExtensions
 
     private static AdaptiveConcurrencyOptions? CreateAdaptiveConcurrencyOptions(
         AdaptiveConcurrencyOptions? sourceOptions,
-        ConcurrentDictionary<int, Activity> itemActivities,
+        ConcurrentDictionary<(object? Operation, int Index), Activity> itemActivities,
         AsyncLocal<Activity?> asyncLocalActivity
     )
     {
@@ -190,15 +199,7 @@ public static class ParallelOptionsRivuletExtensions
         };
     }
 
-    /// <summary>
-    ///     Retrieves the current activity for an item, checking AsyncLocal first, then dictionary.
-    /// </summary>
-    private static Activity? GetItemActivity(
-        AsyncLocal<Activity?> asyncLocalActivity,
-        ConcurrentDictionary<int, Activity> itemActivities,
-        int index
-    ) =>
-        asyncLocalActivity.Value ?? itemActivities.GetValueOrDefault(index);
+    private static (object? Operation, int Index) ItemKey(int index) => (OperationIdContext.Current.Value, index);
 
     /// <summary>
     ///     Retrieves the current activity for state changes, checking AsyncLocal first,
@@ -206,7 +207,7 @@ public static class ParallelOptionsRivuletExtensions
     /// </summary>
     private static Activity? GetCurrentActivityForStateChange(
         AsyncLocal<Activity?> asyncLocalActivity,
-        ConcurrentDictionary<int, Activity> itemActivities
+        ConcurrentDictionary<(object? Operation, int Index), Activity> itemActivities
     ) =>
         asyncLocalActivity.Value ?? Activity.Current ?? itemActivities.Values.FirstOrDefault();
 }

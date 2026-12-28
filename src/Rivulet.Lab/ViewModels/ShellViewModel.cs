@@ -10,6 +10,8 @@ public sealed partial class ShellViewModel : ObservableObject
     private static readonly Geometry HomeIcon = Geometry.Parse("M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z");
     private static readonly Geometry PaletteIcon = Geometry.Parse("M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z");
 
+    private const int CloseWaitMs = 1000;
+
     private readonly Dictionary<string, DemoViewModelBase> _demoCache = new(StringComparer.Ordinal);
     private AppearanceViewModel? _appearance;
 
@@ -46,7 +48,15 @@ public sealed partial class ShellViewModel : ObservableObject
     public void Navigate(string key)
     {
         key = NormalizeKey(key);
-        if (CurrentPage is DemoViewModelBase old) old.Deactivate();
+        switch (CurrentPage)
+        {
+            // Re-selecting the shown demo must not cancel and restart its run.
+            case DemoViewModelBase shown when string.Equals(shown.PackageKey, key, StringComparison.Ordinal):
+                return;
+            case DemoViewModelBase old:
+                old.Deactivate();
+            break;
+        }
 
         foreach (var entry in NavEntries.OfType<NavItemViewModel>())
             entry.IsSelected = string.Equals(entry.Key, key, StringComparison.Ordinal);
@@ -67,6 +77,16 @@ public sealed partial class ShellViewModel : ObservableObject
         if (CurrentPage is DemoViewModelBase vm) vm.Deactivate();
         _appearance?.Dispose();
         _appearance = null;
+
+        // Canceled runs delete their lab-temp folders in finally blocks; give them a moment so exiting does not strand them.
+        try
+        {
+            Task.WaitAll([.. _demoCache.Values.Select(static v => v.RunCompletion)], CloseWaitMs);
+        }
+        catch
+        {
+            // Closing must never throw or block for long.
+        }
     }
 
     private static string NormalizeKey(string? key)

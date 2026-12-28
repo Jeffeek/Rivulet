@@ -25,6 +25,8 @@ public sealed class FileOperationOptions : BaseFileOperationOptions
     ///     Gets or sets whether write, transform and copy operations are atomic. Default is false.
     ///     When true, the content goes to a temporary file in the target directory, which then replaces the target. A failed or
     ///     cancelled operation leaves an existing target unchanged, and other processes never see a partly written file.
+    ///     When false, a failed or cancelled write can leave a partly written target if <see cref="BaseFileOperationOptions.OverwriteExisting" />
+    ///     is true; if it is false, the new file is deleted again.
     /// </summary>
     /// <remarks>
     ///     The target becomes a new file, so permissions and attributes set on the old one are not kept, and a symbolic link is

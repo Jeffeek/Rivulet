@@ -1,7 +1,10 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Rivulet.Core.Tests;
 
+[SuppressMessage("ReSharper", "AccessToDisposedClosure")]
 public sealed class ErrorHandlingTests
 {
     [Fact]
@@ -360,6 +363,181 @@ public sealed class ErrorHandlingTests
             {
                 // Consuming items
             }
+        }
+    }
+
+    [Fact]
+    public async Task SelectParallelAsync_FailFast_ThrowsOriginalException_NotAggregateException()
+    {
+        var source = Enumerable.Range(1, 100);
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 4,
+            ErrorMode = ErrorMode.FailFast
+        };
+
+        var ex = await Should.ThrowAsync<InvalidOperationException>(() =>
+            source.SelectParallelAsync(
+                static async (x, ct) =>
+                {
+                    await Task.Delay(10, ct);
+                    return x == 5 ? throw new InvalidOperationException("Item 5 failed") : x * 2;
+                },
+                options,
+                cancellationToken: TestContext.Current.CancellationToken));
+
+        // Should be the original exception, not wrapped in AggregateException
+        ex.Message.ShouldContain("Item 5 failed");
+    }
+
+    [Fact]
+    public async Task SelectParallelAsync_FailFast_ConsistentWithStreaming()
+    {
+        // Both APIs should throw the same exception type for the same failure
+        var source = Enumerable.Range(1, 20);
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            ErrorMode = ErrorMode.FailFast
+        };
+
+        var materializedException = await Should.ThrowAsync<InvalidOperationException>(() =>
+            source.SelectParallelAsync(
+                static (x, _) => x == 3
+                    ? throw new InvalidOperationException("fail")
+                    : new ValueTask<int>(x * 2),
+                options,
+                cancellationToken: TestContext.Current.CancellationToken));
+
+        var streamException = await Should.ThrowAsync<InvalidOperationException>(async () =>
+            await source.ToAsyncEnumerable()
+                .SelectParallelStreamAsync(
+                    static (x, _) => x == 3
+                        ? throw new InvalidOperationException("fail")
+                        : new ValueTask<int>(x * 2),
+                    options,
+                    cancellationToken: TestContext.Current.CancellationToken)
+                .ToListAsync(TestContext.Current.CancellationToken));
+
+        materializedException.GetType().ShouldBe(streamException.GetType());
+    }
+
+    [
+        Theory,
+        InlineData(ErrorMode.CollectAndContinue),
+        InlineData(ErrorMode.BestEffort),
+        InlineData(ErrorMode.FailFast)
+    ]
+    public async Task SelectParallelAsync_ThrowingOnErrorAsync_DoesNotHangAndSurfacesItemErrors(ErrorMode errorMode)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var operation = Enumerable.Range(0, 20).SelectParallelAsync(
+                static (i, _) => i < 10 ? throw new InvalidOperationException("item") : ValueTask.FromResult(i),
+                new()
+                {
+                    MaxDegreeOfParallelism = 2,
+                    ChannelCapacity = 1,
+                    ErrorMode = errorMode,
+                    OnErrorAsync = static (_, _) => throw new NotSupportedException("callback")
+                },
+                ct)
+            .WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        switch (errorMode)
+        {
+            case ErrorMode.CollectAndContinue:
+                var aggregate = await Should.ThrowAsync<AggregateException>(operation);
+                aggregate.InnerExceptions.Count.ShouldBe(10);
+                aggregate.InnerExceptions.ShouldAllBe(static e => e is InvalidOperationException);
+            break;
+            case ErrorMode.BestEffort:
+                (await operation).Count.ShouldBe(10);
+            break;
+            case ErrorMode.FailFast:
+            default:
+                (await Should.ThrowAsync<InvalidOperationException>(operation)).Message.ShouldBe("item");
+            break;
+        }
+    }
+
+    [Fact]
+    public async Task SelectParallelStreamAsync_BestEffort_DoesNotRetainItemExceptions()
+    {
+        var failures = new ConcurrentQueue<WeakReference>();
+        var alive = -1;
+
+        await foreach (var _ in AsyncEnumerable.Range(0, 51).SelectParallelStreamAsync(
+                           (i, _) => i < 50 ? throw Track(failures) : ValueTask.FromResult(i),
+                           new() { MaxDegreeOfParallelism = 1, ErrorMode = ErrorMode.BestEffort },
+                           TestContext.Current.CancellationToken))
+        {
+            // The operation is still running here, so anything it retains is still reachable.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            alive = failures.Count(static w => w.IsAlive);
+        }
+
+        failures.Count.ShouldBe(50);
+        alive.ShouldBeInRange(0, 5); // the first error stays referenced for FailFast selection
+        return;
+
+        static Exception Track(ConcurrentQueue<WeakReference> failures)
+        {
+            var exception = new InvalidOperationException("item");
+            failures.Enqueue(new(exception));
+            return exception;
+        }
+    }
+
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public async Task SelectParallelStreamAsync_CollectAndContinue_Cancelled_AggregatesOnlyWithItemErrors(bool withItemError)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!withItemError) failed.SetResult();
+
+        var operation = Run();
+        await Task.WhenAll(idle.Task, failed.Task).WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await cts.CancelAsync();
+        var exception = await Record.ExceptionAsync(() => operation.WaitAsync(TimeSpan.FromSeconds(10), ct));
+
+        if (withItemError)
+            exception.ShouldBeOfType<AggregateException>().InnerExceptions.ShouldContain(static e => e is InvalidOperationException);
+        else
+            exception.ShouldBeAssignableTo<OperationCanceledException>();
+
+        return;
+
+        async Task Run()
+        {
+            await foreach (var _ in Source().SelectParallelStreamAsync(
+                               static (i, _) => ValueTask.FromResult(i),
+                               new()
+                               {
+                                   ErrorMode = ErrorMode.CollectAndContinue,
+                                   OnStartItemAsync = _ => withItemError ? throw new InvalidOperationException("item") : ValueTask.CompletedTask,
+                                   OnErrorAsync = (_, _) =>
+                                   {
+                                       failed.TrySetResult();
+                                       return ValueTask.FromResult(true);
+                                   }
+                               },
+                               cts.Token)) { }
+        }
+
+        async IAsyncEnumerable<int> Source([EnumeratorCancellation] CancellationToken token = default)
+        {
+            if (withItemError) yield return 1;
+
+            idle.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
         }
     }
 }

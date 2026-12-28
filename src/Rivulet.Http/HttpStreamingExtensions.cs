@@ -19,6 +19,7 @@ public static class HttpStreamingExtensions
     ///     A connection dropped during the download is retried like a transient HTTP error, unless both
     ///     <see cref="StreamingDownloadOptions.EnableResume" /> and <see cref="StreamingDownloadOptions.OverwriteExisting" />
     ///     are false. With resume enabled, the retry continues from the bytes already on disk if the server supports it.
+    ///     If both are false, the partial file of a failed download is deleted.
     /// </remarks>
     /// <param name="downloads">The collection of download requests containing source URI and destination file path.</param>
     /// <param name="httpClient">The HttpClient instance to use for downloads.</param>
@@ -45,7 +46,7 @@ public static class HttpStreamingExtensions
         var httpOptions = options.HttpOptions ?? new HttpOptions();
         var mergedOptions = httpOptions.GetMergedParallelOptions();
 
-        // Without either option, a retry would only fail on the partial file left by the first attempt.
+        // Dropped connections are not retried without either option.
         var canRetryDroppedConnection = options.EnableResume || options.OverwriteExisting;
         var parallelOptions = new ParallelOptionsRivulet(mergedOptions)
         {
@@ -158,7 +159,10 @@ public static class HttpStreamingExtensions
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
 
         var existingFileSize = 0L;
-        var fileMode = FileMode.Create;
+
+        // Without either option the file must be new, which also makes it safe to delete if the download fails
+        var requireNewFile = options is { EnableResume: false, OverwriteExisting: false };
+        var fileMode = requireNewFile ? FileMode.CreateNew : FileMode.Create;
 
         // Check for resume support
         if (options.EnableResume && File.Exists(destinationPath))
@@ -202,6 +206,8 @@ public static class HttpStreamingExtensions
         if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
         {
             // File is already complete
+            // ReSharper disable once DisposeOnUsingVariable
+            response.Dispose();
             if (options.OnCompleteAsync is not null)
                 await options.OnCompleteAsync(uri, destinationPath, existingFileSize).ConfigureAwait(false);
 
@@ -233,8 +239,8 @@ public static class HttpStreamingExtensions
             ? response.Content.Headers.ContentRange?.Length
             : response.Content.Headers.ContentLength;
 
-#pragma warning disable CA2007 // ConfigureAwait not applicable to await using declarations
-        await using var fileStream = new FileStream(
+        long bytesDownloaded;
+        var fileStream = new FileStream(
             destinationPath,
             fileMode,
             FileAccess.Write,
@@ -242,42 +248,67 @@ public static class HttpStreamingExtensions
             options.BufferSize,
             true);
 
-        await using var contentStream =
-            await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // The file is closed at the end of this block, before it is deleted or handed to OnCompleteAsync
+            await using (fileStream.ConfigureAwait(false))
+            {
+#pragma warning disable CA2007 // ConfigureAwait not applicable to await using declarations
+                await using var contentStream =
+                    await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
 #pragma warning restore CA2007
 
-        var (bytesDownloaded, buffer, lastProgressReport, progressIntervalTicks) =
-            HttpHelper.InitializeProgressTracking(options, existingFileSize);
+                (bytesDownloaded, var buffer, var lastProgressReport, var progressIntervalTicks) =
+                    HttpHelper.InitializeProgressTracking(options, existingFileSize);
 
-        int bytesRead;
-        while ((bytesRead = await contentStream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                int bytesRead;
+                while ((bytesRead = await contentStream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
+                    bytesDownloaded += bytesRead;
+
+                    // Report progress if callback is provided and interval has elapsed
+                    lastProgressReport = await HttpHelper.ReportProgressIfNeededAsync(
+                        options,
+                        uri,
+                        bytesDownloaded,
+                        reportedTotalBytes,
+                        lastProgressReport,
+                        progressIntervalTicks).ConfigureAwait(false);
+                }
+
+                // Ensure all data is written to disk
+                await fileStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+                // Final progress report
+                if (options.OnProgressAsync is not null)
+                    await options.OnProgressAsync(uri, bytesDownloaded, reportedTotalBytes).ConfigureAwait(false);
+
+                // Validate content length if requested
+                if (options.ValidateContentLength && reportedTotalBytes.HasValue && bytesDownloaded != reportedTotalBytes.Value)
+                {
+                    throw new HttpRequestException(
+                        $"Content length mismatch for {uri}: expected {reportedTotalBytes.Value} bytes, but downloaded {bytesDownloaded} bytes");
+                }
+            }
+        }
+        catch when (requireNewFile)
         {
-            await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
-            bytesDownloaded += bytesRead;
+            try
+            {
+                File.Delete(destinationPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The download error matters more than the leftover file
+            }
 
-            // Report progress if callback is provided and interval has elapsed
-            lastProgressReport = await HttpHelper.ReportProgressIfNeededAsync(
-                options,
-                uri,
-                bytesDownloaded,
-                reportedTotalBytes,
-                lastProgressReport,
-                progressIntervalTicks).ConfigureAwait(false);
+            throw;
         }
 
-        // Ensure all data is written to disk
-        await fileStream.FlushAsync(cancellationToken).ConfigureAwait(false);
-
-        // Final progress report
-        if (options.OnProgressAsync is not null)
-            await options.OnProgressAsync(uri, bytesDownloaded, reportedTotalBytes).ConfigureAwait(false);
-
-        // Validate content length if requested
-        if (options.ValidateContentLength && reportedTotalBytes.HasValue && bytesDownloaded != reportedTotalBytes.Value)
-        {
-            throw new HttpRequestException(
-                $"Content length mismatch for {uri}: expected {reportedTotalBytes.Value} bytes, but downloaded {bytesDownloaded} bytes");
-        }
+        // Release the connection before the callback runs
+        // ReSharper disable once DisposeOnUsingVariable
+        response.Dispose();
 
         // Invoke completion callback
         if (options.OnCompleteAsync is not null)

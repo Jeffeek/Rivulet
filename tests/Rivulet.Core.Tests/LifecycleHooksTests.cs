@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Rivulet.Core.Internal;
 
 namespace Rivulet.Core.Tests;
 
@@ -406,5 +407,59 @@ public sealed class LifecycleHooksTests
         var results = await source.SelectParallelAsync(static (x, _) => new ValueTask<int>(x * 2), options, cancellationToken: TestContext.Current.CancellationToken);
 
         results.Count.ShouldBe(50);
+    }
+
+    [Fact]
+    public async Task OperationId_IsSharedByItemCallbacksOfOneOperation_AndRestoredAfterNestedOperation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var outer = new ConcurrentQueue<object?>();
+        var inner = new ConcurrentQueue<object?>();
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 2,
+            MaxRetries = 1,
+            BaseDelay = TimeSpan.FromMilliseconds(1),
+            IsTransient = static _ => true,
+            ErrorMode = ErrorMode.BestEffort,
+            OnRetryAsync = (_, _, _) => Record(outer),
+            OnErrorAsync = async (_, _) =>
+            {
+                await Record(outer);
+                return true;
+            }
+        };
+
+        await new[] { 1, 2 }.SelectParallelAsync<int, int>(
+                async (_, token) =>
+                {
+                    await Record(outer);
+                    await foreach (var __ in AsyncEnumerable.Range(0, 2).SelectParallelStreamAsync(
+                                       (i, _) =>
+                                       {
+                                           inner.Enqueue(OperationIdContext.Current.Value);
+                                           return ValueTask.FromResult(i);
+                                       },
+                                       cancellationToken: token)) { }
+
+                    await Record(outer);
+                    throw new InvalidOperationException("item");
+                },
+                options,
+                ct)
+            .WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        outer.Distinct().ShouldHaveSingleItem().ShouldNotBeNull();
+        inner.Count.ShouldBe(8); // 2 items x 2 attempts x 2 inner items
+        inner.Distinct().Count().ShouldBe(4); // one id per inner operation
+        inner.ShouldNotContain(outer.First());
+        OperationIdContext.Current.Value.ShouldBeNull();
+        return;
+
+        static ValueTask Record(ConcurrentQueue<object?> ids)
+        {
+            ids.Enqueue(OperationIdContext.Current.Value);
+            return ValueTask.CompletedTask;
+        }
     }
 }

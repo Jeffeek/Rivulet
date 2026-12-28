@@ -17,8 +17,10 @@ internal static class BackgroundServiceExecutionHelper
     /// <returns>A task representing the async execution.</returns>
     /// <remarks>
     ///     This method provides consistent error handling across background services:
-    ///     - OperationCanceledException is caught and logged as informational (expected shutdown)
-    ///     - All other exceptions are logged as errors and re-thrown for host handling
+    ///     - OperationCanceledException raised while <paramref name="cancellationToken" /> is cancelled is caught and
+    ///     logged as informational (expected shutdown)
+    ///     - All other exceptions, including other cancellations such as item timeouts, are logged as errors and
+    ///     re-thrown for host handling
     /// </remarks>
     internal static async Task ExecuteWithErrorHandlingAsync(
         Func<CancellationToken, Task> work,
@@ -31,7 +33,7 @@ internal static class BackgroundServiceExecutionHelper
         {
             await work(cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             logger.LogInformation("{ServiceName} is stopping", serviceName);
         }

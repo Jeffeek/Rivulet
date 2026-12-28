@@ -478,4 +478,79 @@ public sealed class BackoffStrategyTests
             results.Count.ShouldBe(1, $"strategy {strategy} should complete successfully");
         }
     }
+
+    [Fact]
+    public void BackoffCalculator_DecorrelatedJitter_DelayNeverBelowBaseDelay_AfterFirstAttempt()
+    {
+        var baseDelay = TimeSpan.FromMilliseconds(100);
+        var previousDelay = TimeSpan.Zero;
+
+        for (var attempt = 1; attempt <= 10; attempt++)
+        {
+            var delay = BackoffCalculator.CalculateDelay(BackoffStrategy.DecorrelatedJitter, baseDelay, attempt, ref previousDelay);
+
+            if (attempt == 1)
+            {
+                // First attempt uses baseDelay directly
+                delay.TotalMilliseconds.ShouldBe(100);
+            }
+            else
+            {
+                // Subsequent attempts: delay >= baseDelay (never decreasing below base)
+                delay.TotalMilliseconds.ShouldBeGreaterThanOrEqualTo(baseDelay.TotalMilliseconds);
+            }
+        }
+    }
+
+    [Fact]
+    public void BackoffCalculator_Exponential_CappedAt5Minutes()
+    {
+        var previousDelay = TimeSpan.Zero;
+        var delay = BackoffCalculator.CalculateDelay(
+            BackoffStrategy.Exponential,
+            TimeSpan.FromSeconds(1),
+            attempt: 20, // 1s * 2^19 = ~145 hours without cap
+            ref previousDelay);
+
+        delay.ShouldBeLessThanOrEqualTo(TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public void BackoffCalculator_Linear_CappedAt5Minutes()
+    {
+        var previousDelay = TimeSpan.Zero;
+        var delay = BackoffCalculator.CalculateDelay(
+            BackoffStrategy.Linear,
+            TimeSpan.FromSeconds(10),
+            attempt: 1000,
+            ref previousDelay);
+
+        delay.ShouldBeLessThanOrEqualTo(TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public void BackoffCalculator_AllStrategies_CappedAt5Minutes()
+    {
+        var strategies = new[]
+        {
+            BackoffStrategy.Exponential,
+            BackoffStrategy.ExponentialJitter,
+            BackoffStrategy.DecorrelatedJitter,
+            BackoffStrategy.Linear,
+            BackoffStrategy.LinearJitter
+        };
+
+        foreach (var strategy in strategies)
+        {
+            var previousDelay = TimeSpan.Zero;
+
+            // Run 30 attempts to push past the cap
+            for (var attempt = 1; attempt <= 30; attempt++)
+            {
+                var delay = BackoffCalculator.CalculateDelay(strategy, TimeSpan.FromSeconds(1), attempt, ref previousDelay);
+                delay.ShouldBeLessThanOrEqualTo(TimeSpan.FromMinutes(5),
+                    $"Strategy {strategy} attempt {attempt} exceeded 5-minute cap");
+            }
+        }
+    }
 }

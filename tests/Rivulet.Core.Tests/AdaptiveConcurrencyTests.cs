@@ -580,4 +580,124 @@ public sealed class AdaptiveConcurrencyTests
         // Should not throw
         await Task.Delay(50, TestContext.Current.CancellationToken);
     }
+
+    [Fact]
+    public async Task AdaptiveConcurrencyController_ConcurrencyIncrease_WhenAllWorkersIdle_DoesNotThrow()
+    {
+        // Create controller with small initial concurrency
+        await using var controller = new AdaptiveConcurrencyController(new AdaptiveConcurrencyOptions
+        {
+            MinConcurrency = 1,
+            MaxConcurrency = 10,
+            InitialConcurrency = 2,
+            SampleInterval = TimeSpan.FromMilliseconds(50),
+            MinSuccessRate = 0.5
+        });
+
+        // Acquire and immediately release to generate success samples
+        // This ensures all semaphore slots are released (idle workers)
+        for (var i = 0; i < 5; i++)
+        {
+            await controller.AcquireAsync(TestContext.Current.CancellationToken);
+            controller.Release(TimeSpan.FromMilliseconds(1), true);
+        }
+
+        // Wait for sampling timer to fire and attempt to increase concurrency
+        // The SemaphoreSlim.Release(delta) should not throw SemaphoreFullException
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        // Verify the controller is still functional
+        var act = async () =>
+        {
+            await controller.AcquireAsync(TestContext.Current.CancellationToken);
+            controller.Release(TimeSpan.FromMilliseconds(1), true);
+        };
+
+        await act.ShouldNotThrowAsync();
+    }
+
+    [Fact]
+    public async Task AdaptiveConcurrency_RapidSuccesses_DoesNotCrashOnSemaphoreOverflow()
+    {
+        var source = Enumerable.Range(1, 100);
+        var options = new ParallelOptionsRivulet
+        {
+            AdaptiveConcurrency = new AdaptiveConcurrencyOptions
+            {
+                MinConcurrency = 1,
+                MaxConcurrency = 20,
+                InitialConcurrency = 1,
+                SampleInterval = TimeSpan.FromMilliseconds(30),
+                MinSuccessRate = 0.1,
+                IncreaseStrategy = AdaptiveConcurrencyStrategy.Aggressive
+            }
+        };
+
+        // Should complete without SemaphoreFullException
+        var results = await source.SelectParallelAsync(
+            static (x, _) => new ValueTask<int>(x * 2),
+            options,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(100);
+    }
+
+    [Fact]
+    public async Task AdaptiveConcurrencyController_ReleaseAfterDispose_DoesNotThrow()
+    {
+        var controller = new AdaptiveConcurrencyController(new AdaptiveConcurrencyOptions
+        {
+            MinConcurrency = 1,
+            MaxConcurrency = 4,
+            InitialConcurrency = 2,
+            SampleInterval = TimeSpan.FromSeconds(10)
+        });
+
+        // Acquire a slot
+        await controller.AcquireAsync(TestContext.Current.CancellationToken);
+
+        // Dispose while slot is held
+        await controller.DisposeAsync();
+
+        // Release after dispose — should not throw ObjectDisposedException
+        var act = () => controller.Release(TimeSpan.FromMilliseconds(10), true);
+        act.ShouldNotThrow();
+    }
+
+    [Fact]
+    public async Task AdaptiveConcurrency_QueueWaitNotCountedAsLatency_ConcurrencyIncreases()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var peak = 1;
+
+        // 16 workers queue behind 1 slot: over a 200 ms window the queue wait averages ~100 ms, far above the 50 ms target,
+        // while each item (10 ms, ~16 ms with a coarse timer) is far below it, so concurrency must grow.
+        var options = new ParallelOptionsRivulet
+        {
+            AdaptiveConcurrency = new()
+            {
+                MinConcurrency = 1,
+                InitialConcurrency = 1,
+                MaxConcurrency = 16,
+                SampleInterval = TimeSpan.FromMilliseconds(200),
+                TargetLatency = TimeSpan.FromMilliseconds(50),
+                OnConcurrencyChange = (_, next) =>
+                {
+                    if (next > Volatile.Read(ref peak)) Volatile.Write(ref peak, next);
+                    return ValueTask.CompletedTask;
+                }
+            }
+        };
+
+        await Enumerable.Range(0, 100).SelectParallelAsync(
+            static async (x, token) =>
+            {
+                await Task.Delay(10, token);
+                return x;
+            },
+            options,
+            ct);
+
+        peak.ShouldBeGreaterThan(1);
+    }
 }

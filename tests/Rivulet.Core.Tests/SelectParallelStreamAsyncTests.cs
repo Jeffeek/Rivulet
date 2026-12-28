@@ -177,4 +177,57 @@ public sealed class SelectParallelStreamAsyncTests
             }
         }
     }
+
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public async Task SelectParallelStreamAsync_EarlyBreak_CancelsWorkAndCompletes(bool orderedOutput)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var workerToken = CancellationToken.None;
+
+        await Run().WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        workerToken.IsCancellationRequested.ShouldBeTrue();
+        return;
+
+        async Task Run()
+        {
+            await foreach (var _ in AsyncEnumerable.Range(0, 1_000).SelectParallelStreamAsync(
+                               (i, token) =>
+                               {
+                                   workerToken = token;
+                                   return ValueTask.FromResult(i);
+                               },
+                               new() { MaxDegreeOfParallelism = 4, ChannelCapacity = 2, OrderedOutput = orderedOutput },
+                               ct))
+                break;
+        }
+    }
+
+    [
+        Theory,
+        InlineData(ErrorMode.FailFast),
+        InlineData(ErrorMode.CollectAndContinue),
+        InlineData(ErrorMode.BestEffort)
+    ]
+    public async Task SelectParallelStreamAsync_ConsumerThrows_SurfacesConsumerExceptionWithoutHanging(ErrorMode errorMode)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var ex = await Should.ThrowAsync<InvalidOperationException>(Run().WaitAsync(TimeSpan.FromSeconds(10), ct));
+        ex.Message.ShouldBe("consumer failed");
+        return;
+
+        async Task Run()
+        {
+            await foreach (var _ in AsyncEnumerable.Range(0, 1_000).SelectParallelStreamAsync(
+                               static (i, _) => ValueTask.FromResult(i),
+                               new() { MaxDegreeOfParallelism = 4, ChannelCapacity = 2, ErrorMode = errorMode },
+                               ct))
+                throw new InvalidOperationException("consumer failed");
+        }
+    }
 }

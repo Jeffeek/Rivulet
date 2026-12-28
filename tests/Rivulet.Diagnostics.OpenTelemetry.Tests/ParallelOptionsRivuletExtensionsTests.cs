@@ -56,6 +56,101 @@ public sealed class ParallelOptionsRivuletExtensionsTests
     }
 
     [Fact]
+    public async Task WithOpenTelemetryTracing_OverlappingOperationsSharingOptions_StopOneActivityPerItem()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string name = "Overlapping";
+        using var listener = ListenForItems(name, out var stopped);
+        var options = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 4, ErrorMode = ErrorMode.BestEffort }
+            .WithOpenTelemetryTracing(name);
+        var running = 0;
+        var allRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await Task.WhenAll(Run(), Run()).WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        stopped.Count.ShouldBe(8);
+        stopped.Distinct().Count().ShouldBe(8);
+        stopped.Count(static a => a.Status == ActivityStatusCode.Error).ShouldBe(4);
+        return;
+
+        Task<List<int>> Run() => Enumerable.Range(0, 4).SelectParallelAsync(
+            async (x, _) =>
+            {
+                // Both operations have all four items in flight at once.
+                if (Interlocked.Increment(ref running) == 8) allRunning.SetResult();
+                await allRunning.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+                return x % 2 == 0 ? x : throw new InvalidOperationException("item");
+            },
+            options,
+            ct);
+    }
+
+    [Fact]
+    public async Task WithOpenTelemetryTracing_NestedOperationSharingOptions_DoesNotTouchOuterActivity()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string name = "Nested";
+        using var listener = ListenForItems(name, out var stopped);
+        var options = new ParallelOptionsRivulet { ErrorMode = ErrorMode.BestEffort }.WithOpenTelemetryTracing(name);
+
+        await new[] { 1 }.SelectParallelAsync(
+                async (x, token) =>
+                {
+                    await new[] { 1 }.SelectParallelAsync<int, int>(
+                        static (_, _) => throw new InvalidOperationException("inner"),
+                        options,
+                        token);
+                    return x;
+                },
+                options,
+                ct)
+            .WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        stopped.Count.ShouldBe(2);
+        stopped.Distinct().Count().ShouldBe(2);
+        stopped.Count(static a => a.Status == ActivityStatusCode.Error).ShouldBe(1);
+        stopped.Count(static a => a.Status == ActivityStatusCode.Ok).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task WithOpenTelemetryTracing_ThrowingIsTransient_StillStopsActivity()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string name = "ThrowingPredicate";
+        using var listener = ListenForItems(name, out var stopped);
+        var options = new ParallelOptionsRivulet
+        {
+            ErrorMode = ErrorMode.BestEffort,
+            IsTransient = static _ => throw new NotSupportedException("predicate")
+        }.WithOpenTelemetryTracing(name);
+
+        await new[] { 1 }.SelectParallelAsync<int, int>(
+                static (_, _) => throw new InvalidOperationException("item"),
+                options,
+                ct)
+            .WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        stopped.ShouldHaveSingleItem().Status.ShouldBe(ActivityStatusCode.Error);
+    }
+
+    private static ActivityListener ListenForItems(string operationName, out ConcurrentBag<Activity> stopped)
+    {
+        var bag = new ConcurrentBag<Activity>();
+        stopped = bag;
+        var listener = new ActivityListener
+        {
+            ShouldListenTo = static source => source.Name == RivuletSharedConstants.RivuletCore,
+            Sample = static (ref _) => ActivitySamplingResult.AllData,
+            ActivityStopped = activity =>
+            {
+                if (activity.OperationName == $"Rivulet.{operationName}.Item") bag.Add(activity);
+            }
+        };
+        ActivitySource.AddActivityListener(listener);
+        return listener;
+    }
+
+    [Fact]
     public async Task WithOpenTelemetryTracing_ShouldRecordSuccess()
     {
         var activities = new ConcurrentBag<Activity>();

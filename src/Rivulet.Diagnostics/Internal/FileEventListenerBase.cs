@@ -30,10 +30,16 @@ public abstract class FileEventListenerBase : RivuletEventListenerBase, IAsyncDi
 
     /// <summary>
 ///     Executes the action under lock for thread-safe file operations.
+///     Does nothing once the listener has been disposed.
 /// </summary>
     protected void ExecuteUnderLock(Action action)
     {
-        lock (_lock) action();
+        lock (_lock)
+        {
+            // An event that waited here during disposal must not reopen the writer
+            if (!_disposed)
+                action();
+        }
     }
 
     /// <summary>
@@ -41,19 +47,28 @@ public abstract class FileEventListenerBase : RivuletEventListenerBase, IAsyncDi
 /// </summary>
     public async ValueTask DisposeAsync()
     {
-        await StreamWriterDisposalHelper.ExtractAndDisposeAsync(_lock,
-            () =>
-            {
-                if (_disposed)
-                    return null;
+        try
+        {
+            await StreamWriterDisposalHelper.ExtractAndDisposeAsync(_lock,
+                () =>
+                {
+                    lock (_lock)
+                    {
+                        if (_disposed)
+                            return null;
 
-                _disposed = true;
-                var w = Writer;
-                Writer = null;
-                return w;
-            }).ConfigureAwait(false);
+                        _disposed = true;
+                    }
 
-        base.Dispose();
+                    var w = Writer;
+                    Writer = null;
+                    return w;
+                }).ConfigureAwait(false);
+        }
+        finally
+        {
+            base.Dispose();
+        }
     }
 
     /// <summary>
@@ -61,18 +76,23 @@ public abstract class FileEventListenerBase : RivuletEventListenerBase, IAsyncDi
 /// </summary>
     public override void Dispose()
     {
-        StreamWriterDisposalHelper.ExtractAndDispose(_lock,
-            () =>
-            {
-                if (_disposed)
-                    return null;
+        try
+        {
+            StreamWriterDisposalHelper.ExtractAndDispose(_lock,
+                () =>
+                {
+                    if (_disposed)
+                        return null;
 
-                _disposed = true;
-                var w = Writer;
-                Writer = null;
-                return w;
-            });
-
-        base.Dispose();
+                    _disposed = true;
+                    var w = Writer;
+                    Writer = null;
+                    return w;
+                });
+        }
+        finally
+        {
+            base.Dispose();
+        }
     }
 }

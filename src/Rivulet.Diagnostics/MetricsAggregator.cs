@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Rivulet.Core.Observability;
 
 namespace Rivulet.Diagnostics;
 
@@ -63,16 +64,36 @@ public sealed class MetricsAggregator : RivuletEventListenerBase, IAsyncDisposab
     private readonly TimeSpan _aggregationWindow;
     private readonly ConcurrentDictionary<string, (string DisplayName, string DisplayUnits)> _metricMetadata = new();
     private readonly ConcurrentDictionary<string, List<(double Value, DateTime Timestamp)>> _samples = new();
-    private volatile bool _disposed;
+    private readonly AsyncLocal<bool> _inCallback = new();
+    private int _disposed;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="MetricsAggregator" /> class.
     /// </summary>
     /// <param name="aggregationWindow">The time window for aggregation. Defaults to 10 seconds if not specified.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="aggregationWindow" /> is shorter than one millisecond (including zero and
+    ///     <see cref="Timeout.InfiniteTimeSpan" />) or longer than a <see cref="Timer" /> supports.
+    /// </exception>
     public MetricsAggregator(TimeSpan? aggregationWindow = null)
     {
-        _aggregationWindow = aggregationWindow ?? TimeSpan.FromSeconds(10);
-        _aggregationTimer = new(AggregateMetrics, null, _aggregationWindow, _aggregationWindow);
+        try
+        {
+            _aggregationWindow = aggregationWindow ?? TimeSpan.FromSeconds(10);
+
+            // A timer period below 1 ms never repeats, so samples would never be trimmed
+            ArgumentOutOfRangeException.ThrowIfLessThan(_aggregationWindow,
+                TimeSpan.FromMilliseconds(1),
+                nameof(aggregationWindow));
+
+            _aggregationTimer = new(AggregateMetrics, null, _aggregationWindow, _aggregationWindow);
+        }
+        catch
+        {
+            // Unregister, otherwise the half-built listener lives as long as the process
+            base.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -80,18 +101,22 @@ public sealed class MetricsAggregator : RivuletEventListenerBase, IAsyncDisposab
     /// </summary>
     public async ValueTask DisposeAsync()
     {
-        if (_disposed) return;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
 
-        _disposed = true;
-
-        // Dispose timer asynchronously without blocking
-        await _aggregationTimer.DisposeAsync().ConfigureAwait(false);
+        // Waiting for timer callbacks from inside one would deadlock
+        if (_inCallback.Value)
+            // ReSharper disable once MethodHasAsyncOverload
+            _aggregationTimer.Dispose();
+        else
+            await _aggregationTimer.DisposeAsync().ConfigureAwait(false);
 
         base.Dispose();
     }
 
     /// <summary>
     ///     Occurs when metrics are aggregated after each aggregation window.
+    ///     An exception thrown by a handler is caught and reported through the Rivulet.Core event source.
+    ///     Disposing the aggregator from a handler does not wait for running callbacks.
     /// </summary>
     public event Action<IReadOnlyList<AggregatedMetrics>>? OnAggregation;
 
@@ -120,7 +145,7 @@ public sealed class MetricsAggregator : RivuletEventListenerBase, IAsyncDisposab
 
     private void AggregateMetrics(object? state)
     {
-        if (_disposed) return;
+        if (Volatile.Read(ref _disposed) != 0) return;
 
         var cutoffTime = DateTime.UtcNow - _aggregationWindow;
         var aggregatedMetrics = new List<AggregatedMetrics>();
@@ -165,7 +190,30 @@ public sealed class MetricsAggregator : RivuletEventListenerBase, IAsyncDisposab
             }
         }
 
-        if (aggregatedMetrics.Count > 0) OnAggregation?.Invoke(aggregatedMetrics);
+        if (aggregatedMetrics.Count > 0) Publish(aggregatedMetrics);
+    }
+
+    // Runs on a timer thread, where an unhandled exception would terminate the process
+    private void Publish(IReadOnlyList<AggregatedMetrics> metrics)
+    {
+        var handlers = OnAggregation;
+        if (handlers is null) return;
+
+        _inCallback.Value = true;
+
+        foreach (var handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                ((Action<IReadOnlyList<AggregatedMetrics>>)handler)(metrics);
+            }
+#pragma warning disable CA1031 // Do not catch general exception types - a failing handler must not stop the others
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                RivuletEventSource.Log.CallbackFailed(nameof(OnAggregation), ex.GetType().Name, ex.Message);
+            }
+        }
     }
 
     /// <summary>
@@ -173,14 +221,18 @@ public sealed class MetricsAggregator : RivuletEventListenerBase, IAsyncDisposab
     /// </summary>
     public override void Dispose()
     {
-        if (_disposed) return;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
 
-        _disposed = true;
-
-        // Wait for any pending timer callbacks to complete before final aggregation
-        using var waitHandle = new ManualResetEvent(false);
-        _aggregationTimer.Dispose(waitHandle);
-        waitHandle.WaitOne();
+        // Waiting for timer callbacks from inside one would deadlock
+        if (_inCallback.Value)
+            _aggregationTimer.Dispose();
+        else
+        {
+            // Wait for any pending timer callbacks to complete
+            using var waitHandle = new ManualResetEvent(false);
+            _aggregationTimer.Dispose(waitHandle);
+            waitHandle.WaitOne();
+        }
 
         base.Dispose();
     }

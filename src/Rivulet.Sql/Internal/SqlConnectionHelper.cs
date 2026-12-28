@@ -45,12 +45,18 @@ internal static class SqlConnectionHelper
             : ValueTask.CompletedTask;
 
     /// <summary>
-    ///     Conditionally closes connection based on AutoManageConnection setting.
+    ///     Closes and disposes the connection based on AutoManageConnection setting.
+    ///     When false the caller owns the connection, so it is left untouched.
     /// </summary>
-    internal static void CloseConnectionIfNeeded(IDbConnection connection, SqlOptions options)
+    internal static void ReleaseConnectionIfNeeded(IDbConnection connection, SqlOptions options)
     {
-        if (options.AutoManageConnection && connection.State == ConnectionState.Open)
-            connection.Close();
+        if (!options.AutoManageConnection) return;
+
+        using (connection)
+        {
+            if (connection.State == ConnectionState.Open)
+                connection.Close();
+        }
     }
 
     /// <summary>
@@ -64,15 +70,24 @@ internal static class SqlConnectionHelper
     )
     {
         var command = connection.CreateCommand();
-        command.CommandText = commandText;
-        command.CommandTimeout = commandTimeout;
-        configureParams?.Invoke(command);
-        return command;
+        try
+        {
+            command.CommandText = commandText;
+            command.CommandTimeout = commandTimeout;
+            configureParams?.Invoke(command);
+            return command;
+        }
+        catch
+        {
+            command.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
     ///     Executes an operation within a managed connection lifecycle:
-    ///     create → open → configure command → execute → error callback → close.
+    ///     create → open → configure command → execute → error callback → close and dispose.
+    ///     With AutoManageConnection = false the connection is neither opened, closed nor disposed.
     /// </summary>
     internal static async ValueTask<TResult> ExecuteWithConnectionAsync<TResult>(
         Func<IDbConnection> connectionFactory,
@@ -84,31 +99,28 @@ internal static class SqlConnectionHelper
     )
     {
         var connection = CreateAndValidate(connectionFactory);
-        using (connection)
+        try
         {
-            try
-            {
-                await OpenConnectionIfNeededAsync(connection, options, cancellationToken)
-                    .ConfigureAwait(false);
+            await OpenConnectionIfNeededAsync(connection, options, cancellationToken)
+                .ConfigureAwait(false);
 
-                using var command = CreateAndConfigureCommand(
-                    connection,
-                    sql,
-                    options.CommandTimeout,
-                    configureParams);
+            using var command = CreateAndConfigureCommand(
+                connection,
+                sql,
+                options.CommandTimeout,
+                configureParams);
 
-                return await executor(command, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                if (options.OnSqlErrorAsync != null)
-                    await options.OnSqlErrorAsync(sql, ex, 0).ConfigureAwait(false);
-                throw;
-            }
-            finally
-            {
-                CloseConnectionIfNeeded(connection, options);
-            }
+            return await executor(command, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            if (options.OnSqlErrorAsync != null)
+                await options.OnSqlErrorAsync(sql, ex, 0).ConfigureAwait(false);
+            throw;
+        }
+        finally
+        {
+            ReleaseConnectionIfNeeded(connection, options);
         }
     }
 

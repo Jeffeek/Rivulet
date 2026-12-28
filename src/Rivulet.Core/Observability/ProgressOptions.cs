@@ -8,6 +8,8 @@ public sealed class ProgressOptions
     /// <summary>
     ///     Gets the interval at which progress updates are reported.
     ///     Defaults to 5 seconds.
+    ///     Must be greater than zero, or <see cref="Timeout.InfiniteTimeSpan" />; otherwise the operation throws
+    ///     <see cref="ArgumentException" />.
     /// </summary>
     public TimeSpan ReportInterval { get; init; } = TimeSpan.FromSeconds(5);
 
@@ -27,6 +29,12 @@ public sealed class ProgressOptions
     ///     Initializes a new instance of the <see cref="ProgressOptions"/> class with default values.
     /// </summary>
     public ProgressOptions() { }
+
+    internal void Validate()
+    {
+        if (ReportInterval <= TimeSpan.Zero && ReportInterval != Timeout.InfiniteTimeSpan)
+            throw new ArgumentException("ReportInterval must be greater than zero or Timeout.InfiniteTimeSpan.", nameof(ReportInterval));
+    }
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="ProgressOptions"/> class by copying values from another instance.

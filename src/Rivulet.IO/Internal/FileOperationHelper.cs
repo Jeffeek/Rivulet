@@ -94,6 +94,13 @@ internal static class FileOperationHelper
             FileOptions.Asynchronous | FileOptions.SequentialScan);
 
     /// <summary>
+    ///     Gets the mode to open a file for writing: with <see cref="BaseFileOperationOptions.OverwriteExisting" /> false the
+    ///     file must be new, so a caller that fails afterwards knows the file it finds is its own partial one.
+    /// </summary>
+    internal static FileMode GetWriteMode(BaseFileOperationOptions options) =>
+        options.OverwriteExisting ? FileMode.Create : FileMode.CreateNew;
+
+    /// <summary>
     ///     Creates a FileStream for writing with standard options.
     /// </summary>
     /// <param name="filePath">The path to the file to write.</param>
@@ -102,7 +109,7 @@ internal static class FileOperationHelper
     private static FileStream CreateWriteStream(string filePath, FileOperationOptions options) =>
         new(
             filePath,
-            FileMode.Create,
+            GetWriteMode(options),
             FileAccess.Write,
             options.WriteFileShare,
             options.BufferSize,
@@ -111,6 +118,7 @@ internal static class FileOperationHelper
     /// <summary>
     ///     Runs <paramref name="write" /> on a stream for the target file, or, when
     ///     <see cref="FileOperationOptions.AtomicWrites" /> is set, on a temporary file that then replaces the target.
+    ///     A failed write removes the file this call created, so a retry does not find its partial output.
     /// </summary>
     /// <returns>The number of bytes returned by <paramref name="write" />.</returns>
     private static async ValueTask<long> WriteToFileAsync(
@@ -121,27 +129,32 @@ internal static class FileOperationHelper
     {
         // Same directory as the target, because a move is only atomic within one volume.
         var writePath = options.AtomicWrites ? $"{filePath}.{Guid.NewGuid():N}.tmp" : filePath;
+        // Set once the stream exists: a CreateNew that failed because the file exists must not delete it.
+        var created = false;
         try
         {
             long bytesWritten;
 #pragma warning disable CA2007
             await using (var stream = CreateWriteStream(writePath, options))
 #pragma warning restore CA2007
+            {
+                created = true;
                 bytesWritten = await write(stream).ConfigureAwait(false);
+            }
 
             if (options.AtomicWrites)
                 File.Move(writePath, filePath, options.OverwriteExisting);
 
             return bytesWritten;
         }
-        catch when (options.AtomicWrites)
+        catch when (options.AtomicWrites || (created && !options.OverwriteExisting))
         {
             TryDelete(writePath);
             throw;
         }
     }
 
-    private static void TryDelete(string filePath)
+    internal static void TryDelete(string filePath)
     {
         try
         {

@@ -840,4 +840,79 @@ public sealed class ProgressReportingTests
 
         disposalCount.ShouldBeGreaterThan(0);
     }
+
+    [Fact]
+    public async Task SelectParallelAsync_InfrastructureSetupThrows_DoesNotStartReporting()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var reported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new ParallelOptionsRivulet
+        {
+            RateLimit = new() { TokensPerSecond = 1 },
+            OnTokenBucketCreated = static _ => throw new InvalidOperationException("setup"),
+            Progress = new()
+            {
+                ReportInterval = TimeSpan.FromMilliseconds(1),
+                OnProgress = _ =>
+                {
+                    reported.TrySetResult();
+                    return ValueTask.CompletedTask;
+                }
+            }
+        };
+
+        await Should.ThrowAsync<InvalidOperationException>(new[] { 1 }.SelectParallelAsync(static (x, _) => ValueTask.FromResult(x), options, ct));
+
+        // A leaked reporter loop would call OnProgress every millisecond.
+        await Should.ThrowAsync<TimeoutException>(reported.Task.WaitAsync(TimeSpan.FromMilliseconds(200), ct));
+    }
+
+    [
+        Theory,
+        InlineData(-5),
+        InlineData(0)
+    ]
+    public async Task SelectParallelAsync_NonPositiveReportOrSampleInterval_IsRejectedBeforeAnyWork(int milliseconds)
+    {
+        var interval = TimeSpan.FromMilliseconds(milliseconds);
+        var started = 0;
+
+        var progress = await Should.ThrowAsync<ArgumentException>(Run(new() { Progress = new() { ReportInterval = interval } }));
+        progress.ParamName.ShouldBe(nameof(ProgressOptions.ReportInterval));
+
+        var metrics = await Should.ThrowAsync<ArgumentException>(Run(new()
+        {
+            Metrics = new() { SampleInterval = interval, OnMetricsSample = static _ => ValueTask.CompletedTask }
+        }));
+        metrics.ParamName.ShouldBe(nameof(MetricsOptions.SampleInterval));
+
+        started.ShouldBe(0);
+        return;
+
+        // Task.Run: a zero interval used to spin synchronously inside the call.
+        Task Run(ParallelOptionsRivulet options) => Task.Run(() => new[] { 1 }.SelectParallelAsync(
+                    (x, _) =>
+                    {
+                        Interlocked.Increment(ref started);
+                        return ValueTask.FromResult(x);
+                    },
+                    options),
+                TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task SelectParallelAsync_InfiniteReportAndSampleInterval_IsAccepted()
+    {
+        var results = await new[] { 1 }.SelectParallelAsync(
+            static (x, _) => ValueTask.FromResult(x),
+            new()
+            {
+                Progress = new() { ReportInterval = Timeout.InfiniteTimeSpan },
+                Metrics = new() { SampleInterval = Timeout.InfiniteTimeSpan, OnMetricsSample = static _ => ValueTask.CompletedTask }
+            },
+            TestContext.Current.CancellationToken);
+
+        results.ShouldBe([1]);
+    }
 }

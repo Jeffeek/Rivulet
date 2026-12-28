@@ -30,8 +30,12 @@ public sealed class SqlOptions
     public int CommandTimeout { get; init; } = DefaultCommandTimeout;
 
     /// <summary>
-    ///     Whether to automatically open and close connections for each operation.
-    ///     Default: true. Set to false if managing connection state manually.
+    ///     Whether Rivulet manages the lifetime of the connections returned by the factory. Default: true.
+    ///     When true, each connection is opened if needed and then closed and disposed after its operation.
+    ///     When false, the caller owns the connections: Rivulet never opens, closes or disposes them, so they must already be
+    ///     open, and the caller must dispose whatever the factory creates.
+    ///     A factory that returns one shared connection needs <see cref="ParallelOptionsRivulet.MaxDegreeOfParallelism" /> = 1,
+    ///     because ADO.NET connections are not thread-safe.
     /// </summary>
     public bool AutoManageConnection { get; init; } = true;
 

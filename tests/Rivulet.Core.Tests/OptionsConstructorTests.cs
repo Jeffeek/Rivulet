@@ -363,4 +363,123 @@ public sealed class OptionsConstructorTests
     }
 
     #endregion
+
+    [Fact]
+    public void ParallelOptionsRivulet_CopyConstructor_NullSubOptions_RemainNull()
+    {
+        var original = new ParallelOptionsRivulet();
+
+        // All sub-options should be null by default
+        original.Progress.ShouldBeNull();
+        original.Metrics.ShouldBeNull();
+        original.RateLimit.ShouldBeNull();
+        original.CircuitBreaker.ShouldBeNull();
+        original.AdaptiveConcurrency.ShouldBeNull();
+
+        // Copy should preserve nulls
+        var copy = new ParallelOptionsRivulet(original);
+
+        copy.Progress.ShouldBeNull();
+        copy.Metrics.ShouldBeNull();
+        copy.RateLimit.ShouldBeNull();
+        copy.CircuitBreaker.ShouldBeNull();
+        copy.AdaptiveConcurrency.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ParallelOptionsRivulet_CopyConstructor_NonNullSubOptions_AreCopied()
+    {
+        var original = new ParallelOptionsRivulet
+        {
+            Progress = new ProgressOptions { ReportInterval = TimeSpan.FromSeconds(3) },
+            Metrics = new MetricsOptions { SampleInterval = TimeSpan.FromSeconds(7) },
+            RateLimit = new RateLimitOptions { TokensPerSecond = 50 },
+            CircuitBreaker = new CircuitBreakerOptions { FailureThreshold = 10 },
+            AdaptiveConcurrency = new AdaptiveConcurrencyOptions { MinConcurrency = 2 }
+        };
+
+        var copy = new ParallelOptionsRivulet(original);
+
+        copy.Progress.ShouldNotBeNull();
+        copy.Progress!.ReportInterval.ShouldBe(TimeSpan.FromSeconds(3));
+
+        copy.Metrics.ShouldNotBeNull();
+        copy.Metrics!.SampleInterval.ShouldBe(TimeSpan.FromSeconds(7));
+
+        copy.RateLimit.ShouldNotBeNull();
+        copy.RateLimit!.TokensPerSecond.ShouldBe(50);
+
+        copy.CircuitBreaker.ShouldNotBeNull();
+        copy.CircuitBreaker!.FailureThreshold.ShouldBe(10);
+
+        copy.AdaptiveConcurrency.ShouldNotBeNull();
+        copy.AdaptiveConcurrency!.MinConcurrency.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task ParallelOptionsRivulet_CopyConstructor_NullRateLimit_DoesNotThrottle()
+    {
+        // If the copy constructor incorrectly creates a non-null RateLimitOptions from null,
+        // a TokenBucket would be created and throttle operations.
+        var original = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 4,
+            RateLimit = null // Explicitly null — no rate limiting
+        };
+
+        var copy = new ParallelOptionsRivulet(original);
+        copy.RateLimit.ShouldBeNull();
+
+        // Process many items quickly — should not be rate-limited
+        var source = Enumerable.Range(1, 200);
+        var results = await source.SelectParallelAsync(
+            static (x, _) => new ValueTask<int>(x * 2),
+            copy,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(200);
+    }
+
+    [Fact]
+    public async Task ParallelOptionsRivulet_CopyConstructor_NullCircuitBreaker_DoesNotActivate()
+    {
+        var original = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            ErrorMode = ErrorMode.BestEffort,
+            CircuitBreaker = null
+        };
+
+        var copy = new ParallelOptionsRivulet(original);
+        copy.CircuitBreaker.ShouldBeNull();
+
+        // All items should fail without circuit breaker tripping
+        var source = Enumerable.Range(1, 20);
+        var results = await source.SelectParallelAsync(
+            static (x, _) => x <= 10
+                ? throw new InvalidOperationException("fail")
+                : new ValueTask<int>(x * 2),
+            copy,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Without a circuit breaker, all non-failing items should succeed
+        results.Count.ShouldBe(10);
+    }
+
+    [Fact]
+    public void RateLimitOptions_CopyConstructor_CopiesAllPropertiesExactlyOnce()
+    {
+        var original = new RateLimitOptions
+        {
+            TokensPerSecond = 42,
+            BurstCapacity = 200,
+            TokensPerOperation = 3.5
+        };
+
+        var copy = new RateLimitOptions(original);
+
+        copy.TokensPerSecond.ShouldBe(42);
+        copy.BurstCapacity.ShouldBe(200);
+        copy.TokensPerOperation.ShouldBe(3.5);
+    }
 }

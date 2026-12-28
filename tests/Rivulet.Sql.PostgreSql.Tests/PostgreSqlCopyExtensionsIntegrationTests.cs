@@ -446,6 +446,48 @@ public sealed class PostgreSqlCopyExtensionsIntegrationTests(PostgreSqlFixture f
         (await ReadIdsAsync()).ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task BulkInsertUsingCopyTextAsync_WhenCancelledBetweenLines_ShouldNotCommitPartialBatch()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var timeout = TimeSpan.FromSeconds(60);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        // The trigger makes the server stall on the first row until the test releases the lock, so the client is still
+        // writing lines when it gets cancelled. The payload is far bigger than the socket buffers.
+        await using var blocker = CreateConnection();
+        await blocker.OpenAsync(ct);
+        await using var command = blocker.CreateCommand();
+        command.CommandText = """
+                              DROP TABLE IF EXISTS "CopyCancelTable";
+                              CREATE TABLE "CopyCancelTable" ("Payload" TEXT NOT NULL);
+                              CREATE OR REPLACE FUNCTION copy_cancel_wait() RETURNS trigger AS
+                                  'BEGIN PERFORM pg_advisory_xact_lock(42); RETURN NEW; END' LANGUAGE plpgsql;
+                              CREATE TRIGGER copy_cancel_wait BEFORE INSERT ON "CopyCancelTable"
+                                  FOR EACH ROW EXECUTE FUNCTION copy_cancel_wait();
+                              SELECT pg_advisory_lock(42);
+                              """;
+        await command.ExecuteNonQueryAsync(ct);
+
+        var copy = Enumerable.Repeat(new string('x', 1_000_000), 64)
+            .BulkInsertUsingCopyTextAsync(CreateConnection, "CopyCancelTable", ["Payload"], cancellationToken: cts.Token);
+
+        command.CommandText = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted";
+        using var waitLimit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        waitLimit.CancelAfter(timeout);
+        while ((long)(await command.ExecuteScalarAsync(waitLimit.Token))! == 0)
+            await Task.Delay(50, waitLimit.Token);
+
+        await cts.CancelAsync();
+        command.CommandText = "SELECT pg_advisory_unlock(42)";
+        await command.ExecuteNonQueryAsync(ct);
+
+        await Should.ThrowAsync<OperationCanceledException>(() => copy.WaitAsync(timeout, ct));
+
+        command.CommandText = "SELECT count(*) FROM \"CopyCancelTable\"";
+        ((long)(await command.ExecuteScalarAsync(ct))!).ShouldBe(0);
+    }
+
     private async Task<List<int>> ReadIdsAsync()
     {
         await using var connection = CreateConnection();

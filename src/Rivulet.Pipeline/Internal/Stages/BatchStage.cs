@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Rivulet.Core;
@@ -84,6 +85,10 @@ internal sealed class BatchStage<T>(int batchSize, TimeSpan? flushTimeout, strin
     {
         var timeout = flushTimeout!.Value;
 
+        // Same range Task.Delay accepted; Timeout.InfiniteTimeSpan (-1 ms) means never flush by time.
+        if (timeout.TotalMilliseconds is < -1 or > 4294967294)
+            throw new ArgumentOutOfRangeException(nameof(flushTimeout), timeout, "Flush timeout must be Timeout.InfiniteTimeSpan or a non-negative duration within the supported range.");
+
         var channel = Channel.CreateBounded<IReadOnlyList<T>>(new BoundedChannelOptions(16)
         {
             SingleReader = true,
@@ -91,12 +96,34 @@ internal sealed class BatchStage<T>(int batchSize, TimeSpan? flushTimeout, strin
             FullMode = BoundedChannelFullMode.Wait
         });
 
-        var producerTask = ProduceBatchesAsync(input, channel.Writer, timeout, cancellationToken);
+        // Cancelled when the consumer stops early so the producer cannot block forever on a full channel.
+        var producerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var producerTask = ProduceBatchesAsync(input, channel.Writer, timeout, producerCts.Token);
 
-        await foreach (var batch in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
-            yield return batch;
+        try
+        {
+            await foreach (var batch in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+                yield return batch;
 
-        await producerTask.ConfigureAwait(false);
+            await producerTask.ConfigureAwait(false);
+        }
+        finally
+        {
+            await producerCts.CancelAsync().ConfigureAwait(false);
+
+            try
+            {
+                await producerTask.ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // Do not catch general exception types - the producer outcome is already surfaced on the normal path
+            catch
+#pragma warning restore CA1031
+            {
+                // Producer error or cancellation caused by stopping early; nothing left to report
+            }
+
+            producerCts.Dispose();
+        }
     }
 
     private async Task ProduceBatchesAsync(
@@ -109,21 +136,21 @@ internal sealed class BatchStage<T>(int batchSize, TimeSpan? flushTimeout, strin
         try
         {
             var batch = new List<T>(batchSize);
-            var flushTimer = Task.Delay(timeout, cancellationToken);
+            var flushStart = Stopwatch.GetTimestamp();
 
             await foreach (var item in input.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
                 batch.Add(item);
 
                 var batchFull = batch.Count >= batchSize;
-                var timeoutExpired = flushTimer.IsCompleted && batch.Count > 0;
+                var timeoutExpired = batch.Count > 0 && timeout != Timeout.InfiniteTimeSpan && Stopwatch.GetElapsedTime(flushStart) >= timeout;
 
                 if (!batchFull && !timeoutExpired)
                     continue;
 
                 await writer.WriteAsync(batch, cancellationToken).ConfigureAwait(false);
                 batch = new List<T>(batchSize);
-                flushTimer = Task.Delay(timeout, cancellationToken);
+                flushStart = Stopwatch.GetTimestamp();
             }
 
             if (batch.Count > 0)

@@ -441,6 +441,148 @@ public sealed class HttpParallelExtensionsAdditionalTests
         content.IsDisposed.ShouldBeTrue();
     }
 
+    [Theory, InlineData(ErrorMode.FailFast), InlineData(ErrorMode.CollectAndContinue)]
+    public async Task GetParallelAsync_WhenBatchFails_ShouldDisposeSuccessfulResponses(ErrorMode errorMode)
+    {
+        using var content = new DisposeTrackingContent();
+        using var httpClient = CreateTestClient((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath == "/ok"
+            // ReSharper disable once AccessToDisposedClosure
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = content }
+            : new HttpResponseMessage(HttpStatusCode.NotFound)));
+
+        await Should.ThrowAsync<Exception>(() => new[] { new Uri("http://test.local/ok"), new Uri("http://test.local/missing") }
+            .GetParallelAsync(httpClient,
+                new() { ParallelOptions = new() { MaxDegreeOfParallelism = 1, ErrorMode = errorMode } },
+                TestContext.Current.CancellationToken));
+
+        content.IsDisposed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task GetParallelAsync_WhenSuccessfulResponseIsDropped_ShouldDisposeOnlyThatOne()
+    {
+        using var dropped = new DisposeTrackingContent();
+        using var returned = new DisposeTrackingContent();
+        using var httpClient = CreateTestClient((request, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = request.RequestUri!.AbsolutePath == "/dropped"
+                // ReSharper disable AccessToDisposedClosure
+                ? dropped
+                : returned
+                // ReSharper restore AccessToDisposedClosure
+        }));
+
+        var results = await new[] { new Uri("http://test.local/dropped"), new Uri("http://test.local/returned") }
+            .GetParallelAsync(httpClient,
+                new()
+                {
+                    ParallelOptions = new()
+                    {
+                        MaxDegreeOfParallelism = 1,
+                        ErrorMode = ErrorMode.BestEffort,
+                        OnCompleteItemAsync = static index => index == 0 ? throw new InvalidOperationException() : ValueTask.CompletedTask
+                    }
+                },
+                TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(1);
+        dropped.IsDisposed.ShouldBeTrue();
+        returned.IsDisposed.ShouldBeFalse();
+        results[0].Dispose();
+    }
+
+    [Fact]
+    public async Task DownloadParallelAsync_OnComplete_ShouldRunAfterFileAndResponseAreReleased()
+    {
+        var filePath = Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString());
+        var movedPath = filePath + ".done";
+        using var content = new DisposeTrackingContent();
+        // ReSharper disable once AccessToDisposedClosure
+        using var httpClient = CreateTestClient((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content }));
+        var responseReleased = false;
+
+        try
+        {
+            await new[] { (new Uri("http://test.local/file"), filePath) }.DownloadParallelAsync(httpClient,
+                new()
+                {
+                    OnCompleteAsync = (_, path, _) =>
+                    {
+                        // ReSharper disable once AccessToDisposedClosure
+                        responseReleased = content.IsDisposed;
+                        File.Move(path, movedPath);
+                        return ValueTask.CompletedTask;
+                    }
+                },
+                TestContext.Current.CancellationToken);
+
+            responseReleased.ShouldBeTrue();
+            File.Exists(movedPath).ShouldBeTrue();
+        }
+        finally
+        {
+            File.Delete(filePath);
+            File.Delete(movedPath);
+        }
+    }
+
+    [Fact]
+    public async Task DownloadParallelAsync_WithoutResumeOrOverwrite_ShouldDeletePartialFileOfFailedAttempt()
+    {
+        var filePath = Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString());
+        var requests = 0;
+        using var httpClient = CreateTestClient((_, _) =>
+        {
+            requests++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("content") });
+        });
+
+        try
+        {
+            var exception = await Should.ThrowAsync<HttpRequestException>(() => new[] { (new Uri("http://test.local/file"), filePath) }
+                .DownloadParallelAsync(httpClient,
+                    new()
+                    {
+                        EnableResume = false,
+                        OnProgressAsync = static (_, _, _) =>
+                            throw new HttpRequestException("boom", null, HttpStatusCode.ServiceUnavailable),
+                        HttpOptions = new() { ParallelOptions = new() { MaxRetries = 1, BaseDelay = TimeSpan.FromMilliseconds(1) } }
+                    },
+                    TestContext.Current.CancellationToken));
+
+            exception.Message.ShouldBe("boom");
+            requests.ShouldBe(2);
+            File.Exists(filePath).ShouldBeFalse();
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
+    }
+
+    [Fact]
+    public async Task DownloadParallelAsync_WithoutResumeOrOverwrite_ShouldNotTouchFileCreatedByOthers()
+    {
+        var filePath = Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString());
+        using var httpClient = CreateTestClient((_, _) =>
+        {
+            File.WriteAllText(filePath, "theirs");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("content") });
+        });
+
+        try
+        {
+            await Should.ThrowAsync<IOException>(() => new[] { (new Uri("http://test.local/file"), filePath) }
+                .DownloadParallelAsync(httpClient, new() { EnableResume = false }, TestContext.Current.CancellationToken));
+
+            (await File.ReadAllTextAsync(filePath, TestContext.Current.CancellationToken)).ShouldBe("theirs");
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
+    }
+
     private sealed class DisposeTrackingContent() : StringContent("error")
     {
         public bool IsDisposed { get; private set; }

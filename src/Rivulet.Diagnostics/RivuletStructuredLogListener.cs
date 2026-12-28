@@ -11,7 +11,7 @@ namespace Rivulet.Diagnostics;
 /// <example>
 ///     <code>
 /// using var listener = new RivuletStructuredLogListener("metrics.json");
-/// 
+///
 /// await Enumerable.Range(1, 100)
 ///     .ToAsyncEnumerable()
 ///     .SelectParallelAsync(async x => await ProcessAsync(x), new ParallelOptionsRivulet
@@ -32,9 +32,18 @@ public sealed class RivuletStructuredLogListener : FileEventListenerBase
     /// <param name="writeIndented">Whether to format JSON with indentation. Default is false for compact output.</param>
     public RivuletStructuredLogListener(string filePath, bool writeIndented = false)
     {
-        var filePath1 = filePath ?? throw new ArgumentNullException(nameof(filePath));
-        _jsonOptions = new() { WriteIndented = writeIndented };
-        InitializeWriter(filePath1);
+        try
+        {
+            var filePath1 = filePath ?? throw new ArgumentNullException(nameof(filePath));
+            _jsonOptions = new() { WriteIndented = writeIndented };
+            InitializeWriter(filePath1);
+        }
+        catch
+        {
+            // Unregister, otherwise the half-built listener lives as long as the process
+            Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -45,8 +54,16 @@ public sealed class RivuletStructuredLogListener : FileEventListenerBase
     // ReSharper disable once MemberCanBeInternal
     public RivuletStructuredLogListener(Action<string> logAction, bool writeIndented = false)
     {
-        _logAction = logAction ?? throw new ArgumentNullException(nameof(logAction));
-        _jsonOptions = new() { WriteIndented = writeIndented };
+        try
+        {
+            _logAction = logAction ?? throw new ArgumentNullException(nameof(logAction));
+            _jsonOptions = new() { WriteIndented = writeIndented };
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     /// <summary>

@@ -61,11 +61,11 @@ internal static class CsvOperationHelper
     ///     Creates a write stream for CSV file operations.
     /// </summary>
     /// <param name="filePath">The path to the CSV file to write.</param>
-    /// <param name="options">Configuration options containing buffer size.</param>
+    /// <param name="options">Configuration options containing buffer size and OverwriteExisting.</param>
     /// <returns>A FileStream configured for async sequential writing with exclusive access.</returns>
     internal static FileStream CreateWriteStream(string filePath, CsvOperationOptions options) =>
         new(filePath,
-            FileMode.Create,
+            FileOperationHelper.GetWriteMode(options),
             FileAccess.Write,
             FileShare.None,
             options.BufferSize,

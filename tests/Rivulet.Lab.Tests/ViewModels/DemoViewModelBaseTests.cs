@@ -295,6 +295,57 @@ public sealed class DemoViewModelBaseTests
         monitor.IsFailed.ShouldBeFalse();
     });
 
+    [Fact]
+    public Task RunMonitored_CanceledRunStartingLate_LeavesTheNextRunsMonitorAlone() => Ui.Run(static async () =>
+    {
+        var vm = new ProbeViewModel { Work = UntilCancelled };
+        vm.PrimaryActionCommand.Execute(null);
+        await Ui.WaitUntil(() => vm.LibraryRuns == 1);
+        var monitor = vm.CurrentMonitor.ShouldNotBeNull();
+        var worked = false;
+
+        // What a run canceled before its pool thread got going sees: its own canceled token and the newer monitor.
+        await vm.RunMonitoredDirectly((_, _) =>
+            {
+                worked = true;
+                return Task.CompletedTask;
+            },
+            new CancellationToken(true));
+
+        worked.ShouldBeFalse();
+        monitor.IsCompleted.ShouldBeFalse();
+        vm.PrimaryActionCommand.Execute(null);
+    });
+
+    [Fact]
+    public Task RunCompletion_AfterRestart_CoversTheCanceledRunsCleanup() => Ui.Run(static async () =>
+    {
+        var runs = 0;
+        var cleanups = 0;
+        var vm = new ProbeViewModel
+        {
+            Work = async (token, _) =>
+            {
+                var run = Interlocked.Increment(ref runs);
+                await Task.Delay(Timeout.Infinite, token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                // The first run is still cleaning up well after the second one has ended.
+                if (run == 1) await Task.Delay(QuietWindow, CancellationToken.None).ConfigureAwait(false);
+                // ReSharper disable once AccessToModifiedClosure
+                Interlocked.Increment(ref cleanups);
+            }
+        };
+        vm.PrimaryActionCommand.Execute(null);
+        await Ui.WaitUntil(() => Volatile.Read(ref runs) == 1);
+        vm.Deactivate();
+        vm.Activate();
+        await Ui.WaitUntil(() => Volatile.Read(ref runs) == 2);
+        vm.PrimaryActionCommand.Execute(null);
+
+        await vm.RunCompletion.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Volatile.Read(ref cleanups).ShouldBe(2);
+    });
+
     internal static Task RunToCompletion(DemoViewModelBase vm)
     {
         vm.PrimaryActionCommand.Execute(null);
@@ -320,6 +371,9 @@ public sealed class DemoViewModelBaseTests
         public double Elapsed => ElapsedSeconds;
         public CancellationToken Token => RunToken;
         public DemoRunMonitor? CurrentMonitor => Monitor;
+
+        public Task RunMonitoredDirectly(Func<CancellationToken, DemoRunMonitor, Task> run, CancellationToken token) =>
+            RunMonitoredAsync(run, token);
 
         public override string PackageKey => "Probe";
         public override string PackageLabel => "Probe";

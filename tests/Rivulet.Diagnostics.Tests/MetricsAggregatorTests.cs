@@ -241,4 +241,42 @@ public sealed class MetricsAggregatorTests
         var act = async () => await aggregator.DisposeAsync();
         await act.ShouldNotThrowAsync();
     }
+
+    [Fact]
+    public async Task MetricsAggregator_DisposeAsync_ShouldPreventTimerCallbackFromFiring()
+    {
+        var callbackCount = 0;
+        var aggregator = new MetricsAggregator(TimeSpan.FromMilliseconds(50));
+        // ReSharper disable once AccessToModifiedClosure
+        aggregator.OnAggregation += _ => Interlocked.Increment(ref callbackCount);
+
+        // Let a few callbacks fire
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+
+        await aggregator.DisposeAsync();
+        var countAfterDispose = Volatile.Read(ref callbackCount);
+
+        // Wait long enough for several more timer ticks — none should fire
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+
+        Volatile.Read(ref callbackCount).ShouldBe(countAfterDispose);
+    }
+
+    [Fact]
+    public void MetricsAggregator_SyncDispose_ShouldPreventTimerCallbackFromFiring()
+    {
+        var callbackCount = 0;
+        var aggregator = new MetricsAggregator(TimeSpan.FromMilliseconds(50));
+        // ReSharper disable once AccessToModifiedClosure
+        aggregator.OnAggregation += _ => Interlocked.Increment(ref callbackCount);
+
+        Thread.Sleep(200);
+
+        aggregator.Dispose();
+        var countAfterDispose = Volatile.Read(ref callbackCount);
+
+        Thread.Sleep(300);
+
+        Volatile.Read(ref callbackCount).ShouldBe(countAfterDispose);
+    }
 }

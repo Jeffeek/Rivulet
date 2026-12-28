@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Rivulet.Core.Tests;
 
+[SuppressMessage("ReSharper", "AccessToDisposedClosure")]
 public sealed class RetryPolicyTests
 {
     [Fact]
@@ -545,5 +547,108 @@ public sealed class RetryPolicyTests
         results.ShouldContain(2);
         results.ShouldContain(4);
         results.ShouldContain(6);
+    }
+
+    [Fact]
+    public async Task OnFallback_WithCancellation_PropagatesCancellation()
+    {
+        var source = new[] { 1, 2, 3 };
+        using var cts = new CancellationTokenSource();
+        var fallbackCalled = false;
+
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            ErrorMode = ErrorMode.FailFast,
+            OnFallback = (_, _) =>
+            {
+                fallbackCalled = true;
+                return -1;
+            }
+        };
+
+        // Cancel immediately
+        await cts.CancelAsync();
+
+        var act = () => source.SelectParallelAsync(
+            static async (x, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                await Task.Delay(10, ct);
+                return x * 2;
+            },
+            options,
+            cts.Token);
+
+        await act.ShouldThrowAsync<OperationCanceledException>();
+        fallbackCalled.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task OnFallback_WithCancellationDuringProcessing_PropagatesCancellation()
+    {
+        var source = Enumerable.Range(1, 50);
+        using var cts = new CancellationTokenSource();
+        var fallbackCount = 0;
+
+        var options = new ParallelOptionsRivulet
+        {
+            MaxDegreeOfParallelism = 1,
+            ErrorMode = ErrorMode.FailFast,
+            OnFallback = (_, _) =>
+            {
+                Interlocked.Increment(ref fallbackCount);
+                return -1;
+            }
+        };
+
+        var processedCount = 0;
+
+        var task = source.SelectParallelAsync(
+            async (x, ct) =>
+            {
+                var count = Interlocked.Increment(ref processedCount);
+                if (count == 5) await cts.CancelAsync();
+
+                ct.ThrowIfCancellationRequested();
+                await Task.Delay(10, ct);
+                return x * 2;
+            },
+            options,
+            cts.Token);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await task);
+
+        // Fallback should NOT have been called for cancellation
+        fallbackCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task OnFallback_WithNonCancellationError_StillInvokesFallback()
+    {
+        var source = new[] { 1, 2, 3 };
+        var fallbackCalled = false;
+
+        var options = new ParallelOptionsRivulet
+        {
+            ErrorMode = ErrorMode.BestEffort,
+            MaxRetries = 0,
+            OnFallback = (_, _) =>
+            {
+                fallbackCalled = true;
+                return -1;
+            }
+        };
+
+        var results = await source.SelectParallelAsync(
+            static (x, _) => x == 2
+                ? throw new InvalidOperationException("real error")
+                : new ValueTask<int>(x * 2),
+            options,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(3);
+        results.ShouldContain(-1);
+        fallbackCalled.ShouldBeTrue();
     }
 }

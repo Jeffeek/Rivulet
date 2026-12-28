@@ -239,7 +239,7 @@ new ParallelOptionsRivulet
 - **CollectAndContinue** - Continue processing, collect all errors, throw `AggregateException` at end
 - **BestEffort** - Continue processing, return successful results only, suppress errors
 
-When the `CancellationToken` is cancelled, workers stop taking queued items. Items that never ran are not counted as started or failed in metrics and progress, and do not trigger `OnErrorAsync`. With `CollectAndContinue`, items cancelled while running are part of the `AggregateException`. If no item was running, `SelectParallelAsync` throws `OperationCanceledException`.
+When the `CancellationToken` is cancelled, workers stop taking queued items. Items that never ran are not counted as started or failed in metrics and progress, and do not trigger `OnErrorAsync`. With `CollectAndContinue`, items cancelled while running are part of the `AggregateException`. If no item was running and none had failed, `SelectParallelAsync` and `SelectParallelStreamAsync` throw `OperationCanceledException`.
 
 ## Framework Support
 

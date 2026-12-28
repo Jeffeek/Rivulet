@@ -347,7 +347,7 @@ var connectionString = "Server=localhost;Database=MyDb;User Id=sa;Password=***;"
 
 var options = new SqlOptions
 {
-    AutoManageConnection = true,  // Automatically opens and closes connections
+    AutoManageConnection = true,  // Automatically opens, closes and disposes connections
     ParallelOptions = new ParallelOptionsRivulet
     {
         MaxDegreeOfParallelism = 20  // Don't exceed connection pool size
@@ -465,7 +465,7 @@ SQL-specific configuration:
 var options = new SqlOptions
 {
     CommandTimeout = 30,              // Command timeout in seconds
-    AutoManageConnection = true,       // Auto open/close connections
+    AutoManageConnection = true,       // Auto open/close/dispose connections
     IsolationLevel = IsolationLevel.ReadCommitted,  // Transaction isolation
     OnSqlErrorAsync = async (item, ex, _) => { /* custom logging */ },
     ParallelOptions = new ParallelOptionsRivulet
@@ -477,6 +477,25 @@ var options = new SqlOptions
         ErrorMode = ErrorMode.CollectAndContinue
     }
 };
+```
+
+### Connection ownership
+
+With `AutoManageConnection = true` (default), Rivulet opens each connection the factory returns (if it is not open yet) and closes and disposes it after the operation.
+
+With `AutoManageConnection = false`, you own the connections. Rivulet never opens, closes or disposes them: hand them over already open, and dispose everything your factory creates, including connections created per call. To share one connection, also set `MaxDegreeOfParallelism = 1`, because ADO.NET connections are not thread-safe:
+
+```csharp
+await using var connection = new SqlConnection(connectionString);
+await connection.OpenAsync();
+
+await commands.ExecuteCommandsParallelAsync(
+    () => connection,
+    new SqlOptions
+    {
+        AutoManageConnection = false,
+        ParallelOptions = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 1 }
+    });
 ```
 
 ### BulkOperationOptions
@@ -494,6 +513,8 @@ var options = new BulkOperationOptions
     OnBatchErrorAsync = async (batch, num, ex) => { /* ... */ }
 };
 ```
+
+`OnBatchCompleteAsync` runs after the batch is written. If it throws, its exception is surfaced according to the error mode, but the batch is not rolled back or retried and `OnBatchErrorAsync` is not called.
 
 ## Best Practices
 

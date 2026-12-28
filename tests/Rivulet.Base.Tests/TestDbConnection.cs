@@ -34,6 +34,13 @@ public sealed class TestDbConnection(
 
     public override void Open() => _state = ConnectionState.Open;
 
+    // Real providers close on dispose.
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) Close();
+        base.Dispose(disposing);
+    }
+
     public override Task OpenAsync(CancellationToken cancellationToken)
     {
         _state = ConnectionState.Open;

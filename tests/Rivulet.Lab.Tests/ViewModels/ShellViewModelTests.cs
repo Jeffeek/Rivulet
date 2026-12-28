@@ -147,6 +147,55 @@ public sealed class ShellViewModelTests
     });
 
     [Fact]
+    public Task Navigate_ToTheShownRunningDemo_DoesNotRestartIt() => Ui.Run(static async () =>
+    {
+        var shell = new ShellViewModel();
+        try
+        {
+            shell.Navigate("Hosting");
+            var hosting = (HostingViewModel)shell.CurrentPage!;
+            hosting.PrimaryActionCommand.Execute(null);
+            await Ui.WaitUntil(() => hosting.Processed > 0);
+            var processed = hosting.Processed;
+
+            shell.Navigate("hosting");
+
+            // A restart would have reset the counter synchronously.
+            shell.CurrentPage.ShouldBeSameAs(hosting);
+            hosting.Processed.ShouldBe(processed);
+            SelectedKeys(shell).ShouldBe(["Hosting"]);
+        }
+        finally
+        {
+            shell.Deactivate();
+        }
+    });
+
+    [Fact]
+    public Task Deactivate_MidRun_WaitsForTheRunToCleanUp() => Ui.Run(static async () =>
+    {
+        var shell = new ShellViewModel();
+        try
+        {
+            // The hosting demo only ends when canceled, so it is certainly mid-run here.
+            shell.Navigate("Hosting");
+            var hosting = (HostingViewModel)shell.CurrentPage!;
+            hosting.PrimaryActionCommand.Execute(null);
+            await Ui.WaitUntil(() => hosting.Processed > 0);
+
+            // Leaving first: closing must also cover screens that are no longer shown.
+            shell.Navigate("Overview");
+            shell.Deactivate();
+
+            hosting.RunCompletion.IsCompleted.ShouldBeTrue();
+        }
+        finally
+        {
+            shell.Deactivate();
+        }
+    });
+
+    [Fact]
     public Task Deactivate_DisposesAppearancePage() => WithShell(static shell =>
     {
         shell.Navigate("Appearance");

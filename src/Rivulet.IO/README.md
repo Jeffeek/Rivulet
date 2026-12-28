@@ -163,7 +163,7 @@ var linesPerFile = await files.ReadAllLinesParallelAsync();
 
 #### Write Operations
 
-By default, writes go straight to the target file, so a failed or cancelled write can leave a partial file. Set `AtomicWrites = true` to avoid that (see [Atomic Writes](#atomic-writes)).
+By default, writes go straight to the target file. A failed or cancelled write then leaves a partial file if `OverwriteExisting = true`; with `OverwriteExisting = false` (the default), the new file is deleted, so it does not block a retry. Set `AtomicWrites = true` to keep the existing target intact when an overwrite fails (see [Atomic Writes](#atomic-writes)).
 
 ```csharp
 // Write text files

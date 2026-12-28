@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using Rivulet.Core;
 using Rivulet.Http.Internal;
@@ -58,10 +59,37 @@ public static class HttpParallelExtensions
 
         (options, var parallelOptions) = HttpHelper.InitializeOptions(options);
 
-        return source.SelectParallelAsync(
-            (item, ct) => ExecuteHttpRequestAsync(uriExtractor(item), () => httpMethod(item, ct), options, ct),
-            parallelOptions,
-            cancellationToken);
+        return ExecuteAsync();
+
+        async Task<List<HttpResponseMessage>> ExecuteAsync()
+        {
+            var received = new ConcurrentBag<HttpResponseMessage>();
+            List<HttpResponseMessage>? results = null;
+
+            try
+            {
+                results = await source.SelectParallelAsync(
+                        async (item, ct) =>
+                        {
+                            var response = await ExecuteHttpRequestAsync(uriExtractor(item), () => httpMethod(item, ct), options, ct)
+                                .ConfigureAwait(false);
+                            received.Add(response);
+                            return response;
+                        },
+                        parallelOptions,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                return results;
+            }
+            finally
+            {
+                // All workers have finished, so nothing is added any more. Dispose what the caller does not get.
+                var returned = new HashSet<HttpResponseMessage>(results ?? [], ReferenceEqualityComparer.Instance);
+                foreach (var response in received.Where(response => !returned.Contains(response)))
+                    response.Dispose();
+            }
+        }
     }
 
     /// <param name="uris">The collection of URIs to fetch.</param>
@@ -80,6 +108,12 @@ public static class HttpParallelExtensions
         /// <exception cref="ArgumentNullException">Thrown when uris or httpClient is null.</exception>
         /// <exception cref="AggregateException">Thrown when errors occur and ErrorMode is set to CollectAndContinue.</exception>
         /// <exception cref="OperationCanceledException">Thrown when the operation is cancelled.</exception>
+        /// <remarks>
+        ///     The content of the returned responses is not read yet, so each response holds its connection until it is read
+        ///     or disposed. A handler whose <c>MaxConnectionsPerServer</c> is lower than the number of URIs per server
+        ///     therefore stalls until the request times out. Raise the limit, or use <c>GetStringParallelAsync</c> or
+        ///     <c>GetByteArrayParallelAsync</c>.
+        /// </remarks>
         public Task<List<HttpResponseMessage>> GetParallelAsync(
             HttpClient httpClient,
             HttpOptions? options = null,

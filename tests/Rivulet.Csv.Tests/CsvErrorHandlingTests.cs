@@ -351,6 +351,86 @@ public sealed partial class CsvErrorHandlingTests : TempDirectoryFixture
         exception.Message.ShouldContain("Price");
     }
 
+    [Fact]
+    public async Task WriteCsvParallelAsync_WithoutOverwrite_WhenWriteFails_ShouldRemovePartialFileSoRetrySeesRealError()
+    {
+        var path = Path.Join(TestDirectory, "partial.csv");
+        // CsvHelper rejects the null record after the file has been created.
+        var write = new RivuletCsvWriteFile<Product>(path, [new() { Id = 1 }, null!], null);
+        var options = new CsvOperationOptions
+        {
+            ParallelOptions = new() { MaxRetries = 1, BaseDelay = TimeSpan.FromMilliseconds(1), IsTransient = static _ => true }
+        };
+
+        await Should.ThrowAsync<ArgumentException>(() => new[] { write }.WriteCsvParallelAsync(options, TestContext.Current.CancellationToken));
+
+        File.Exists(path).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WriteCsvParallelAsync_WhenWriterConfigurationThrows_ShouldKeepExistingFile()
+    {
+        var path = Path.Join(TestDirectory, "existing.csv");
+        await File.WriteAllTextAsync(path, "original", TestContext.Current.CancellationToken);
+        var write = new RivuletCsvWriteFile<Product>(path, [new() { Id = 1 }], null);
+        var options = new CsvOperationOptions
+        {
+            OverwriteExisting = true,
+            FileConfiguration = new() { WriterConfigurationAction = static _ => throw new InvalidOperationException("bad configuration") }
+        };
+
+        await Should.ThrowAsync<InvalidOperationException>(() => new[] { write }.WriteCsvParallelAsync(options, TestContext.Current.CancellationToken));
+
+        (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).ShouldBe("original");
+    }
+
+    [
+        Theory,
+        InlineData(null),
+        InlineData(2)
+    ]
+    public async Task WriteCsvParallelAsync_ShouldReportWrittenBytes(int? csvHelperParallelism)
+    {
+        var path = Path.Join(TestDirectory, "bytes.csv");
+        var write = new RivuletCsvWriteFile<Product>(path, [new() { Id = 1, Name = "Widget", Price = 10.5m }], null);
+        long? reported = null;
+        var options = new CsvOperationOptions
+        {
+            FileConfiguration = new() { CsvHelperParallelism = csvHelperParallelism },
+            OnFileCompleteAsync = (_, result) =>
+            {
+                reported = result.BytesProcessed;
+                return ValueTask.CompletedTask;
+            }
+        };
+
+        await new[] { write }.WriteCsvParallelAsync(options, TestContext.Current.CancellationToken);
+
+        reported.ShouldBe(new FileInfo(path).Length);
+    }
+
+    [Fact]
+    public async Task ParseCsvParallelAsync_OnFileComplete_ShouldRunAfterFileIsClosed()
+    {
+        var path = Path.Join(TestDirectory, "consumed.csv");
+        await File.WriteAllTextAsync(path, "Id,Name,Price\n1,Widget,10.50", TestContext.Current.CancellationToken);
+        var options = new CsvOperationOptions
+        {
+            OnFileCompleteAsync = static (file, _) =>
+            {
+                // Exclusive access fails on every OS while the reader still holds the file.
+                new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose();
+                File.Delete(file);
+                return ValueTask.CompletedTask;
+            }
+        };
+
+        var records = await new[] { path }.ParseCsvParallelAsync<Product>(options, TestContext.Current.CancellationToken);
+
+        records.Count.ShouldBe(1);
+        File.Exists(path).ShouldBeFalse();
+    }
+
     [CsvRecord]
     internal sealed partial class Product
     {

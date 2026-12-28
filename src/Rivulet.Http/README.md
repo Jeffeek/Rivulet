@@ -71,6 +71,8 @@ foreach (var response in responses)
 }
 ```
 
+`GetParallelAsync` returns responses whose content is not read yet, so each one holds a connection until it is read or disposed. If the handler's `MaxConnectionsPerServer` is lower than the number of URIs per server, the requests stall until they time out. Use `GetStringParallelAsync` or `GetByteArrayParallelAsync`, or raise the limit.
+
 ### Get String Content Directly
 
 Automatically read response content as strings:
@@ -190,7 +192,7 @@ foreach (var (uri, filePath, bytesDownloaded) in results)
 }
 ```
 
-A connection dropped mid-download is retried by default (3 times unless `MaxRetries` is set). The retry continues from the bytes already on disk if the server supports range requests, and starts over otherwise. Local file errors, such as a full disk, are not retried. If both `EnableResume` and `OverwriteExisting` are `false`, dropped connections are not retried.
+A connection dropped mid-download is retried by default (3 times unless `MaxRetries` is set). The retry continues from the bytes already on disk if the server supports range requests, and starts over otherwise. Local file errors, such as a full disk, are not retried. If both `EnableResume` and `OverwriteExisting` are `false`, dropped connections are not retried, and the partial file of a failed download is deleted.
 
 ### Stream Download to Custom Destination
 

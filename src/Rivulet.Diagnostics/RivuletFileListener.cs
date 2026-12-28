@@ -25,6 +25,9 @@ public sealed class RivuletFileListener : FileEventListenerBase
     private readonly long _maxFileSizeBytes;
     private long _currentFileSize;
 
+    // Events can arrive before the constructor has finished, because the EventListener base registers first
+    private volatile bool _initialized;
+
     /// <summary>
     ///     Initializes a new instance of the <see cref="RivuletFileListener" /> class.
     /// </summary>
@@ -32,9 +35,19 @@ public sealed class RivuletFileListener : FileEventListenerBase
     /// <param name="maxFileSizeBytes">Maximum file size before rotation. Default is 10MB.</param>
     public RivuletFileListener(string filePath, long maxFileSizeBytes = 10 * 1024 * 1024)
     {
-        _filePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
-        _maxFileSizeBytes = maxFileSizeBytes;
-        InitializeWriterInternal();
+        try
+        {
+            _filePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
+            _maxFileSizeBytes = maxFileSizeBytes;
+            InitializeWriterInternal();
+            _initialized = true;
+        }
+        catch
+        {
+            // Unregister, otherwise the half-built listener lives as long as the process
+            Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -48,6 +61,8 @@ public sealed class RivuletFileListener : FileEventListenerBase
     ) =>
         ExecuteUnderLock(() =>
         {
+            if (!_initialized) return;
+
             CheckRotation();
 
             var timestamp = DateTime.UtcNow.ToString(RivuletDiagnosticsConstants.DateTimeFormats.File, CultureInfo.InvariantCulture);

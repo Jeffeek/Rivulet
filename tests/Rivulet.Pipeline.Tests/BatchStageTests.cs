@@ -216,4 +216,51 @@ public sealed class BatchStageTests
         results[1].ShouldBe([4, 5, 6]);
         results[2].ShouldBe([7, 8, 9]);
     }
+
+    [Fact]
+    public async Task Batch_WithTimeout_FlushesWhenNextItemArrivesAfterTimeout()
+    {
+        var pipeline = PipelineBuilder.Create<int>()
+            .Batch(100, flushTimeout: TimeSpan.FromMilliseconds(50))
+            .Build();
+
+        var results = await pipeline.ExecuteAsync(PausingSource(), TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        results.Count.ShouldBe(2);
+        results[0].ShouldBe([1, 2]);
+        results[1].ShouldBe([3]);
+    }
+
+    [Fact]
+    public async Task Batch_WithInfiniteTimeout_NeverFlushesByTime()
+    {
+        var pipeline = PipelineBuilder.Create<int>()
+            .Batch(100, flushTimeout: Timeout.InfiniteTimeSpan)
+            .Build();
+
+        var results = await pipeline.ExecuteAsync(PausingSource(), TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        results.ShouldHaveSingleItem().ShouldBe([1, 2, 3]);
+    }
+
+    [Fact]
+    public async Task Batch_WithNegativeTimeout_ThrowsArgumentOutOfRangeException()
+    {
+        var pipeline = PipelineBuilder.Create<int>()
+            .Batch(2, flushTimeout: TimeSpan.FromMilliseconds(-5))
+            .Build();
+
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(() => pipeline.ExecuteAsync([1], TestContext.Current.CancellationToken));
+    }
+
+    private static async IAsyncEnumerable<int> PausingSource()
+    {
+        yield return 1;
+
+        await Task.Delay(200);
+        yield return 2;
+        yield return 3;
+    }
 }
