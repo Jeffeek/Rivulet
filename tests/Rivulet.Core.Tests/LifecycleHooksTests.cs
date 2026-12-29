@@ -434,13 +434,14 @@ public sealed class LifecycleHooksTests
                 async (_, token) =>
                 {
                     await Record(outer);
-                    await foreach (var __ in AsyncEnumerable.Range(0, 2).SelectParallelStreamAsync(
+                    await foreach (var item in AsyncEnumerable.Range(0, 2).SelectParallelStreamAsync(
                                        (i, _) =>
                                        {
                                            inner.Enqueue(OperationIdContext.Current.Value);
                                            return ValueTask.FromResult(i);
                                        },
-                                       cancellationToken: token)) { }
+                                       cancellationToken: token))
+                        item.ShouldBeInRange(0, 1);
 
                     await Record(outer);
                     throw new InvalidOperationException("item");

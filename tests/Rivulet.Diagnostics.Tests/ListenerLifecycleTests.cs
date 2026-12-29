@@ -124,9 +124,10 @@ public sealed class ListenerLifecycleTests
     [Fact]
     public void FileListenerBase_ExecuteUnderLock_ShouldSkipAction_AfterDispose()
     {
-        var listener = new TestFileListener(null);
+        using var listener = new TestFileListener(null);
         listener.Run(static () => { }).ShouldBeTrue();
 
+        // ReSharper disable once DisposeOnUsingVariable
         listener.Dispose();
 
         listener.Run(static () => { }).ShouldBeFalse();

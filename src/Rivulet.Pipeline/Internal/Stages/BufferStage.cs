@@ -25,7 +25,7 @@ internal sealed class BufferStage<T>(int capacity, string name)
         });
 
         // Cancelled when the consumer stops early so the producer cannot block forever on a full channel.
-        var producerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var producerCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var producerToken = producerCts.Token;
 
         var producerTask = Task.Run(async () =>
@@ -72,7 +72,6 @@ internal sealed class BufferStage<T>(int capacity, string name)
                 // Producer error or cancellation caused by stopping early; nothing left to report
             }
 
-            producerCts.Dispose();
             metrics.Stop();
         }
     }

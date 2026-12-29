@@ -117,11 +117,11 @@ public sealed class RivuletFileListenerTests : IDisposable
 
         try
         {
-            var listener = new RivuletFileListener(filePath);
+            // The end of the scope is the second, synchronous dispose — must not throw
+            // ReSharper disable once UseAwaitUsing
+            using var listener = new RivuletFileListener(filePath);
 
             await listener.DisposeAsync();
-            // ReSharper disable once MethodHasAsyncOverload
-            listener.Dispose(); // second dispose — must not throw
         }
         finally
         {

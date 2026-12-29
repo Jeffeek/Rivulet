@@ -271,9 +271,10 @@ public sealed class VirtualTimeProviderTests
     [Fact]
     public async Task Dispose_WithPendingDelay_CancelsIt()
     {
-        var timeProvider = new VirtualTimeProvider();
+        using var timeProvider = new VirtualTimeProvider();
         var delay = timeProvider.CreateDelay(TimeSpan.FromHours(1));
 
+        // ReSharper disable once DisposeOnUsingVariable
         timeProvider.Dispose();
 
         await Should.ThrowAsync<TaskCanceledException>(delay.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
@@ -282,8 +283,9 @@ public sealed class VirtualTimeProviderTests
     [Fact]
     public void CreateDelay_WhenDisposedWhileWaitingForTheLock_ShouldThrowInsteadOfNeverCompleting()
     {
-        var timeProvider = new VirtualTimeProvider();
+        using var timeProvider = new VirtualTimeProvider();
         Exception? exception = null;
+        // ReSharper disable once AccessToDisposedClosure
         var creator = new Thread(() => exception = Record.Exception(() => { _ = timeProvider.CreateDelay(TimeSpan.FromHours(1)); })) { IsBackground = true };
 
         lock (timeProvider._lock)
@@ -292,6 +294,7 @@ public sealed class VirtualTimeProviderTests
 
             // Blocked on the lock means that CreateDelay is past its first disposed check.
             SpinWait.SpinUntil(() => creator.ThreadState.HasFlag(ThreadState.WaitSleepJoin), TimeSpan.FromSeconds(10)).ShouldBeTrue();
+            // ReSharper disable once DisposeOnUsingVariable
             timeProvider.Dispose();
         }
 

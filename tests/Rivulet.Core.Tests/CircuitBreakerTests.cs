@@ -684,13 +684,10 @@ public sealed class CircuitBreakerTests
         // Open the circuit
         for (var i = 0; i < 2; i++)
         {
-            try
-            {
+            await Should.ThrowAsync<InvalidOperationException>(async () =>
                 await cb.ExecuteAsync<int>(
                     static () => throw new InvalidOperationException("fail"),
-                    TestContext.Current.CancellationToken);
-            }
-            catch (InvalidOperationException) { }
+                    TestContext.Current.CancellationToken));
         }
 
         cb.State.ShouldBe(CircuitBreakerState.Open);
@@ -738,13 +735,10 @@ public sealed class CircuitBreakerTests
         });
 
         // Open the circuit
-        try
-        {
+        await Should.ThrowAsync<InvalidOperationException>(async () =>
             await cb.ExecuteAsync<int>(
                 static () => throw new InvalidOperationException("fail"),
-                TestContext.Current.CancellationToken);
-        }
-        catch (InvalidOperationException) { }
+                TestContext.Current.CancellationToken));
 
         cb.State.ShouldBe(CircuitBreakerState.Open);
 
@@ -752,13 +746,10 @@ public sealed class CircuitBreakerTests
         await Task.Delay(100, TestContext.Current.CancellationToken);
 
         // First probe — fail it to re-open
-        try
-        {
+        await Should.ThrowAsync<InvalidOperationException>(async () =>
             await cb.ExecuteAsync<int>(
                 static () => throw new InvalidOperationException("probe fail"),
-                TestContext.Current.CancellationToken);
-        }
-        catch (InvalidOperationException) { }
+                TestContext.Current.CancellationToken));
 
         cb.State.ShouldBe(CircuitBreakerState.Open);
 
@@ -783,13 +774,10 @@ public sealed class CircuitBreakerTests
         // Open the circuit
         for (var i = 0; i < 2; i++)
         {
-            try
-            {
+            await Should.ThrowAsync<InvalidOperationException>(async () =>
                 await cb.ExecuteAsync<int>(
                     static () => throw new InvalidOperationException("fail"),
-                    TestContext.Current.CancellationToken);
-            }
-            catch (InvalidOperationException) { }
+                    TestContext.Current.CancellationToken));
         }
 
         // Wait for HalfOpen

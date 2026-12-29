@@ -202,11 +202,11 @@ public sealed class RivuletStructuredLogListenerTests : IDisposable
 
         try
         {
-            var listener = new RivuletStructuredLogListener(filePath);
+            // The end of the scope is the second, synchronous dispose — must not throw
+            // ReSharper disable once UseAwaitUsing
+            using var listener = new RivuletStructuredLogListener(filePath);
 
             await listener.DisposeAsync();
-            // ReSharper disable once MethodHasAsyncOverload
-            listener.Dispose(); // second dispose — must not throw
         }
         finally
         {
@@ -236,10 +236,10 @@ public sealed class RivuletStructuredLogListenerTests : IDisposable
     [Fact]
     public async Task RivuletStructuredLogListener_WithAction_DoubleDispose_ShouldNotThrow()
     {
-        var listener = new RivuletStructuredLogListener(static _ => { });
+        // The end of the scope is the second, synchronous dispose — must not throw
+        // ReSharper disable once UseAwaitUsing
+        using var listener = new RivuletStructuredLogListener(static _ => { });
 
         await listener.DisposeAsync();
-        // ReSharper disable once MethodHasAsyncOverload
-        listener.Dispose(); // second dispose — must not throw
     }
 }

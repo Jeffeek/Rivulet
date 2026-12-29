@@ -266,12 +266,13 @@ public sealed class MetricsAggregatorTests
     public void MetricsAggregator_SyncDispose_ShouldPreventTimerCallbackFromFiring()
     {
         var callbackCount = 0;
-        var aggregator = new MetricsAggregator(TimeSpan.FromMilliseconds(50));
+        using var aggregator = new MetricsAggregator(TimeSpan.FromMilliseconds(50));
         // ReSharper disable once AccessToModifiedClosure
         aggregator.OnAggregation += _ => Interlocked.Increment(ref callbackCount);
 
         Thread.Sleep(200);
 
+        // ReSharper disable once DisposeOnUsingVariable
         aggregator.Dispose();
         var countAfterDispose = Volatile.Read(ref callbackCount);
 
