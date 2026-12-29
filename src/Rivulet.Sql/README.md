@@ -429,7 +429,7 @@ var options = new SqlOptions
     CommandTimeout = 120,  // 2 minutes for long-running queries
     ParallelOptions = new ParallelOptionsRivulet
     {
-        PerItemTimeout = TimeSpan.FromSeconds(130)  // Overall timeout per item
+        PerItemTimeout = TimeSpan.FromSeconds(130)  // Timeout per attempt, retries excluded
     }
 };
 ```

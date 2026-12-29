@@ -230,4 +230,40 @@ public sealed class SelectParallelStreamAsyncTests
                 throw new InvalidOperationException("consumer failed");
         }
     }
+
+    [Fact]
+    public async Task SelectParallelStreamAsync_CanceledDuringStartup_WaitsForRunningItem()
+    {
+        using var cts = new CancellationTokenSource();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Starting this many workers takes long enough for the first item to cancel before startup has finished.
+        var options = new ParallelOptionsRivulet { MaxDegreeOfParallelism = 20_000 };
+        var run = Task.Run(Run, TestContext.Current.CancellationToken);
+
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        await Task.WhenAny(run, Task.Delay(500, TestContext.Current.CancellationToken));
+        var endedWhileItemWasRunning = run.IsCompleted;
+        release.SetResult();
+
+        await Should.ThrowAsync<OperationCanceledException>(run);
+        endedWhileItemWasRunning.ShouldBeFalse();
+        return;
+
+        async Task Run()
+        {
+            await foreach (var _ in AsyncEnumerable.Range(0, 1).SelectParallelStreamAsync(
+                               async (i, _) =>
+                               {
+                                   started.SetResult();
+                                   // ReSharper disable once AccessToDisposedClosure
+                                   await cts.CancelAsync();
+                                   await release.Task;
+                                   return i;
+                               },
+                               options,
+                               cts.Token)) { }
+        }
+    }
 }

@@ -78,7 +78,8 @@ public sealed class ParallelOptionsRivulet
     }
 
     /// <summary>
-    ///     Gets the timeout duration for processing each individual item.
+    ///     Gets the timeout duration for processing each individual item. It applies to each attempt, not to all retries together.
+    ///     When it expires, the token passed to the item's delegate is canceled; a delegate that ignores the token keeps running.
     ///     If null, no per-item timeout is enforced. Defaults to null.
     /// </summary>
     public TimeSpan? PerItemTimeout
@@ -319,7 +320,8 @@ public sealed class ParallelOptionsRivulet
     ///     Gets a value indicating whether results should be returned in the same order as the input sequence.
     ///     When true, results are buffered and emitted in input order, which may increase memory usage.
     ///     In streaming operations a slow item holds back every later result, and that buffer is not limited by
-    ///     <see cref="ChannelCapacity" />. Set <see cref="PerItemTimeout" /> to bound how long one item can do this.
+    ///     <see cref="ChannelCapacity" />. Set <see cref="PerItemTimeout" /> to bound how long one attempt can do this,
+    ///     provided the delegate observes its cancellation token.
     ///     When false (default), results are returned as they complete for maximum throughput.
     ///     Defaults to false.
     /// </summary>

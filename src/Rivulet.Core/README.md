@@ -126,7 +126,7 @@ await foreach (var result in source.SelectParallelStreamAsync(
 }
 ```
 
-When streaming, a slow item holds back every later result. Those results wait in memory, and `ChannelCapacity` does not limit them. If an item can stall, set `PerItemTimeout`, or use unordered output for very long streams.
+When streaming, a slow item holds back every later result. Those results wait in memory, and `ChannelCapacity` does not limit them. If an item can stall, set `PerItemTimeout` and pass the cancellation token on to your I/O calls: the timeout only cancels that token, so an item that ignores it still stalls the stream. The timeout applies to each attempt, so retries add to the wait. For very long streams, prefer unordered output.
 
 <!-- KEY_FEATURES_START -->
 ## Key Features
@@ -204,7 +204,7 @@ new ParallelOptionsRivulet
     },
 
     // Timeouts
-    PerItemTimeout = TimeSpan.FromSeconds(30),  // Timeout per item
+    PerItemTimeout = TimeSpan.FromSeconds(30),  // Timeout per attempt; cancels the token passed to your delegate
 
     // Lifecycle hooks
     OnStartItemAsync = async (index) => { /* ... */ },

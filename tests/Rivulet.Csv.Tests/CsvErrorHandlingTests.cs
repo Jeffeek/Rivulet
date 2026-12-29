@@ -384,6 +384,30 @@ public sealed partial class CsvErrorHandlingTests : TempDirectoryFixture
         (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).ShouldBe("original");
     }
 
+    [Fact]
+    public async Task WriteCsvParallelAsync_WithoutOverwrite_ShouldNotDeleteFileCreatedByOthers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var path = Path.Join(TestDirectory, "theirs.csv");
+        var write = new RivuletCsvWriteFile<Product>(path, [new() { Id = 1 }], null);
+        var options = new CsvOperationOptions
+        {
+            FileConfiguration = new()
+            {
+                // Runs after the check that the file is new, and before the file is opened.
+                WriterConfigurationAction = opts =>
+                {
+                    File.WriteAllText(path, "theirs");
+                    return opts;
+                }
+            }
+        };
+
+        await Should.ThrowAsync<IOException>(() => new[] { write }.WriteCsvParallelAsync(options, ct));
+
+        (await File.ReadAllTextAsync(path, ct)).ShouldBe("theirs");
+    }
+
     [
         Theory,
         InlineData(null),
