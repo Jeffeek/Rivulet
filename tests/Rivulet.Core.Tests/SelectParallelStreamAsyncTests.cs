@@ -263,6 +263,7 @@ public sealed class SelectParallelStreamAsyncTests
                                    return i;
                                },
                                options,
+                               // ReSharper disable once AccessToDisposedClosure
                                cts.Token)) { }
         }
     }
