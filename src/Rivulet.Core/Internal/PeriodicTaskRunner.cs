@@ -20,6 +20,10 @@ internal static class PeriodicTaskRunner
         Func<ValueTask>? finalWork = null
     )
     {
+        // Task.Delay throws above this limit.
+        if (interval.TotalMilliseconds > uint.MaxValue - 1)
+            interval = Timeout.InfiniteTimeSpan;
+
         try
         {
             while (!cancellationToken.IsCancellationRequested)

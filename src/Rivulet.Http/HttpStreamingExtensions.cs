@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using Rivulet.Core;
+using Rivulet.Core.Internal;
 using Rivulet.Http.Internal;
 
 namespace Rivulet.Http;
@@ -16,10 +17,10 @@ public static class HttpStreamingExtensions
     ///     Downloads files from multiple URIs in parallel with resume support and progress tracking.
     /// </summary>
     /// <remarks>
-    ///     A connection dropped during the download is retried like a transient HTTP error, unless both
-    ///     <see cref="StreamingDownloadOptions.EnableResume" /> and <see cref="StreamingDownloadOptions.OverwriteExisting" />
-    ///     are false. With resume enabled, the retry continues from the bytes already on disk if the server supports it.
-    ///     If both are false, the partial file of a failed download is deleted.
+    ///     A connection dropped during the download is retried like a transient HTTP error.
+    ///     With <see cref="StreamingDownloadOptions.EnableResume" />, the retry continues from the bytes already on disk if
+    ///     the server supports it. If it and <see cref="StreamingDownloadOptions.OverwriteExisting" /> are both false, the
+    ///     partial file of a failed attempt is deleted.
     /// </remarks>
     /// <param name="downloads">The collection of download requests containing source URI and destination file path.</param>
     /// <param name="httpClient">The HttpClient instance to use for downloads.</param>
@@ -46,11 +47,9 @@ public static class HttpStreamingExtensions
         var httpOptions = options.HttpOptions ?? new HttpOptions();
         var mergedOptions = httpOptions.GetMergedParallelOptions();
 
-        // Dropped connections are not retried without either option.
-        var canRetryDroppedConnection = options.EnableResume || options.OverwriteExisting;
         var parallelOptions = new ParallelOptionsRivulet(mergedOptions)
         {
-            IsTransient = ex => (canRetryDroppedConnection && IsDroppedConnection(ex)) || mergedOptions.IsTransient!(ex)
+            IsTransient = ex => !CompletionCallbackHelper.IsCallbackFailure(ex) && (IsDroppedConnection(ex) || mergedOptions.IsTransient!(ex))
         };
 
         return await downloads.SelectParallelAsync(
@@ -209,7 +208,7 @@ public static class HttpStreamingExtensions
             // ReSharper disable once DisposeOnUsingVariable
             response.Dispose();
             if (options.OnCompleteAsync is not null)
-                await options.OnCompleteAsync(uri, destinationPath, existingFileSize).ConfigureAwait(false);
+                await CompletionCallbackHelper.InvokeAsync(() => options.OnCompleteAsync(uri, destinationPath, existingFileSize)).ConfigureAwait(false);
 
             return existingFileSize;
         }
@@ -312,7 +311,7 @@ public static class HttpStreamingExtensions
 
         // Invoke completion callback
         if (options.OnCompleteAsync is not null)
-            await options.OnCompleteAsync(uri, destinationPath, bytesDownloaded).ConfigureAwait(false);
+            await CompletionCallbackHelper.InvokeAsync(() => options.OnCompleteAsync(uri, destinationPath, bytesDownloaded)).ConfigureAwait(false);
 
         return bytesDownloaded;
     }

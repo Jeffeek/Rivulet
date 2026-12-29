@@ -417,4 +417,33 @@ public sealed class FileParallelExtensionsTests : TempDirectoryFixture
             return base.GetEncoder();
         }
     }
+
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public async Task WriteAllTextParallelAsync_OnFileCompleteThrows_ShouldSurfaceItWithoutRetry(bool overwrite)
+    {
+        var path = Path.Join(TestDirectory, "complete-throws.txt");
+        var starts = 0;
+        var options = new FileOperationOptions
+        {
+            OverwriteExisting = overwrite,
+            OnFileStartAsync = _ =>
+            {
+                starts++;
+                return ValueTask.CompletedTask;
+            },
+            OnFileCompleteAsync = static (_, _) => throw new IOException("callback"),
+            ParallelOptions = new() { MaxRetries = 2, BaseDelay = TimeSpan.FromMilliseconds(1), IsTransient = static _ => true }
+        };
+
+        var exception = await Should.ThrowAsync<IOException>(() =>
+            new[] { (path, "content") }.WriteAllTextParallelAsync(options, TestContext.Current.CancellationToken));
+
+        exception.Message.ShouldBe("callback");
+        starts.ShouldBe(1);
+        (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).ShouldBe("content");
+    }
 }

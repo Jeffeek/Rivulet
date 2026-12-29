@@ -695,4 +695,95 @@ public sealed class HttpParallelExtensionsAdditionalTests
             File.Delete(filePath);
         }
     }
+
+    [
+        Theory,
+        InlineData(false, false, false),
+        InlineData(false, true, false),
+        InlineData(true, false, false),
+        InlineData(true, false, true)
+    ]
+    public async Task DownloadParallelAsync_OnCompleteThrows_ShouldSurfaceItWithoutRetry(bool resume, bool overwrite, bool alreadyComplete)
+    {
+        var filePath = Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString());
+        var downloads = 0;
+        using var httpClient = CreateTestClient((request, _) =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("content") };
+            if (request.Method == HttpMethod.Head)
+                response.Headers.AcceptRanges.Add("bytes");
+            else
+            {
+                downloads++;
+                if (request.Headers.Range is not null)
+                    response.StatusCode = HttpStatusCode.RequestedRangeNotSatisfiable;
+            }
+
+            return Task.FromResult(response);
+        });
+
+        try
+        {
+            if (alreadyComplete)
+                await File.WriteAllTextAsync(filePath, "content", TestContext.Current.CancellationToken);
+
+            var exception = await Should.ThrowAsync<HttpRequestException>(() => new[] { (new Uri("http://test.local/file"), filePath) }
+                .DownloadParallelAsync(httpClient,
+                    new()
+                    {
+                        EnableResume = resume,
+                        OverwriteExisting = overwrite,
+                        OnCompleteAsync = static (_, _, _) => throw new HttpRequestException("callback", null, HttpStatusCode.ServiceUnavailable),
+                        HttpOptions = new() { ParallelOptions = new() { BaseDelay = TimeSpan.FromMilliseconds(1) } }
+                    },
+                    TestContext.Current.CancellationToken));
+
+            exception.Message.ShouldBe("callback");
+            downloads.ShouldBe(1);
+            (await File.ReadAllTextAsync(filePath, TestContext.Current.CancellationToken)).ShouldBe("content");
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
+    }
+
+    [Fact]
+    public async Task DownloadParallelAsync_WithoutResumeOrOverwrite_ShouldRetryDroppedConnection()
+    {
+        var filePath = Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString());
+        var requests = 0;
+        using var httpClient = CreateTestClient((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = requests++ == 0 ? new StreamContent(new DroppingStream()) : new StringContent("content")
+        }));
+
+        try
+        {
+            await new[] { (new Uri("http://test.local/file"), filePath) }.DownloadParallelAsync(httpClient,
+                new()
+                {
+                    EnableResume = false,
+                    HttpOptions = new() { ParallelOptions = new() { BaseDelay = TimeSpan.FromMilliseconds(1) } }
+                },
+                TestContext.Current.CancellationToken);
+
+            requests.ShouldBe(2);
+            (await File.ReadAllTextAsync(filePath, TestContext.Current.CancellationToken)).ShouldBe("content");
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
+    }
+
+    /// <summary>Returns a few bytes, then fails the way HttpClient does when the connection is lost.</summary>
+    private sealed class DroppingStream() : MemoryStream(new byte[10])
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await base.ReadAsync(buffer, cancellationToken);
+            return read > 0 ? read : throw new HttpIOException(HttpRequestError.ResponseEnded);
+        }
+    }
 }

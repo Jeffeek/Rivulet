@@ -1,5 +1,6 @@
 using System.Text;
 using Rivulet.Core;
+using Rivulet.Core.Internal;
 
 namespace Rivulet.IO.Base;
 
@@ -47,6 +48,7 @@ public abstract class BaseFileOperationOptions
     /// <summary>
     ///     Gets or sets a callback invoked after successfully processing each file.
     ///     Parameters: filePath, result
+    ///     If it throws, the file is not processed again: the exception is surfaced according to the error mode, without a retry.
     /// </summary>
     public Func<string, FileOperationResult, ValueTask>? OnFileCompleteAsync { get; init; }
 
@@ -59,8 +61,15 @@ public abstract class BaseFileOperationOptions
     /// <summary>
     ///     Creates a merged ParallelOptionsRivulet by combining FileOperationOptions.ParallelOptions with defaults.
     /// </summary>
-    internal virtual ParallelOptionsRivulet GetMergedParallelOptions() =>
-        ParallelOptions ?? new();
+    internal virtual ParallelOptionsRivulet GetMergedParallelOptions()
+    {
+        var baseOptions = ParallelOptions ?? new();
+
+        return new(baseOptions)
+        {
+            IsTransient = ex => !CompletionCallbackHelper.IsCallbackFailure(ex) && (baseOptions.IsTransient?.Invoke(ex) ?? false)
+        };
+    }
 }
 
 /// <summary>

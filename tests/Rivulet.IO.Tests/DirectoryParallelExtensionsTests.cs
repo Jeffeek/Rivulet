@@ -415,4 +415,25 @@ public sealed class DirectoryParallelExtensionsTests : TempDirectoryFixture
         results.ShouldBe([1]);
         reported.ShouldBe(0);
     }
+
+    [Fact]
+    public async Task ProcessFilesParallelAsync_OnFileCompleteThrows_ShouldNotProcessFileAgain()
+    {
+        var path = Path.Join(TestDirectory, "complete-throws.txt");
+        await File.WriteAllTextAsync(path, "content", TestContext.Current.CancellationToken);
+        var processed = 0;
+        var options = new FileOperationOptions
+        {
+            OnFileCompleteAsync = static (_, _) => throw new IOException("callback"),
+            ParallelOptions = new() { MaxRetries = 2, BaseDelay = TimeSpan.FromMilliseconds(1), IsTransient = static _ => true }
+        };
+
+        var exception = await Should.ThrowAsync<IOException>(() => new[] { path }.ProcessFilesParallelAsync(
+            (_, _) => ValueTask.FromResult(++processed),
+            options,
+            TestContext.Current.CancellationToken));
+
+        exception.Message.ShouldBe("callback");
+        processed.ShouldBe(1);
+    }
 }

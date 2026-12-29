@@ -9,7 +9,7 @@ public sealed class MetricsOptions
     ///     Gets the interval at which metrics snapshots are sampled and reported.
     ///     Defaults to 10 seconds to balance observability with overhead.
     ///     Must be greater than zero, or <see cref="Timeout.InfiniteTimeSpan" />; otherwise the operation throws
-    ///     <see cref="ArgumentException" />.
+    ///     <see cref="ArgumentException" />. An interval too long for a timer (about 49.7 days) counts as infinite.
     /// </summary>
     /// <remarks>
     ///     Shorter intervals provide more real-time visibility but increase overhead.

@@ -114,7 +114,7 @@ public sealed class PipelineBuilder<TIn, TCurrent>
     /// Adds a batching stage that groups items into fixed-size batches.
     /// </summary>
     /// <param name="batchSize">The maximum number of items per batch.</param>
-    /// <param name="flushTimeout">Optional timeout to flush incomplete batches.</param>
+    /// <param name="flushTimeout">Optional timeout to flush incomplete batches. No item waits longer than this for its batch to fill, even if the source goes quiet.</param>
     /// <param name="name">Stage name for diagnostics. If null, auto-generated.</param>
     /// <returns>A new builder with the updated pipeline configuration.</returns>
     public PipelineBuilder<TIn, IReadOnlyList<TCurrent>> Batch(
@@ -140,7 +140,7 @@ public sealed class PipelineBuilder<TIn, TCurrent>
     /// <typeparam name="TOut">The output type after batch transformation.</typeparam>
     /// <param name="batchSize">The maximum number of items per batch.</param>
     /// <param name="batchSelector">The async function to transform each batch.</param>
-    /// <param name="flushTimeout">Optional timeout to flush incomplete batches.</param>
+    /// <param name="flushTimeout">Optional timeout to flush incomplete batches. No item waits longer than this for its batch to fill, even if the source goes quiet.</param>
     /// <param name="options">Stage-specific options. If null, uses pipeline defaults.</param>
     /// <param name="name">Stage name for diagnostics. If null, auto-generated.</param>
     /// <returns>A new builder with the updated pipeline configuration.</returns>

@@ -359,6 +359,8 @@ catch (AggregateException ex)
 }
 ```
 
+If `OnFileCompleteAsync` throws, its exception is passed to `OnFileErrorAsync` and surfaced according to the error mode, but the file is not processed again. Retry inside the callback if it can fail temporarily.
+
 ## Advanced Features
 
 ### Circuit Breaker Pattern

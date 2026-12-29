@@ -126,6 +126,8 @@ await foreach (var result in source.SelectParallelStreamAsync(
 }
 ```
 
+When streaming, a slow item holds back every later result. Those results wait in memory, and `ChannelCapacity` does not limit them. If an item can stall, set `PerItemTimeout`, or use unordered output for very long streams.
+
 <!-- KEY_FEATURES_START -->
 ## Key Features
 

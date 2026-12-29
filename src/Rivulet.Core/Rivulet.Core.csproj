@@ -41,6 +41,7 @@
     <InternalsVisibleTo Include="Rivulet.Sql.Tests" />
   	<InternalsVisibleTo Include="Rivulet.Polly" />
   	<InternalsVisibleTo Include="Rivulet.Polly.Tests" />
+    <InternalsVisibleTo Include="Rivulet.IO" />
     <InternalsVisibleTo Include="Rivulet.Csv" />
     <InternalsVisibleTo Include="Rivulet.Csv.Tests" />
     <InternalsVisibleTo Include="Rivulet.Pipeline" />

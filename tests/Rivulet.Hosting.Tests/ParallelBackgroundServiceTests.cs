@@ -277,6 +277,52 @@ public sealed class ParallelBackgroundServiceTests
         }
     }
 
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public async Task StopAsync_BusyServiceWithCollectAndContinue_FaultsOnlyForRealErrors(bool itemFailed)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var service = new BusyBackgroundService(itemFailed);
+
+        await service.StartAsync(ct);
+        await service.Busy.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await service.StopAsync(ct);
+
+        var exception = await Record.ExceptionAsync(() => service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10), ct));
+
+        if (itemFailed)
+            exception.ShouldBeOfType<AggregateException>().InnerExceptions.ShouldContain(static e => e is InvalidOperationException);
+        else
+            exception.ShouldBeNull();
+    }
+
+    private sealed class BusyBackgroundService(bool failFirstItem)
+        : ParallelBackgroundService<int>(
+            NullLogger<BusyBackgroundService>.Instance,
+            new() { ErrorMode = ErrorMode.CollectAndContinue, MaxDegreeOfParallelism = 1 }
+        )
+    {
+        private bool _failFirstItem = failFirstItem;
+        public TaskCompletionSource Busy { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override IAsyncEnumerable<int> GetItemsAsync(CancellationToken cancellationToken) => TestDataGenerators.GenerateItemsAsync(2);
+
+        protected override async ValueTask ProcessItemAsync(int item, CancellationToken cancellationToken)
+        {
+            if (_failFirstItem)
+            {
+                _failFirstItem = false;
+                throw new InvalidOperationException("item");
+            }
+
+            Busy.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+    }
+
     private sealed class StallingBackgroundService(IAsyncEnumerable<int> items, ParallelOptionsRivulet options)
         : ParallelBackgroundService<int>(NullLogger<StallingBackgroundService>.Instance, options)
     {

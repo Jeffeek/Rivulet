@@ -591,7 +591,7 @@ public static class AsyncParallelLinq
         if (batch.Count > 0) yield return batch;
     }
 
-    private static async IAsyncEnumerable<IReadOnlyList<TSource>> CreateBatchesAsync<TSource>(
+    internal static async IAsyncEnumerable<IReadOnlyList<TSource>> CreateBatchesAsync<TSource>(
         IAsyncEnumerable<TSource> source,
         int batchSize,
         TimeSpan? batchTimeout,

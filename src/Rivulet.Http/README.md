@@ -192,7 +192,7 @@ foreach (var (uri, filePath, bytesDownloaded) in results)
 }
 ```
 
-A connection dropped mid-download is retried by default (3 times unless `MaxRetries` is set). The retry continues from the bytes already on disk if the server supports range requests, and starts over otherwise. Local file errors, such as a full disk, are not retried. If both `EnableResume` and `OverwriteExisting` are `false`, dropped connections are not retried, and the partial file of a failed download is deleted.
+A connection dropped mid-download is retried by default (3 times unless `MaxRetries` is set). The retry continues from the bytes already on disk if the server supports range requests, and starts over otherwise. Local file errors, such as a full disk, are not retried. If both `EnableResume` and `OverwriteExisting` are `false`, the partial file of a failed attempt is deleted.
 
 ### Stream Download to Custom Destination
 
@@ -363,6 +363,8 @@ var options = new StreamingDownloadOptions
     }
 };
 ```
+
+If `OnCompleteAsync` throws, its exception is surfaced according to the error mode, but the file is not downloaded again. Retry inside the callback if it can fail temporarily.
 
 ## HTTP Methods Supported
 

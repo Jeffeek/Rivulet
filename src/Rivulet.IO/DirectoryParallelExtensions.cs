@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Rivulet.Core;
+using Rivulet.Core.Internal;
 using Rivulet.IO.Base;
 using Rivulet.IO.Internal;
 
@@ -59,7 +60,7 @@ public static class DirectoryParallelExtensions
                         }
 
                         var operationResult = new FileOperationResult { BytesProcessed = length };
-                        await options.OnFileCompleteAsync(filePath, operationResult).ConfigureAwait(false);
+                        await CompletionCallbackHelper.InvokeAsync(() => options.OnFileCompleteAsync(filePath, operationResult)).ConfigureAwait(false);
 
                         return result;
                     }

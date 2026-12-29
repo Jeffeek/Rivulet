@@ -64,6 +64,7 @@ public sealed class StreamingDownloadOptions
     ///     Gets a callback invoked when a download completes successfully.
     ///     Receives the URI, the destination file path, and the total bytes downloaded.
     ///     The file is already closed, so the callback can open, move or delete it.
+    ///     If it throws, the file is not downloaded again: the exception is surfaced according to the error mode, without a retry.
     /// </summary>
     public Func<Uri, string, long, ValueTask>? OnCompleteAsync { get; init; }
 }

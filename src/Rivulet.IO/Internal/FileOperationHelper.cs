@@ -1,3 +1,4 @@
+using Rivulet.Core.Internal;
 using Rivulet.IO.Base;
 
 namespace Rivulet.IO.Internal;
@@ -36,7 +37,7 @@ internal static class FileOperationHelper
                 return result;
 
             var operationResult = getOperationResult?.Invoke(result) ?? new FileOperationResult { BytesProcessed = 0 };
-            await options.OnFileCompleteAsync(filePath, operationResult).ConfigureAwait(false);
+            await CompletionCallbackHelper.InvokeAsync(() => options.OnFileCompleteAsync(filePath, operationResult)).ConfigureAwait(false);
 
             return result;
         }

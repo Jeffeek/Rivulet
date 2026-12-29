@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using CsvHelper;
 using Rivulet.Core;
+using Rivulet.Core.Internal;
 using Rivulet.IO.Base;
 
 namespace Rivulet.Csv;
@@ -86,7 +87,8 @@ public sealed class CsvOperationOptions : BaseFileOperationOptions
 
         return new(baseOptions)
         {
-            IsTransient = ex => (baseOptions.IsTransient?.Invoke(ex) ?? false) || IsCsvTransientError(ex)
+            IsTransient = ex => !CompletionCallbackHelper.IsCallbackFailure(ex) &&
+                                ((baseOptions.IsTransient?.Invoke(ex) ?? false) || IsCsvTransientError(ex))
         };
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

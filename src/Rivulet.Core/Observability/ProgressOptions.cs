@@ -9,7 +9,7 @@ public sealed class ProgressOptions
     ///     Gets the interval at which progress updates are reported.
     ///     Defaults to 5 seconds.
     ///     Must be greater than zero, or <see cref="Timeout.InfiniteTimeSpan" />; otherwise the operation throws
-    ///     <see cref="ArgumentException" />.
+    ///     <see cref="ArgumentException" />. An interval too long for a timer (about 49.7 days) counts as infinite.
     /// </summary>
     public TimeSpan ReportInterval { get; init; } = TimeSpan.FromSeconds(5);
 

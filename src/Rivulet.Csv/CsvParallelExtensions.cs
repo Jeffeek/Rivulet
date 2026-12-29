@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using CsvHelper;
 using Rivulet.Core;
+using Rivulet.Core.Internal;
 using Rivulet.Csv.Internal;
 using Rivulet.IO.Base;
 using Rivulet.IO.Internal;
@@ -590,8 +591,11 @@ public static class CsvParallelExtensions
         }
 
         // After disposal, so the callback can move or delete the file. Reached only when the enumeration completed.
-        if (options.OnFileCompleteAsync != null)
-            await options.OnFileCompleteAsync(fileConfig.Path, new() { BytesProcessed = bytesProcessed, RecordCount = recordCount }).ConfigureAwait(false);
+        if (options.OnFileCompleteAsync == null)
+            yield break;
+
+        var result = new FileOperationResult { BytesProcessed = bytesProcessed, RecordCount = recordCount };
+        await CompletionCallbackHelper.InvokeAsync(() => options.OnFileCompleteAsync(fileConfig.Path, result)).ConfigureAwait(false);
     }
 
     /// <summary>

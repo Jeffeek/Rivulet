@@ -431,6 +431,40 @@ public sealed partial class CsvErrorHandlingTests : TempDirectoryFixture
         File.Exists(path).ShouldBeFalse();
     }
 
+    [
+        Theory,
+        InlineData(false, false),
+        InlineData(false, true),
+        InlineData(true, false)
+    ]
+    public async Task OnFileCompleteThrows_ShouldSurfaceItWithoutRetry(bool parse, bool overwrite)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var path = Path.Join(TestDirectory, "complete-throws.csv");
+        var starts = 0;
+        var options = new CsvOperationOptions
+        {
+            OverwriteExisting = overwrite,
+            OnFileStartAsync = _ =>
+            {
+                starts++;
+                return ValueTask.CompletedTask;
+            },
+            OnFileCompleteAsync = static (_, _) => throw new IOException("callback"),
+            ParallelOptions = new() { MaxRetries = 2, BaseDelay = TimeSpan.FromMilliseconds(1) }
+        };
+
+        if (parse)
+            await File.WriteAllTextAsync(path, "Id,Name,Price\n1,Widget,10.50", ct);
+
+        var exception = await Should.ThrowAsync<IOException>(() => parse
+            ? new[] { path }.ParseCsvParallelAsync<Product>(options, ct)
+            : new[] { new RivuletCsvWriteFile<Product>(path, [new() { Id = 1 }], null) }.WriteCsvParallelAsync(options, ct));
+
+        exception.Message.ShouldBe("callback");
+        starts.ShouldBe(1);
+    }
+
     [CsvRecord]
     internal sealed partial class Product
     {

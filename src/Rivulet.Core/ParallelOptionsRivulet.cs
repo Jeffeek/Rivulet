@@ -318,6 +318,8 @@ public sealed class ParallelOptionsRivulet
     /// <summary>
     ///     Gets a value indicating whether results should be returned in the same order as the input sequence.
     ///     When true, results are buffered and emitted in input order, which may increase memory usage.
+    ///     In streaming operations a slow item holds back every later result, and that buffer is not limited by
+    ///     <see cref="ChannelCapacity" />. Set <see cref="PerItemTimeout" /> to bound how long one item can do this.
     ///     When false (default), results are returned as they complete for maximum throughput.
     ///     Defaults to false.
     /// </summary>

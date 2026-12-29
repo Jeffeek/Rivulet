@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 
 namespace Rivulet.Pipeline.Tests;
 
@@ -218,7 +219,7 @@ public sealed class BatchStageTests
     }
 
     [Fact]
-    public async Task Batch_WithTimeout_FlushesWhenNextItemArrivesAfterTimeout()
+    public async Task Batch_WithTimeout_FlushesPartialBatchBeforeNextItemArrives()
     {
         var pipeline = PipelineBuilder.Create<int>()
             .Batch(100, flushTimeout: TimeSpan.FromMilliseconds(50))
@@ -227,9 +228,49 @@ public sealed class BatchStageTests
         var results = await pipeline.ExecuteAsync(PausingSource(), TestContext.Current.CancellationToken)
             .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        results.Count.ShouldBe(2);
-        results[0].ShouldBe([1, 2]);
-        results[1].ShouldBe([3]);
+        results[0].ShouldBe([1]);
+        results.SelectMany(static batch => batch).ShouldBe([1, 2, 3]);
+    }
+
+    [
+        Theory,
+        InlineData(false),
+        InlineData(true)
+    ]
+    public async Task Batch_WithTimeout_FlushesWhileSourceIsStalled(bool batchSelect)
+    {
+        var flushed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var builder = PipelineBuilder.Create<int>();
+        var timeout = TimeSpan.FromMilliseconds(50);
+        var pipeline = batchSelect
+            ? builder.BatchSelectParallel(100, static (batch, _) => ValueTask.FromResult(batch), flushTimeout: timeout).Build()
+            : builder.Batch(100, flushTimeout: timeout).Build();
+
+        var items = await Consume().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        items.ShouldBe([1, 2]);
+        return;
+
+        async Task<List<int>> Consume()
+        {
+            var received = new List<int>();
+            await foreach (var batch in pipeline.ExecuteStreamAsync(StalledSource(), TestContext.Current.CancellationToken))
+            {
+                received.AddRange(batch);
+                flushed.TrySetResult();
+            }
+
+            return received;
+        }
+
+        // Continues only after a batch has reached the consumer.
+        async IAsyncEnumerable<int> StalledSource([EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            yield return 1;
+
+            await flushed.Task.WaitAsync(cancellationToken);
+            yield return 2;
+        }
     }
 
     [Fact]

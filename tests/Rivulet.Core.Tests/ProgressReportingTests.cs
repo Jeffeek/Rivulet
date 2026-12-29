@@ -915,4 +915,45 @@ public sealed class ProgressReportingTests
 
         results.ShouldBe([1]);
     }
+
+    [
+        Theory,
+        InlineData(50),
+        InlineData(10_000_000)
+    ]
+    public async Task SelectParallelAsync_IntervalTooLongForTimer_OnlyReportsAtTheEnd(int days)
+    {
+        var interval = TimeSpan.FromDays(days);
+        var reports = 0;
+        var samples = 0;
+
+        var results = await new[] { 1 }.SelectParallelAsync(
+            static (x, _) => ValueTask.FromResult(x),
+            new()
+            {
+                Progress = new()
+                {
+                    ReportInterval = interval,
+                    OnProgress = _ =>
+                    {
+                        reports++;
+                        return ValueTask.CompletedTask;
+                    }
+                },
+                Metrics = new()
+                {
+                    SampleInterval = interval,
+                    OnMetricsSample = _ =>
+                    {
+                        samples++;
+                        return ValueTask.CompletedTask;
+                    }
+                }
+            },
+            TestContext.Current.CancellationToken);
+
+        results.ShouldBe([1]);
+        reports.ShouldBe(1);
+        samples.ShouldBe(1);
+    }
 }
