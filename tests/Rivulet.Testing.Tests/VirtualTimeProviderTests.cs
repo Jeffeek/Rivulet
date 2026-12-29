@@ -278,4 +278,24 @@ public sealed class VirtualTimeProviderTests
 
         await Should.ThrowAsync<TaskCanceledException>(delay.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public void CreateDelay_WhenDisposedWhileWaitingForTheLock_ShouldThrowInsteadOfNeverCompleting()
+    {
+        var timeProvider = new VirtualTimeProvider();
+        Exception? exception = null;
+        var creator = new Thread(() => exception = Record.Exception(() => { _ = timeProvider.CreateDelay(TimeSpan.FromHours(1)); })) { IsBackground = true };
+
+        lock (timeProvider._lock)
+        {
+            creator.Start();
+
+            // Blocked on the lock means that CreateDelay is past its first disposed check.
+            SpinWait.SpinUntil(() => creator.ThreadState.HasFlag(ThreadState.WaitSleepJoin), TimeSpan.FromSeconds(10)).ShouldBeTrue();
+            timeProvider.Dispose();
+        }
+
+        creator.Join(TimeSpan.FromSeconds(10)).ShouldBeTrue();
+        exception.ShouldBeOfType<ObjectDisposedException>();
+    }
 }

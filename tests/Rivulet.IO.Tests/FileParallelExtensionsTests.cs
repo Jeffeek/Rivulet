@@ -1,6 +1,7 @@
 using System.Text;
 using Rivulet.Base.Tests;
 using Rivulet.Core;
+using Rivulet.IO.Internal;
 
 namespace Rivulet.IO.Tests;
 
@@ -406,6 +407,20 @@ public sealed class FileParallelExtensionsTests : TempDirectoryFixture
         await Should.ThrowAsync<EncoderFallbackException>(() => new[] { (path, "caf\u00e9") }.WriteAllTextParallelAsync(options, ct));
 
         File.Exists(path).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task WriteToFile_WithoutOverwrite_ShouldNotDeleteFileCreatedByOthers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var path = Path.Join(TestDirectory, "theirs.txt");
+        await File.WriteAllTextAsync(path, "theirs", ct);
+
+        // Called directly, as if the file appeared right after the overwrite check in the public methods.
+        await Should.ThrowAsync<IOException>(() =>
+            FileOperationHelper.WriteToFileAsync(path, new(), static _ => ValueTask.FromResult(0L)).AsTask());
+
+        (await File.ReadAllTextAsync(path, ct)).ShouldBe("theirs");
     }
 
     // StreamWriter asks for the encoder after the overwrite check, which lets the test create the target in between.

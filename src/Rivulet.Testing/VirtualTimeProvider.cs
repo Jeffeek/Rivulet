@@ -5,7 +5,9 @@ namespace Rivulet.Testing;
 /// </summary>
 public sealed class VirtualTimeProvider : IDisposable
 {
-    private readonly Lock _lock = new();
+    // Internal so that a test can hold it to make CreateDelay race with Dispose.
+    // ReSharper disable once InconsistentNaming
+    internal readonly Lock _lock = new();
     private readonly PriorityQueue<TaskCompletionSource, TimeSpan> _scheduledTasks = new();
     private TimeSpan _currentTime = TimeSpan.Zero;
     private bool _disposed;

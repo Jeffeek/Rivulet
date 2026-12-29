@@ -122,7 +122,7 @@ internal static class FileOperationHelper
     ///     A failed write removes the file this call created, so a retry does not find its partial output.
     /// </summary>
     /// <returns>The number of bytes returned by <paramref name="write" />.</returns>
-    private static async ValueTask<long> WriteToFileAsync(
+    internal static async ValueTask<long> WriteToFileAsync(
         string filePath,
         FileOperationOptions options,
         Func<FileStream, ValueTask<long>> write

@@ -1,3 +1,5 @@
+using System.Diagnostics.Tracing;
+using Rivulet.Core;
 using Rivulet.Core.Observability;
 using Rivulet.Diagnostics.Internal;
 
@@ -36,6 +38,43 @@ public sealed class ListenerLifecycleTests
         finally
         {
             File.Delete(blocker);
+        }
+    }
+
+    [Fact]
+    public void FileListener_WhenEventArrivesDuringConstruction_ShouldIgnoreIt()
+    {
+        AssertNoListenerRegistered();
+        var filePath = Path.GetTempFileName();
+        var errors = new List<Exception?>();
+
+        // The listener accepts events once it has enabled its first source. A second source with the same name
+        // makes it enable another one while its constructor is still running, which raises an event right there.
+        using var second = new SecondRivuletSource();
+        second.EventCommandExecuted += RaiseCounterEvent;
+        RivuletEventSource.Log.EventCommandExecuted += RaiseCounterEvent;
+
+        try
+        {
+            using (new RivuletFileListener(filePath))
+                errors.Count.ShouldBeGreaterThanOrEqualTo(2);
+
+            errors.ShouldAllBe(static e => e == null);
+            File.ReadAllText(filePath).ShouldNotContain("probe");
+        }
+        finally
+        {
+            RivuletEventSource.Log.EventCommandExecuted -= RaiseCounterEvent;
+            File.Delete(filePath);
+        }
+
+        return;
+
+        void RaiseCounterEvent(object? sender, EventCommandEventArgs args)
+        {
+            if (args.Command == EventCommand.Enable)
+                // ReSharper disable once AccessToDisposedClosure
+                errors.Add(Record.Exception(() => second.Write("EventCounters", new { Payload = new { Name = "probe", Mean = 1.0 } })));
         }
     }
 
@@ -305,4 +344,8 @@ public sealed class ListenerLifecycleTests
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
             throw new IOException("disk full");
     }
+
+    /// <summary>Has the name the listeners look for. The runtime rejects a second source with the same GUID.</summary>
+    [EventSource(Name = RivuletSharedConstants.RivuletCore, Guid = "5b0c1f0e-6f0b-4c55-9d5e-3a1c7e2f8b41")]
+    private sealed class SecondRivuletSource() : EventSource(EventSourceSettings.EtwSelfDescribingEventFormat | EventSourceSettings.ThrowOnEventWriteErrors);
 }
